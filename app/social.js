@@ -192,14 +192,22 @@ function bindPhoto({ input, choose, remove, removePhoto, save, error, setPhoto }
   });
 }
 
-function showMode(next) {
+function setPasswordVisibility(visible) {
+  $('auth-password').type = visible ? 'text' : 'password';
+  const toggle = $('toggle-auth-password');
+  toggle.setAttribute('aria-label', visible ? 'Ocultar senha' : 'Mostrar senha');
+  toggle.querySelector('use').setAttribute('href', visible ? '#i-eye-off' : '#i-eye');
+}
+
+function showMode(next, focus = false) {
   mode = next;
   const register = mode === 'register';
   const title = register ? 'Criar conta' : 'Entrar';
   $('auth-title').textContent = title;
   $('auth-submit').firstElementChild.textContent = title;
-  $('show-login').setAttribute('aria-pressed', String(!register));
-  $('show-register').setAttribute('aria-pressed', String(register));
+  $('auth-to-login').hidden = !register;
+  $('auth-to-register').hidden = register;
+  setPasswordVisibility(false);
   $('register-fields').hidden = !register;
   $('register-photo').hidden = !register;
   $('auth-name').disabled = !register;
@@ -208,6 +216,7 @@ function showMode(next) {
   $('auth-password').minLength = register ? 8 : 1;
   $('password-hint').hidden = !register;
   message('auth-error');
+  if (focus) $('auth-title').focus();
 }
 
 function showAuth({ error, reconnect = false } = {}) {
@@ -270,8 +279,9 @@ function handleError(error, field) {
   else message(field, error.message);
 }
 
-$('show-login').addEventListener('click', () => showMode('login'));
-$('show-register').addEventListener('click', () => showMode('register'));
+$('show-login').addEventListener('click', () => showMode('login', true));
+$('show-register').addEventListener('click', () => showMode('register', true));
+$('toggle-auth-password').addEventListener('click', () => setPasswordVisibility($('auth-password').type === 'password'));
 $('retry-session').addEventListener('click', bootstrap);
 $('auth-form').addEventListener('invalid', (event) => {
   if (event.target === $('service-url')) $('service-options').open = true;
@@ -284,9 +294,14 @@ $('auth-form').addEventListener('submit', async (event) => {
   const email = $('auth-email').value;
   const password = $('auth-password').value;
   const server = $('service-url').value.trim();
-  $('auth-submit').disabled = true;
+  const button = $('auth-submit');
+  const buttonText = button.firstElementChild;
+  const previousLabel = buttonText.textContent;
+  button.disabled = true;
+  buttonText.textContent = operation === 'register' ? 'Criando conta…' : 'Entrando…';
   $('show-register').disabled = true;
   $('show-login').disabled = true;
+  $('retry-session').disabled = true;
   $('auth-form').setAttribute('aria-busy', 'true');
   message('auth-error');
   try {
@@ -300,9 +315,11 @@ $('auth-form').addEventListener('submit', async (event) => {
     message('auth-error', error.message);
     if (/endereço|conectar/i.test(error.message)) $('service-options').open = true;
   } finally {
-    $('auth-submit').disabled = false;
+    button.disabled = false;
+    buttonText.textContent = previousLabel;
     $('show-register').disabled = false;
     $('show-login').disabled = false;
+    $('retry-session').disabled = false;
     $('auth-form').removeAttribute('aria-busy');
   }
 });
