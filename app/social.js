@@ -16,6 +16,110 @@ let searchResult;
 let registerPhoto = null;
 let editedPhoto;
 let refreshId = 0;
+let roomInvitesVersion = '';
+let roomOpening = false;
+let incomingRoomLink;
+
+function showIncomingRoomLink() {
+  if (!profile || !incomingRoomLink) return;
+  setPage('rooms');
+  $('room-invite-link').value = incomingRoomLink;
+  incomingRoomLink = undefined;
+  $('join-managed-room').focus();
+}
+window.callmont.onRoomLink((invite) => { incomingRoomLink = invite; showIncomingRoomLink(); });
+
+async function enterRoom(data) {
+  if (!profile || roomOpening) return;
+  roomOpening = true;
+  const actions = [$('create-managed-room'), $('join-managed-room')];
+  for (const item of actions) item.disabled = true;
+  $('rooms-view').setAttribute('aria-busy', 'true');
+  message('rooms-error');
+  try {
+    await window.callmont.openRoom({ ...data, name: profile.name });
+  } catch (error) { handleError(error, 'rooms-error'); }
+  finally {
+    for (const item of actions) item.disabled = false;
+    $('rooms-view').removeAttribute('aria-busy');
+    roomOpening = false;
+  }
+}
+
+function renderRoomInvites(invites) {
+  $('room-invites-empty').hidden = invites.length > 0;
+  $('rooms-badge').textContent = String(invites.length);
+  $('rooms-badge').hidden = invites.length === 0;
+  $('room-invites').replaceChildren(...invites.map((invite) => {
+    const row = document.createElement('li');
+    row.className = 'people-row';
+    const info = document.createElement('div');
+    info.className = 'person-core';
+    const mark = document.createElement('span');
+    mark.className = 'avatar';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.append(icon('room'));
+    const text = document.createElement('div');
+    text.className = 'identity';
+    const title = document.createElement('strong');
+    const sender = document.createElement('span');
+    title.textContent = invite.title;
+    sender.textContent = invite.senderName + ' · @' + invite.senderHandle;
+    text.append(title, sender);
+    info.append(mark, text);
+
+    const actions = document.createElement('div');
+    actions.className = 'row-actions';
+    actions.append(
+      actionButton('Aceitar convite', 'primary', () => enterRoom({ action: 'accept', id: invite.id })),
+      actionButton('Recusar', 'quiet', async () => {
+        message('rooms-error');
+        try {
+          await account('dismissRoomInvite', { id: invite.id });
+          await refreshRoomInvites({ report: true });
+        } catch (error) { handleError(error, 'rooms-error'); }
+      }),
+    );
+    row.append(info, actions);
+    return row;
+  }));
+}
+
+async function refreshRoomInvites({ report = false } = {}) {
+  const active = profile;
+  if (!active) return;
+  try {
+    const { invites } = await account('roomInvites');
+    if (profile !== active) return;
+    const version = JSON.stringify(invites);
+    if (version !== roomInvitesVersion) {
+      roomInvitesVersion = version;
+      renderRoomInvites(invites);
+    }
+  } catch (error) {
+    if (profile !== active) return;
+    if (error.code === 'SESSION_EXPIRED') handleError(error, 'rooms-error');
+    else if (report) {
+      message('rooms-error', error.message === 'Endereço indisponível.'
+        ? 'Este serviço de contas ainda não oferece convites de sala.' : error.message);
+    }
+  }
+}
+
+$('nav-rooms').addEventListener('click', () => {
+  setPage('rooms');
+  message('rooms-error');
+  void refreshRoomInvites({ report: true });
+});
+$('room-create-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  void enterRoom({ action: 'create', title: $('room-title').value });
+});
+$('room-join-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  void enterRoom({ action: 'join', invite: $('room-invite-link').value.trim() });
+});
+
 
 function icon(name) {
   const svg = document.createElementNS(svgNamespace, 'svg');
@@ -110,6 +214,8 @@ function showAuth({ error, reconnect = false } = {}) {
   profile = undefined;
   connections = emptyConnections();
   connectionsVersion = '';
+  roomInvitesVersion = '';
+  renderRoomInvites([]);
   refreshId += 1;
   selectedFriend = undefined;
   if ($('settings').open) $('settings').close();
@@ -140,10 +246,13 @@ function showWorkspace(user) {
   renderAccount();
   message('social-error');
   message('social-status');
-  setPage('friends');
+  setPage(location.hash === '#salas' ? 'rooms' : 'friends');
   showSearch(false);
   renderConnections(false);
+  $('room-invites-empty').hidden = true;
+  showIncomingRoomLink();
   void refreshConnections();
+  void refreshRoomInvites({ report: page === 'rooms' });
 }
 
 async function bootstrap() {
@@ -213,10 +322,12 @@ function setPage(next) {
   page = next;
   $('workspace').dataset.page = page;
   const friends = page === 'friends';
-  $('page-title').textContent = friends ? 'Amigos' : 'Solicitações';
+  $('page-title').textContent = { friends: 'Amigos', requests: 'Solicitações', rooms: 'Salas' }[page];
   $('friends-view').hidden = !friends;
-  $('requests-view').hidden = friends;
-  for (const [id, current] of [['nav-friends', friends], ['nav-requests', !friends]]) {
+  $('requests-view').hidden = page !== 'requests';
+  $('rooms-view').hidden = page !== 'rooms';
+  $('add-friend').hidden = page === 'rooms';
+  for (const [id, current] of [['nav-friends', friends], ['nav-requests', page === 'requests'], ['nav-rooms', page === 'rooms']]) {
     if (current) $(id).setAttribute('aria-current', 'page');
     else $(id).removeAttribute('aria-current');
   }
@@ -496,6 +607,10 @@ $('logout').addEventListener('click', async () => {
   finally { $('logout').disabled = false; $('save-profile').disabled = false; }
 });
 
-window.addEventListener('focus', () => { void refreshConnections({ report: false }); });
-setInterval(() => { void refreshConnections({ report: false }); }, 15_000);
+function refreshActivity() {
+  void refreshConnections({ report: false });
+  void refreshRoomInvites();
+}
+window.addEventListener('focus', refreshActivity);
+setInterval(refreshActivity, 15_000);
 void bootstrap();

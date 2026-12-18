@@ -13,6 +13,11 @@ contextBridge.exposeInMainWorld('telemont', {
   joinRoom: (data) => call('room:join', data),
   copyInvite: (invite) => call('invite:copy', invite),
   pendingInvite: () => call('invite:pending'),
+  pendingRoom: () => call('rooms:pending'),
+  roomFriends: () => call('rooms:friends'),
+  sendRoomInvite: (friendId) => call('rooms:send', { friendId }),
+  acknowledgeRoomInvite: (id) => call('rooms:ack', { id }),
+  returnToRooms: () => call('rooms:return'),
   onInvite: (listener) => ipcRenderer.on('invite:arrived', (_event, invite) => listener(invite)),
   microphoneSettings: () => call('system:audio'),
   sources: () => call('display:list'),
@@ -21,4 +26,6 @@ contextBridge.exposeInMainWorld('telemont', {
 
 contextBridge.exposeInMainWorld('callmont', {
   accounts: (operation, data) => call('accounts:run', { operation, data }),
+  openRoom: (data) => call('rooms:open', data),
+  onRoomLink: (listener) => ipcRenderer.on('rooms:external-invite', (_event, invite) => listener(invite)),
 });

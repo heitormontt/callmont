@@ -2,7 +2,7 @@ const { safeStorage } = require('electron');
 const { readFile, writeFile, rename, mkdir } = require('node:fs/promises');
 const { dirname } = require('node:path');
 
-const localServer = 'http://127.0.0.1:8788';
+const hostedServer = 'https://callmont-convites.workspace-de-2878.chatgpt.site';
 
 function serverOrigin(value) {
   let url;
@@ -39,14 +39,14 @@ async function request(server, pathname, { method = 'GET', data, token, timeout 
   return result;
 }
 
-function createAccountsClient(file, configuredServer = localServer) {
+function createAccountsClient(file, configuredServer = hostedServer) {
   let state;
   let queue = Promise.resolve();
 
   async function load() {
     if (state) return state;
     let server;
-    try { server = serverOrigin(configuredServer); } catch { server = localServer; }
+    try { server = serverOrigin(configuredServer); } catch { server = hostedServer; }
     let token;
     try {
       const saved = JSON.parse(await readFile(file, 'utf8'));
@@ -120,6 +120,16 @@ function createAccountsClient(file, configuredServer = localServer) {
         return withSession('/v1/profile', { method: 'PATCH', data: { name: data.name, photo: data.photo } });
       case 'connections':
         return withSession('/v1/connections');
+      case 'roomInvites':
+        return withSession('/v1/rooms/invites');
+      case 'createManagedRoom':
+        return withSession('/v1/rooms', { method: 'POST', data: { title: data.title } });
+      case 'sendRoomInvite':
+        return withSession('/v1/rooms/invites', { method: 'POST', data: { roomId: data.roomId, friendId: data.friendId } });
+      case 'joinRoomInvite':
+        return withSession('/v1/rooms/invites/' + encodeURIComponent(data.id), { method: 'POST' });
+      case 'dismissRoomInvite':
+        return withSession('/v1/rooms/invites/' + encodeURIComponent(data.id), { method: 'DELETE' });
       case 'search':
         return withSession('/v1/people?handle=' + encodeURIComponent(data.handle));
       case 'add':

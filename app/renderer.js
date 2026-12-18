@@ -265,7 +265,7 @@ function attachRoomEvents(instance) {
   instance.on(RoomEvent.Reconnecting, () => setConnectionStatus(true));
   instance.on(RoomEvent.Reconnected, () => { setConnectionStatus(false); refresh(); });
   instance.on(RoomEvent.Disconnected, () => {
-    if (room === instance) void leave('A conexão com a sala foi encerrada. Entre novamente pelo convite.');
+    if (room === instance && !connectingToRoom) void leave('A conexão com a sala foi encerrada. Entre novamente pelo convite.');
   });
 }
 
@@ -283,13 +283,9 @@ async function turnOnMicrophone(instance) {
   }
 }
 
-$('room-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const name = $('nickname').value.trim();
-  if (!name) { message('home-error', 'Informe seu nome para entrar.'); $('nickname').focus(); return; }
-  const server = $('server-url').value.trim();
-  const address = $('adapter').value;
-  const selectedMode = mode;
+async function connectToRoom(loadCall, { host = false, invitationId } = {}) {
+  if (connectingToRoom || room) return;
+  connectingToRoom = true;
   const button = $('submit-room');
   button.disabled = true;
   $('tab-create').disabled = true;
@@ -298,14 +294,7 @@ $('room-form').addEventListener('submit', async (event) => {
   message('home-error', '');
   let instance;
   try {
-    store('name', name);
-    if (selectedMode === 'create') {
-      store('server', server);
-      store('adapter', address);
-    }
-    const call = selectedMode === 'create'
-      ? await api.createRoom({ name, title: $('room-name').value, server, address })
-      : await api.joinRoom({ name, invite: $('invite-url').value });
+    const call = await loadCall();
     instance = new Room({ adaptiveStream: { pixelDensity: 'screen' }, dynacast: true });
     room = instance;
     metadata = call;
@@ -313,21 +302,93 @@ $('room-form').addEventListener('submit', async (event) => {
     await instance.connect(call.url, call.token, { autoSubscribe: true, websocketTimeout: 8000 });
     $('home').hidden = true;
     $('in-call').hidden = false;
+    $('in-call-invite-friend').hidden = !host;
     $('call-title').textContent = call.title;
     setConnectionStatus(false);
     renderParticipants();
     renderStage();
     $('copy-invite').focus();
     void turnOnMicrophone(instance);
+    if (invitationId) {
+      void api.acknowledgeRoomInvite(invitationId).catch(() => toast('A sala abriu, mas o convite continua na sua lista.'));
+    }
   } catch (error) {
     if (room === instance) await leave();
     message('home-error', error.message || 'Não foi possível entrar na sala.');
   } finally {
+    connectingToRoom = false;
     button.disabled = false;
     $('tab-create').disabled = false;
     $('tab-join').disabled = false;
     button.querySelector('span').textContent = mode === 'create' ? 'Criar sala' : 'Entrar na sala';
   }
+}
+
+let connectingToRoom = false;
+let fromWorkspace = false;
+
+$('room-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const name = $('nickname').value.trim();
+  if (!name) { message('home-error', 'Informe seu nome para entrar.'); $('nickname').focus(); return; }
+  const server = $('server-url').value.trim();
+  const address = $('adapter').value;
+  const selectedMode = mode;
+  store('name', name);
+  if (selectedMode === 'create') {
+    store('server', server);
+    store('adapter', address);
+  }
+  void connectToRoom(() => selectedMode === 'create'
+    ? api.createRoom({ name, title: $('room-name').value, server, address })
+    : api.joinRoom({ name, invite: $('invite-url').value }));
+});
+
+if (api.pendingRoom) {
+  void api.pendingRoom().then((entry) => {
+    if (!entry) return;
+    fromWorkspace = true;
+    $('back-to-rooms').hidden = false;
+    $('nickname').value = entry.name;
+    setMode('join');
+    $('invite-url').value = entry.call.invite;
+    void connectToRoom(() => entry.call, entry);
+  }).catch((error) => message('home-error', error.message));
+}
+
+$('back-to-rooms').addEventListener('click', async () => {
+  if (connectingToRoom) return;
+  if (room) await leave();
+  void api.returnToRooms();
+});
+
+$('in-call-invite-friend').addEventListener('click', async () => {
+  const selector = $('room-friend');
+  selector.replaceChildren(new Option('Selecione um amigo', ''));
+  $('send-call-invite').disabled = true;
+  $('invite-friend-dialog').showModal();
+  message('call-invite-error', '');
+  try {
+    const friends = await api.roomFriends();
+    selector.append(...friends.map(({ id, name, handle }) => new Option(name + ' · @' + handle, id)));
+    if (!friends.length) message('call-invite-error', 'Adicione um amigo no Callmont para enviar convites por aqui.');
+    $('send-call-invite').disabled = !friends.length;
+  } catch (error) { message('call-invite-error', error.message); }
+});
+
+$('close-invite-friend').addEventListener('click', () => $('invite-friend-dialog').close());
+$('invite-friend-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const friendId = $('room-friend').value;
+  if (!friendId) return;
+  $('send-call-invite').disabled = true;
+  message('call-invite-error', '');
+  try {
+    await api.sendRoomInvite(friendId);
+    $('invite-friend-dialog').close();
+    toast('Convite enviado.');
+  } catch (error) { message('call-invite-error', error.message); }
+  finally { $('send-call-invite').disabled = false; }
 });
 
 async function leave(reason) {
@@ -344,11 +405,15 @@ async function leave(reason) {
   $('capture').close();
   $('in-call').hidden = true;
   $('home').hidden = false;
+  $('invite-friend-dialog').close();
   $('submit-room').focus();
   if (reason) message('home-error', reason);
 }
 
-$('leave-room').addEventListener('click', () => void leave());
+$('leave-room').addEventListener('click', async () => {
+  await leave();
+  if (fromWorkspace) void api.returnToRooms();
+});
 $('toggle-mic').addEventListener('click', async () => {
   const current = room;
   if (!current) return;

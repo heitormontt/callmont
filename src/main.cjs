@@ -22,6 +22,9 @@ const accounts = createAccountsClient(path.join(app.getPath('userData'), 'accoun
 
 let window;
 let pendingInvite;
+let pendingRoom;
+let roomOpening = false;
+let hostedRoom;
 let selectedSource;
 let localHost;
 let startingHost;
@@ -71,7 +74,11 @@ function acceptInvite(argv) {
   try { parseInvite(invite); } catch { return; }
   pendingInvite = invite;
   if (!window) return;
-  if (window.webContents.getURL() !== appUrl) {
+  const currentPage = window.webContents.getURL().split('#', 1)[0];
+  if (currentPage === socialUrl && !window.webContents.isLoading()) {
+    window.webContents.send('rooms:external-invite', invite);
+    pendingInvite = undefined;
+  } else if (currentPage !== appUrl) {
     void window.loadFile(appFile);
   } else if (!window.webContents.isLoading()) {
     window.webContents.send('invite:arrived', invite);
@@ -183,7 +190,7 @@ async function getLocalHost(address) {
 
 function handle(channel, callback, origin = appUrl) {
   ipcMain.handle(channel, async (event, data) => {
-    if (!window || event.sender !== window.webContents || event.senderFrame?.url !== origin) {
+    if (!window || event.sender !== window.webContents || event.senderFrame?.url?.split('#', 1)[0] !== origin) {
       return { error: 'Origem não autorizada.' };
     }
     try { return { value: await callback(data) }; }
@@ -191,8 +198,55 @@ function handle(channel, callback, origin = appUrl) {
   });
 }
 
+async function joinRoom({ name, invite }) {
+  const { origin, room } = parseInvite(invite);
+  return post(origin, 'join', { name, room });
+}
+
+function verifyHostedRoom(call) {
+  try {
+    const mediaUrl = new URL(call?.url);
+    const invitation = parseInvite(call?.invite);
+    if (mediaUrl.protocol === 'wss:' && ROOM_ID.test(call?.id) && invitation.room === call.id &&
+        typeof call.token === 'string' && call.token && typeof call.title === 'string') return call;
+  } catch {}
+  throw new Error('O serviço retornou uma sala inválida.');
+}
+
+async function openRoomFromWorkspace(data) {
+  if (roomOpening) throw new Error('A sala está sendo aberta.');
+  roomOpening = true;
+  try {
+    let call;
+    const name = typeof data.name === 'string' ? data.name.trim().slice(0, 32) : '';
+    const creating = data.action === 'create';
+    const receiving = data.action === 'accept';
+    if (creating) call = verifyHostedRoom(await accounts('createManagedRoom', { title: data.title }));
+    else if (receiving) call = verifyHostedRoom(await accounts('joinRoomInvite', { id: data.id }));
+    else if (data.action === 'join' && name) call = await joinRoom({ name, invite: data.invite });
+    else throw new Error('Informe um convite de sala válido.');
+    if (!window || window.webContents.getURL().split('#', 1)[0] !== socialUrl) return;
+    hostedRoom = creating ? call.id : undefined;
+    pendingRoom = { call, host: creating, invitationId: receiving ? data.id : undefined, name };
+    void window.loadFile(appFile);
+  } finally { roomOpening = false; }
+}
+
 function setupHandlers() {
   handle('accounts:run', ({ operation, data }) => accounts(operation, data), socialUrl);
+  handle('rooms:open', openRoomFromWorkspace, socialUrl);
+  handle('rooms:pending', () => { const entry = pendingRoom; pendingRoom = undefined; return entry; });
+  handle('rooms:friends', () => accounts('connections').then(({ friends }) => friends));
+  handle('rooms:send', ({ friendId }) => {
+    if (!hostedRoom) throw new Error('Crie uma sala para convidar amigos.');
+    return accounts('sendRoomInvite', { roomId: hostedRoom, friendId });
+  });
+  handle('rooms:ack', ({ id }) => accounts('dismissRoomInvite', { id }));
+  handle('rooms:return', () => {
+    pendingRoom = undefined;
+    hostedRoom = undefined;
+    void window.loadFile(socialFile, { hash: 'salas' });
+  });
   handle('room:addresses', () => localAddresses());
   handle('room:installer', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(window, {
@@ -215,10 +269,7 @@ function setupHandlers() {
     const host = await getLocalHost(address);
     return post(host.internal, 'rooms', { name, title }, host.authorization);
   });
-  handle('room:join', ({ name, invite }) => {
-    const { origin, room } = parseInvite(invite);
-    return post(origin, 'join', { name, room });
-  });
+  handle('room:join', joinRoom);
   handle('invite:copy', (invite) => { parseInvite(invite); clipboard.writeText(invite); });
   handle('invite:pending', () => { const invite = pendingInvite; pendingInvite = undefined; return invite; });
   handle('system:audio', () => shell.openExternal('ms-settings:privacy-microphone'));
@@ -253,7 +304,7 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.once('ready-to-show', () => window.show());
-  window.on('closed', () => { window = undefined; });
+  window.on('closed', () => { window = undefined; pendingRoom = undefined; hostedRoom = undefined; });
   const openRooms = pendingInvite || app.commandLine.hasSwitch('salas');
   void window.loadFile(openRooms ? appFile : socialFile);
 }

@@ -32,7 +32,8 @@
 
   <header class="topbar">
     <div class="brand"><img class="brand-logo" src="icon.png" alt="">Callmont</div>
-    <button class="button quiet" id="open-settings"><svg class="icon"><use href="#i-settings"></use></svg>Configurações</button>
+    <div class="room-actions"><button class="button quiet" id="back-to-rooms" type="button" hidden>Voltar para Salas</button>
+    <button class="button quiet" id="open-settings"><svg class="icon"><use href="#i-settings"></use></svg>Configurações</button></div>
   </header>
 
   <main id="home" class="home">
@@ -79,7 +80,10 @@
   <main id="in-call" class="in-call" hidden>
     <header class="call-heading">
       <div><p id="call-status" class="scope" role="status"><span></span><b>Na sala</b></p><h1 id="call-title"></h1></div>
+      <div class="room-actions">
+      <button id="in-call-invite-friend" class="button primary" type="button" hidden><svg class="icon"><use href="#i-people"></use></svg>Convidar amigo</button>
       <button id="copy-invite" class="button secondary"><svg class="icon"><use href="#i-link"></use></svg><span>Copiar convite</span></button>
+      </div>
     </header>
     <div class="call-layout">
       <section class="stage" id="stage" aria-label="Transmissão">
@@ -129,6 +133,19 @@
     <div class="dialog-actions"><button class="button quiet" data-close="capture">Cancelar</button><button id="start-capture" class="button primary" disabled>Iniciar transmissão</button></div>
   </dialog>
 
+
+  <dialog id="invite-friend-dialog" aria-labelledby="invite-friend-title">
+    <div class="dialog-heading">
+      <h2 id="invite-friend-title">Convidar amigo</h2>
+      <button class="button quiet icon-only" id="close-invite-friend" type="button" aria-label="Fechar"><svg class="icon"><use href="#i-close"></use></svg></button>
+    </div>
+    <form id="invite-friend-form">
+      <label for="room-friend">Amigo</label>
+      <select id="room-friend" required></select>
+      <p class="message error" id="call-invite-error" role="alert" hidden></p>
+      <button class="button primary" id="send-call-invite" type="submit">Enviar convite</button>
+    </form>
+  </dialog>
   <div id="toast" role="status" hidden></div>
   <div id="remote-audio" hidden></div>
 </body>

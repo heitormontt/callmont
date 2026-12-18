@@ -1,6 +1,12 @@
 # Callmont
 
-Aplicativo Electron para Windows 10 e 11 de 64 bits. A tela inicial da versão 1.1 tem cadastro, login e uma lista de amigos baseada no @ de cada usuário.
+Aplicativo Electron para Windows 10 e 11 de 64 bits. A versão 1.2 reúne contas, amigos e convites de sala na mesma janela.
+
+## Usar salas no aplicativo
+
+Entre no Callmont e abra **Salas**. Crie uma sala e use **Convidar amigo** para enviar um convite. Quem recebe pode aceitar em **Salas → Convites de sala**. Use **Entrar por link** para abrir um convite compartilhado fora do aplicativo.
+
+O instalador vem configurado com o [serviço hospedado de contas e salas](https://callmont-convites.workspace-de-2878.chatgpt.site). Contas já configuradas conservam o endereço salvo. O [endereço anterior](https://telemont-convites-6r4k.workspace-de-2878.chatgpt.site) também atende o serviço hospedado.
 
 ## Testar contas neste computador
 
@@ -17,7 +23,7 @@ Em outro terminal, abra o aplicativo.
 npm start
 ```
 
-O serviço de teste escuta em http://127.0.0.1:8788 e grava os dados em `data/accounts.sqlite`. Se o Electron ainda não estiver disponível após `npm ci`, execute `node node_modules/electron/install.js`.
+O serviço de teste escuta em http://127.0.0.1:8788 e grava os dados em `data/accounts.sqlite`. Para usá-lo, informe `http://127.0.0.1:8788` em **Serviço de contas** ou defina `CALLMONT_ACCOUNTS_URL` antes de abrir o desenvolvimento. Os convites entre amigos usam o serviço hospedado de salas. Se o Electron ainda não estiver disponível após `npm ci`, execute `node node_modules/electron/install.js`.
 
 ## Usar contas em computadores diferentes
 
@@ -49,7 +55,7 @@ Abra um convite da versão anterior ou use `npm start -- --salas` para acessar a
 
 ## Criar uma sala na rede local
 
-1. Instale `Callmont-Setup-1.1.0-x64.exe`.
+1. Instale `Callmont-Setup-1.2.0-x64.exe`.
 2. Abra a tela anterior de salas, informe seu nome e clique em **Criar sala**.
 3. Clique em **Copiar convite** e envie o link para as pessoas conectadas à mesma rede. O convite abre a página da sala, onde elas podem abrir o app. Também podem colar o link em **Entrar com convite**.
 4. Para oferecer o instalador nessa página, selecione o arquivo em **Opções de conexão → Adicionar instalador ao convite**.
@@ -90,4 +96,4 @@ npm run media
 npm run dist -- --publish never
 ```
 
-O instalador aparece em `dist/Callmont-Setup-1.1.0-x64.exe`. A compilação inclui o runtime do Electron e o LiveKit para salas locais. O executável gerado por este projeto é distribuído sem assinatura Authenticode. Para emitir uma versão assinada, configure o certificado de publicação no Electron Builder e habilite a assinatura da distribuição. As licenças das dependências ficam junto dos componentes correspondentes.
+O instalador aparece em `dist/Callmont-Setup-1.2.0-x64.exe`. A compilação inclui o runtime do Electron e o LiveKit para salas locais. O executável gerado por este projeto é distribuído sem assinatura Authenticode. Para emitir uma versão assinada, configure o certificado de publicação no Electron Builder e habilite a assinatura da distribuição. As licenças das dependências ficam junto dos componentes correspondentes.

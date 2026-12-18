@@ -1,8 +1,8 @@
 {
   "name": "callmont",
   "productName": "Callmont",
-  "version": "1.1.0",
-  "description": "Perfis e amigos no Callmont para Windows",
+  "version": "1.2.0",
+  "description": "Amigos, convites e salas no Callmont para Windows",
   "author": "Callmont",
   "private": true,
   "main": "src/main.cjs",

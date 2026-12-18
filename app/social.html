@@ -11,6 +11,7 @@
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-friends" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-15a3 3 0 0 1 0 6m1 3a4 4 0 0 1 3 4v2"/></symbol>
+    <symbol id="i-room" viewBox="0 0 24 24"><path d="M5 8v8m5-12v16m4-14v12m5-10v8"/></symbol>
     <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 5h16l2 9v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4l2-9Z"/><path d="M2 14h6l2 3h4l2-3h6"/></symbol>
     <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></symbol>
     <symbol id="i-add" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-8v6m-3-3h6"/></symbol>
@@ -86,6 +87,7 @@
       <nav class="navigation" aria-label="Páginas">
         <button id="nav-friends" class="nav-item" type="button" aria-current="page"><svg class="icon"><use href="#i-friends"></use></svg><span>Amigos</span></button>
         <button id="nav-requests" class="nav-item" type="button"><svg class="icon"><use href="#i-inbox"></use></svg><span>Solicitações</span><span id="requests-badge" class="badge" hidden></span></button>
+        <button id="nav-rooms" class="nav-item" type="button"><svg class="icon"><use href="#i-room"></use></svg><span>Salas</span><span id="rooms-badge" class="badge" hidden></span></button>
       </nav>
       <button id="open-profile" class="account-button" type="button" aria-label="Configurações de perfil">
         <span id="account-avatar" class="avatar" aria-hidden="true"></span>
@@ -143,6 +145,30 @@
               <ul class="people-list" id="sent-list"></ul>
               <p id="sent-empty" class="empty-line" hidden>Nenhuma solicitação enviada.</p>
             </section>
+          </section>
+
+
+          <section id="rooms-view" aria-label="Salas e convites" hidden>
+            <p id="rooms-error" class="message error" role="alert" hidden></p>
+            <section aria-labelledby="room-inbox-heading">
+              <div class="section-heading"><h2 id="room-inbox-heading">Convites de sala</h2></div>
+              <p id="room-invites-empty" class="empty-line" hidden>Nenhum convite pendente.</p>
+              <ul id="room-invites" class="people-list" aria-label="Convites de sala"></ul>
+            </section>
+            <div class="room-forms">
+              <form id="room-create-form" class="room-form">
+                <h2>Criar sala</h2>
+                <label for="room-title">Nome da sala <span class="hint">Opcional</span></label>
+                <input id="room-title" placeholder="Ex. Conversa com amigos" maxlength="64" autocomplete="off">
+                <button id="create-managed-room" class="button primary" type="submit">Criar sala</button>
+              </form>
+              <form id="room-join-form" class="room-form">
+                <h2>Entrar por link</h2>
+                <label for="room-invite-link">Link do convite</label>
+                <input id="room-invite-link" type="url" placeholder="Cole o link da sala" autocomplete="off" spellcheck="false" required>
+                <button id="join-managed-room" class="button secondary" type="submit">Entrar na sala</button>
+              </form>
+            </div>
           </section>
         </div>
 
