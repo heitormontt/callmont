@@ -14,6 +14,7 @@ async function launch(name, fakeMic = false) {
   if (fakeMic) flags.push('--use-fake-device-for-media-stream');
   const executablePath = process.env.TELEMONT_TEST_EXE || require('electron');
   if (process.env.TELEMONT_TEST_EXE) flags.shift();
+  flags.push('--salas');
   if (process.env.TELEMONT_TEST_SOFTWARE === '1') flags.push('--disable-gpu', '--no-sandbox');
   if (process.env.TELEMONT_TEST_SOFTWARE === '2') flags.push('--no-sandbox');
   const app = await electron.launch({

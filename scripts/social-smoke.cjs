@@ -1,0 +1,156 @@
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron: electron } = require('playwright-core');
+const { createAccountsServer } = require('../src/accounts-server.cjs');
+
+const root = path.resolve(__dirname, '..');
+const accounts = [
+  { name: 'Ana Lima', handle: 'analima', email: 'ana@example.test', password: 'uma-senha-longa' },
+  { name: 'Bia Souza', handle: 'biasouza', email: 'bia@example.test', password: 'outra-senha-longa' },
+];
+
+async function status(page, selector, text) {
+  await page.locator(selector).waitFor({ state: 'visible' });
+  assert.equal((await page.locator(selector).innerText()).trim(), text);
+}
+
+async function openAccount(context, user, photo) {
+  const page = context.page;
+  await page.locator('#show-register').click();
+  await page.locator('#auth-name').fill(user.name);
+  await page.locator('#auth-handle').fill('@' + user.handle);
+  await page.locator('#auth-email').fill(user.email);
+  await page.locator('#auth-password').fill(user.password);
+  if (photo) {
+    await page.locator('#register-file').setInputFiles(photo);
+    await page.locator('#register-avatar img').waitFor();
+  }
+  await page.locator('#auth-submit').click();
+  await status(page, '#page-title', 'Amigos');
+  await status(page, '#account-handle', '@' + user.handle);
+}
+
+async function run() {
+  const parent = await fs.realpath(os.tmpdir());
+  const scratch = await fs.mkdtemp(path.join(parent, 'callmont-desktop-'));
+  const apps = new Set();
+  const screenshotDirectory = process.env.CALLMONT_QA_SCREENSHOTS;
+  const server = createAccountsServer({ database: path.join(scratch, 'accounts.sqlite') });
+
+  async function screenshot(page, name) {
+    if (!screenshotDirectory) return;
+    await fs.mkdir(screenshotDirectory, { recursive: true });
+    await page.screenshot({ path: path.join(screenshotDirectory, name + '.png') });
+  }
+
+  async function launch(user, extraArgs = []) {
+    const app = await electron.launch({
+      executablePath: require('electron'),
+      args: [root, '--user-data-dir=' + path.join(scratch, user.handle), ...extraArgs],
+      env: {
+        ...process.env, TELEMONT_TEST_MULTI: '1',
+        CALLMONT_ACCOUNTS_URL: 'http://127.0.0.1:' + server.address().port,
+      },
+      timeout: 20000,
+    });
+    apps.add(app);
+    const page = await app.firstWindow({ timeout: 12000 });
+    page.setDefaultTimeout(10000);
+    return { app, page };
+  }
+
+  async function close({ app }) {
+    await app.close();
+    apps.delete(app);
+  }
+
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    let ana = await launch(accounts[0]);
+    let bia = await launch(accounts[1]);
+    assert.equal(await ana.page.title(), 'Callmont');
+    await ana.page.locator('#auth-submit').waitFor();
+    assert(await ana.page.locator('.brand img').evaluate((image) => image.complete && image.naturalWidth > 0));
+    await screenshot(ana.page, 'login');
+    const photo = path.join(root, 'app', 'icon.png');
+    await openAccount(ana, accounts[0], photo);
+    await openAccount(bia, accounts[1]);
+    await ana.page.locator('#account-avatar img').waitFor();
+    await status(bia.page, '#account-avatar', 'BS');
+
+    await ana.page.locator('#add-friend').click();
+    await ana.page.locator('#friend-handle').fill('@analima');
+    await ana.page.locator('#search-submit').click();
+    await status(ana.page, '#search-error', 'Esse é o seu próprio @.');
+    await ana.page.locator('#friend-handle').fill('@biasouza');
+    await ana.page.locator('#search-submit').click();
+    await ana.page.locator('#search-result').getByText('Bia Souza').waitFor();
+    await ana.page.getByRole('button', { name: 'Enviar solicitação' }).click();
+    await status(ana.page, '#search-result .selected-status', 'Solicitação enviada');
+    await ana.page.locator('#nav-requests').click();
+    await ana.page.locator('#sent-list').getByText('@biasouza').waitFor();
+
+    await bia.page.locator('#nav-requests').click();
+    await bia.page.locator('#received-list').getByText('@analima').waitFor();
+    await screenshot(bia.page, 'solicitacoes');
+    await bia.page.getByRole('button', { name: 'Aceitar', exact: true }).click();
+    await status(bia.page, '#social-status', 'Amizade adicionada.');
+    await bia.page.locator('#nav-friends').click();
+    await bia.page.locator('#friend-list').getByText('@analima').click();
+    await status(bia.page, '#friend-name', 'Ana Lima');
+    await bia.page.locator('#friend-avatar img').waitFor();
+    await screenshot(bia.page, 'amigos');
+
+    await bia.page.locator('#open-profile').click();
+    await bia.page.locator('#profile-file').setInputFiles(photo);
+    await bia.page.locator('#settings-avatar img').waitFor();
+    await bia.page.locator('#save-profile').click();
+    await bia.page.locator('#account-avatar img').waitFor();
+
+    await close(ana);
+    await close(bia);
+    ana = await launch(accounts[0]);
+    bia = await launch(accounts[1]);
+    await ana.page.locator('#friend-list').getByText('@biasouza').click();
+    await bia.page.locator('#friend-list').getByText('@analima').waitFor();
+    await ana.page.locator('#friend-avatar img').waitFor();
+    await bia.page.locator('#account-avatar img').waitFor();
+
+    const oldSession = JSON.parse(await fs.readFile(path.join(scratch, 'analima', 'accounts.json'), 'utf8')).session;
+    assert(oldSession && !/^[A-Za-z0-9_-]{43}$/.test(oldSession));
+    await ana.page.locator('#open-profile').click();
+    await ana.page.locator('#logout').click();
+    await status(ana.page, '#auth-title', 'Entrar');
+    await close(ana);
+    ana = await launch(accounts[0]);
+    await status(ana.page, '#auth-title', 'Entrar');
+    await ana.page.locator('#auth-email').fill(accounts[0].email);
+    await ana.page.locator('#auth-password').fill(accounts[0].password);
+    await ana.page.locator('#auth-submit').click();
+    await ana.page.locator('#friend-list').getByText('@biasouza').waitFor();
+
+    if (screenshotDirectory) {
+      await bia.app.browserWindow(bia.page).then(async (win) => {
+        await win.evaluate((browserWindow) => browserWindow.setSize(760, 570));
+      });
+      await bia.page.locator('#friend-list').getByText('@analima').click();
+      assert(await bia.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await screenshot(bia.page, 'amigos-760');
+    }
+    const legacyInvite = 'telemont://join?server=https%3A%2F%2Fexample.test&room=' + 'a'.repeat(32);
+    const legacy = await launch({ handle: 'legacy' }, [legacyInvite]);
+    await legacy.page.waitForFunction((url) => document.querySelector('#invite-url')?.value === url, legacyInvite);
+    console.log('Duas contas validadas no Electron: cadastro, fotos, solicitações, amizade recíproca, reabertura e logout.');
+  } finally {
+    await Promise.allSettled([...apps].map((app) => app.close()));
+    if (server.listening) await new Promise((resolve) => server.close(resolve));
+    assert.equal(path.dirname(scratch), parent);
+    await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+run().catch((error) => { console.error(error); process.exitCode = 1; });

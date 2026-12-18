@@ -1,0 +1,89 @@
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { mkdtemp, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { dirname, join } = require('node:path');
+const { test } = require('node:test');
+const { createAccountsServer } = require('../src/accounts-server.cjs');
+
+const photo = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQ36JUuv+BiOh/AAA=';
+const author = { name: 'Ana Lima', handle: '@analima', email: 'ana@example.test', password: 'uma-senha-longa', photo };
+const guest = { name: 'Bia Souza', handle: '@biasouza', email: 'bia@example.test', password: 'outra-senha-longa' };
+
+async function start(database) {
+  const server = createAccountsServer({ database });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return { server, origin: 'http://127.0.0.1:' + server.address().port };
+}
+
+test('accounts, avatars, sessions and reciprocal friendships persist in SQLite', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'callmont-accounts-'));
+  const database = join(folder, 'accounts.sqlite');
+  let service;
+  async function send(path, { method = 'GET', token, body, expected = 200 } = {}) {
+    const response = await fetch(service.origin + '/v1/' + path, {
+      method, headers: {
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await response.json();
+    assert.equal(response.status, expected, JSON.stringify(data));
+    return data;
+  }
+
+  try {
+    service = await start(database);
+    await send('connections', { expected: 401 });
+    const ana = await send('accounts', { method: 'POST', body: author });
+    const bia = await send('accounts', { method: 'POST', body: guest });
+    assert.equal(ana.profile.photo, photo);
+    assert.equal(bia.profile.photo, null);
+    assert.deepEqual(Object.keys(ana.profile).sort(), ['handle', 'id', 'name', 'photo']);
+    await send('accounts', { method: 'POST', body: { ...guest, handle: 'ANALIMA' }, expected: 409 });
+    await send('session', { method: 'POST', body: { email: author.email, password: 'incorreta' }, expected: 401 });
+    await send('people?handle=analima', { token: ana.token, expected: 400 });
+    await send('people?handle=ninguem', { token: ana.token, expected: 404 });
+    const result = await send('people?handle=%40BIASOUZA', { token: ana.token });
+    assert.equal(result.profile.id, bia.profile.id);
+    assert.equal(result.status, 'none');
+
+    const add = (from, to, expected = 200) => send('requests', { method: 'POST', token: from.token, body: { id: to.profile.id }, expected });
+    const act = (from, to, action, expected = 200) => send('requests/' + to.profile.id, { method: 'PATCH', token: from.token, body: { action }, expected });
+    await add(ana, ana, 400);
+    const [first, second] = await Promise.allSettled([add(ana, bia), add(bia, ana)]);
+    assert.equal([first, second].filter(({ status }) => status === 'fulfilled').length, 1);
+    const sender = first.status === 'fulfilled' ? ana : bia;
+    const recipient = sender === ana ? bia : ana;
+    assert.deepEqual((await send('connections', { token: sender.token })).sent.map(({ id }) => id), [recipient.profile.id]);
+    assert.deepEqual((await send('connections', { token: recipient.token })).received.map(({ id }) => id), [sender.profile.id]);
+    await add(sender, recipient, 409);
+    await act(sender, recipient, 'accept', 409);
+    await act(recipient, sender, 'cancel', 409);
+    await act(recipient, sender, 'decline');
+    await add(ana, bia);
+    await act(ana, bia, 'cancel');
+    await add(ana, bia);
+    await act(bia, ana, 'accept');
+    await add(bia, ana, 409);
+    await act(ana, bia, 'cancel', 409);
+
+    await send('profile', { method: 'PATCH', token: ana.token, body: { name: 'Ana Atualizada' } });
+    assert.equal((await send('people?handle=analima', { token: bia.token })).profile.photo, photo);
+    const change = await send('profile', { method: 'PATCH', token: bia.token, body: { name: 'Bia Souza', photo } });
+    assert.equal(change.photo, photo);
+    await new Promise((resolve) => service.server.close(resolve));
+    service = await start(database);
+    const anaNew = await send('session', { method: 'POST', body: { email: 'ANA@EXAMPLE.TEST', password: author.password } });
+    assert.deepEqual((await send('connections', { token: anaNew.token })).friends.map(({ id, photo: image }) => [id, image]), [[bia.profile.id, photo]]);
+    assert.deepEqual((await send('connections', { token: bia.token })).friends.map(({ name }) => name), ['Ana Atualizada']);
+    await send('session', { method: 'DELETE', token: bia.token });
+    await send('profile', { token: bia.token, expected: 401 });
+  } finally {
+    if (service?.server.listening) await new Promise((resolve) => service.server.close(resolve));
+    assert.equal(dirname(folder), tmpdir());
+    await rm(folder, { recursive: true, force: true });
+  }
+});

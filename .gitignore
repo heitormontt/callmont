@@ -1,5 +1,6 @@
 /node_modules/
 /dist/
+/data/
 /vendor/livekit-server.exe
 /vendor/download-*/
 /*/default.dic

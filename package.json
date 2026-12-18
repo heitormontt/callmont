@@ -1,8 +1,8 @@
 {
   "name": "callmont",
   "productName": "Callmont",
-  "version": "1.0.1",
-  "description": "Chamadas em grupo e compartilhamento de tela",
+  "version": "1.1.0",
+  "description": "Perfis e amigos no Callmont para Windows",
   "author": "Callmont",
   "private": true,
   "main": "src/main.cjs",
@@ -12,6 +12,9 @@
     "media": "node scripts/fetch-livekit.cjs",
     "start": "npm run bundle && electron .",
     "server": "node src/server.cjs",
+    "accounts": "node src/accounts-server.cjs",
+    "test": "node --test scripts/accounts.test.cjs",
+    "test:desktop": "node scripts/social-smoke.cjs",
     "dist": "npm run bundle && electron-builder --win nsis --x64"
   },
   "dependencies": {

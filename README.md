@@ -1,11 +1,56 @@
 # Callmont
 
-Aplicativo de voz em grupo para Windows 10 e 11 de 64 bits. Uma sala aceita até 24 participantes. As transmissões podem incluir a imagem de um monitor ou de uma janela e o áudio do sistema quando a fonte é um monitor.
+Aplicativo Electron para Windows 10 e 11 de 64 bits. A tela inicial da versão 1.1 tem cadastro, login e uma lista de amigos baseada no @ de cada usuário.
+
+## Testar contas neste computador
+
+Em um terminal, instale as dependências de desenvolvimento e inicie o serviço de contas com Node.js 24.
+
+```powershell
+npm ci
+npm run accounts
+```
+
+Em outro terminal, abra o aplicativo.
+
+```powershell
+npm start
+```
+
+O serviço de teste escuta em http://127.0.0.1:8788 e grava os dados em `data/accounts.sqlite`. Se o Electron ainda não estiver disponível após `npm ci`, execute `node node_modules/electron/install.js`.
+
+## Usar contas em computadores diferentes
+
+Execute `npm run accounts` em um host com Node.js 24, disco persistente e um endereço HTTPS acessível aos participantes. Na tela **Entrar** ou **Criar conta**, abra **Serviço de contas** e informe o mesmo endereço HTTPS em cada computador. Para definir o endereço inicial em uma sessão de desenvolvimento, use `CALLMONT_ACCOUNTS_URL`.
+
+Configure um proxy HTTPS para encaminhar ao serviço Node. Em um proxy Caddy no mesmo host, o bloco do domínio pode encaminhar com `reverse_proxy 127.0.0.1:8788`. Confirme que `/v1/health` retorna `Callmont Accounts` antes de criar contas.
+
+| Variável | Uso |
+| --- | --- |
+| `CALLMONT_ACCOUNTS_DB` | Caminho do banco SQLite. O padrão é `data/accounts.sqlite`. |
+| `CALLMONT_ACCOUNTS_HOST` | Interface do serviço. O padrão é `127.0.0.1`. |
+| `CALLMONT_ACCOUNTS_PORT` | Porta do serviço. O padrão é `8788`. |
+| `CALLMONT_ACCOUNTS_TRUST_PROXY` | Use `1` quando somente um proxy confiável puder conectar ao serviço e o proxy controlar `X-Forwarded-For`. |
+
+Use um único banco para todas as contas da mesma instalação e faça backups com o mecanismo de backup do SQLite. O serviço usa scrypt para guardar hashes das senhas, e o aplicativo protege o token da sessão no armazenamento do Windows.
+
+## Validar contas e amizades
+
+```powershell
+npm test
+npm run test:desktop
+```
+
+O teste desktop usa dois perfis Electron independentes. Ele valida cadastro, atualização de foto, busca pelo @, solicitações, amizade nas duas sessões, reabertura do aplicativo, logout e login.
+
+## Salas de voz existentes
+
+Abra um convite da versão anterior ou use `npm start -- --salas` para acessar a tela anterior de salas. O serviço de contas usa uma porta própria e atende cadastro, sessões, perfis e amizades.
 
 ## Criar uma sala na rede local
 
-1. Instale `Callmont-Setup-1.0.1-x64.exe`.
-2. Abra o Callmont, informe seu nome e clique em **Criar sala**.
+1. Instale `Callmont-Setup-1.1.0-x64.exe`.
+2. Abra a tela anterior de salas, informe seu nome e clique em **Criar sala**.
 3. Clique em **Copiar convite** e envie o link para as pessoas conectadas à mesma rede. O convite abre a página da sala, onde elas podem abrir o app. Também podem colar o link em **Entrar com convite**.
 4. Para oferecer o instalador nessa página, selecione o arquivo em **Opções de conexão → Adicionar instalador ao convite**.
 5. Mantenha o Callmont aberto no computador anfitrião. Se o Windows solicitar acesso à rede, permita na rede privada. O anfitrião usa TCP 17879–17881 e UDP 17882.
@@ -45,4 +90,4 @@ npm run media
 npm run dist -- --publish never
 ```
 
-O instalador aparece em `dist/Callmont-Setup-1.0.1-x64.exe`. A compilação inclui o runtime do Electron e o LiveKit para salas locais. O executável gerado por este projeto é distribuído sem assinatura Authenticode. Para emitir uma versão assinada, configure o certificado de publicação no Electron Builder e habilite a assinatura da distribuição. As licenças das dependências ficam junto dos componentes correspondentes.
+O instalador aparece em `dist/Callmont-Setup-1.1.0-x64.exe`. A compilação inclui o runtime do Electron e o LiveKit para salas locais. O executável gerado por este projeto é distribuído sem assinatura Authenticode. Para emitir uma versão assinada, configure o certificado de publicação no Electron Builder e habilite a assinatura da distribuição. As licenças das dependências ficam junto dos componentes correspondentes.

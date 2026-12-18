@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Callmont</title>
+  <link rel="stylesheet" href="social.css">
+  <script src="social.js" defer></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-friends" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-15a3 3 0 0 1 0 6m1 3a4 4 0 0 1 3 4v2"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 5h16l2 9v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4l2-9Z"/><path d="M2 14h6l2 3h4l2-3h6"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-8v6m-3-3h6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="8" cy="7" r="2.5" class="knob"/><circle cx="15" cy="17" r="2.5" class="knob"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 4-4 3 3 4-5 5 6"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M11 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5m2-7h8m-3-3 3 3-3 3"/></symbol>
+  </svg>
+
+  <header class="top">
+    <div class="brand"><img src="icon.png" alt=""><span>Callmont</span></div>
+  </header>
+
+  <main id="startup" class="startup" aria-live="polite">Carregando sua conta…</main>
+
+  <main id="auth" class="auth" hidden>
+    <section class="welcome" aria-label="Callmont">
+      <img class="welcome-logo" src="icon.png" alt="">
+      <div class="welcome-copy">
+        <h2>Encontre seus amigos.</h2>
+        <p>Busque pelo @ e acompanhe suas solicitações.</p>
+      </div>
+    </section>
+
+    <section class="auth-panel" aria-labelledby="auth-title">
+      <h1 id="auth-title">Entrar</h1>
+      <div class="auth-switch" role="group" aria-label="Acesso à conta">
+        <button id="show-login" type="button" aria-pressed="true">Entrar</button>
+        <button id="show-register" type="button" aria-pressed="false">Criar conta</button>
+      </div>
+      <form id="auth-form">
+        <div id="register-fields" hidden>
+          <label for="auth-name">Nome de exibição</label>
+          <input id="auth-name" maxlength="48" minlength="2" autocomplete="nickname" disabled required>
+          <label for="auth-handle">Nome de usuário</label>
+          <input id="auth-handle" placeholder="@seu_usuario" autocomplete="username" maxlength="25" aria-describedby="handle-hint" spellcheck="false" disabled required>
+          <p class="hint" id="handle-hint">Use de 3 a 24 letras sem acento, números ou _.</p>
+        </div>
+        <label for="auth-email">E-mail</label>
+        <input id="auth-email" type="email" autocomplete="email" placeholder="nome@exemplo.com" maxlength="254" required>
+        <label for="auth-password">Senha</label>
+        <input id="auth-password" type="password" autocomplete="current-password" maxlength="128" aria-describedby="password-hint" required>
+        <p class="hint" id="password-hint" hidden>Use pelo menos 8 caracteres.</p>
+
+        <div id="register-photo" class="photo-row" hidden>
+          <div id="register-avatar" class="avatar large" aria-hidden="true"></div>
+          <div>
+            <button id="choose-register-photo" type="button" class="button secondary"><svg class="icon"><use href="#i-photo"></use></svg>Adicionar foto</button>
+            <button id="remove-register-photo" type="button" class="button quiet" hidden>Remover</button>
+            <input type="file" id="register-file" accept="image/jpeg,image/png,image/webp" hidden>
+          </div>
+        </div>
+
+        <details id="service-options" class="service-options">
+          <summary><svg class="icon"><use href="#i-down"></use></svg>Serviço de contas</summary>
+          <label for="service-url">Endereço do serviço</label>
+          <input id="service-url" type="url" autocomplete="off" placeholder="https://contas.exemplo.com" spellcheck="false" required>
+        </details>
+
+        <p id="auth-error" class="message error" role="alert" hidden></p>
+        <button type="button" id="retry-session" class="button secondary" hidden>Reconectar sessão</button>
+        <button id="auth-submit" class="button primary auth-submit" type="submit"><span>Entrar</span><svg class="icon"><use href="#i-arrow"></use></svg></button>
+      </form>
+    </section>
+  </main>
+
+  <main id="workspace" class="workspace" hidden>
+    <aside class="sidebar">
+      <nav class="navigation" aria-label="Páginas">
+        <button id="nav-friends" class="nav-item" type="button" aria-current="page"><svg class="icon"><use href="#i-friends"></use></svg><span>Amigos</span></button>
+        <button id="nav-requests" class="nav-item" type="button"><svg class="icon"><use href="#i-inbox"></use></svg><span>Solicitações</span><span id="requests-badge" class="badge" hidden></span></button>
+      </nav>
+      <button id="open-profile" class="account-button" type="button" aria-label="Configurações de perfil">
+        <span id="account-avatar" class="avatar" aria-hidden="true"></span>
+        <span class="identity"><strong id="account-name"></strong><span id="account-handle"></span></span>
+        <svg class="icon"><use href="#i-settings"></use></svg>
+      </button>
+    </aside>
+
+    <div class="workspace-body">
+      <div class="page-heading">
+        <h1 id="page-title">Amigos</h1>
+        <button id="add-friend" class="button primary" type="button" aria-expanded="false" aria-controls="friend-search">
+          <svg class="icon"><use href="#i-add"></use></svg>Adicionar amigo
+        </button>
+      </div>
+
+      <div class="workspace-grid">
+        <div class="workspace-content">
+          <p id="social-error" class="message error" role="alert" hidden></p>
+          <p id="social-status" class="message status" role="status" hidden></p>
+
+          <section id="friends-view" aria-label="Seus amigos">
+            <div id="friend-search" class="friend-search" hidden>
+              <form id="search-form">
+                <label for="friend-handle">Buscar pelo @</label>
+                <div class="search-fields">
+                  <div class="search-input"><svg class="icon"><use href="#i-search"></use></svg><input id="friend-handle" placeholder="@nome_do_amigo" autocomplete="off" spellcheck="false" maxlength="25" required></div>
+                  <button id="search-submit" type="submit" class="button secondary">Buscar</button>
+                </div>
+              </form>
+              <p id="search-error" class="message error" role="alert" hidden></p>
+              <div id="search-result" class="search-result" aria-live="polite"></div>
+            </div>
+
+            <div class="section-heading">
+              <h2>Seus amigos</h2>
+              <span id="friend-count" class="count" aria-label="Total de amigos" hidden></span>
+            </div>
+            <ul class="people-list" id="friend-list" aria-label="Lista de amigos"></ul>
+            <div id="friends-empty" class="empty-state" hidden>
+              <h3>Você ainda não tem amigos no Callmont</h3>
+              <p>Use o @ de alguém para enviar sua primeira solicitação.</p>
+              <button id="empty-add" type="button" class="button secondary">Adicionar amigo</button>
+            </div>
+          </section>
+
+          <section id="requests-view" aria-label="Solicitações de amizade" hidden>
+            <section class="request-group" aria-labelledby="received-title">
+              <div class="section-heading"><h2 id="received-title">Recebidas</h2><span id="received-count" class="count" hidden></span></div>
+              <ul class="people-list" id="received-list"></ul>
+              <p id="received-empty" class="empty-line" hidden>Nenhuma solicitação recebida.</p>
+            </section>
+            <section class="request-group" aria-labelledby="sent-title">
+              <div class="section-heading"><h2 id="sent-title">Enviadas</h2><span id="sent-count" class="count" hidden></span></div>
+              <ul class="people-list" id="sent-list"></ul>
+              <p id="sent-empty" class="empty-line" hidden>Nenhuma solicitação enviada.</p>
+            </section>
+          </section>
+        </div>
+
+        <aside id="friend-profile" class="friend-profile" aria-labelledby="friend-profile-title" data-selected="false">
+          <div class="profile-heading">
+            <h2 id="friend-profile-title">Perfil</h2>
+            <button id="close-friend-profile" type="button" class="button quiet icon-button" aria-label="Fechar perfil" hidden><svg class="icon"><use href="#i-close"></use></svg></button>
+          </div>
+          <div id="profile-placeholder">
+            <span class="empty-icon"><svg class="icon"><use href="#i-person"></use></svg></span>
+            <p>Selecione um amigo para ver o perfil.</p>
+          </div>
+          <div id="selected-profile" hidden>
+            <div class="profile-banner"></div>
+            <div id="friend-avatar" class="avatar profile-avatar" aria-hidden="true"></div>
+            <h3 id="friend-name" tabindex="-1"></h3>
+            <p id="friend-tag"></p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="dialog-heading">
+      <h2 id="settings-title">Seu perfil</h2>
+      <button id="close-settings" type="button" class="button quiet icon-button" aria-label="Fechar configurações"><svg class="icon"><use href="#i-close"></use></svg></button>
+    </div>
+    <form id="profile-form">
+      <div class="photo-row">
+        <div id="settings-avatar" class="avatar large" aria-hidden="true"></div>
+        <div>
+          <button id="choose-profile-photo" type="button" class="button secondary"><svg class="icon"><use href="#i-photo"></use></svg>Trocar foto</button>
+          <button id="remove-profile-photo" type="button" class="button quiet" hidden>Remover</button>
+          <input type="file" id="profile-file" accept="image/jpeg,image/png,image/webp" hidden>
+        </div>
+      </div>
+      <label for="settings-name">Nome de exibição</label>
+      <input id="settings-name" required minlength="2" maxlength="48" autocomplete="nickname">
+      <p id="settings-handle" class="hint"></p>
+      <p id="profile-error" class="message error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="logout" type="button" class="button quiet"><svg class="icon"><use href="#i-logout"></use></svg>Sair da conta</button>
+        <button id="save-profile" class="button primary" type="submit">Salvar alterações</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,8 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 async function call(channel, data) {
-  const { value, error } = await ipcRenderer.invoke(channel, data);
-  if (error) throw new Error(error);
+  const { value, error, code } = await ipcRenderer.invoke(channel, data);
+  if (error) throw Object.assign(new Error(error), { code });
   return value;
 }
 
@@ -17,4 +17,8 @@ contextBridge.exposeInMainWorld('telemont', {
   microphoneSettings: () => call('system:audio'),
   sources: () => call('display:list'),
   selectSource: (data) => call('display:select', data),
+});
+
+contextBridge.exposeInMainWorld('callmont', {
+  accounts: (operation, data) => call('accounts:run', { operation, data }),
 });

@@ -7,12 +7,18 @@ const { pathToFileURL } = require('node:url');
 const { mkdir, mkdtemp, writeFile, rm, access } = require('node:fs/promises');
 const { createBroker, mediaRoomCreator, ROOM_ID, INSTALLER_NAME } = require('./server.cjs');
 
+const { createAccountsClient } = require('./accounts-client.cjs');
+
 const appFile = path.join(__dirname, '..', 'app', 'index.html');
 const appUrl = pathToFileURL(appFile).href;
+const socialFile = path.join(__dirname, '..', 'app', 'social.html');
+const socialUrl = pathToFileURL(socialFile).href;
 const protocol = 'telemont';
 const profile = app.commandLine.getSwitchValue('user-data-dir');
 // Reuse the original profile so existing settings survive the name change.
 app.setPath('userData', profile ? path.resolve(profile) : path.join(app.getPath('appData'), 'TeleMont'));
+
+const accounts = createAccountsClient(path.join(app.getPath('userData'), 'accounts.json'), process.env.CALLMONT_ACCOUNTS_URL);
 
 let window;
 let pendingInvite;
@@ -64,7 +70,10 @@ function acceptInvite(argv) {
   if (!invite) return;
   try { parseInvite(invite); } catch { return; }
   pendingInvite = invite;
-  if (window && !window.webContents.isLoading()) {
+  if (!window) return;
+  if (window.webContents.getURL() !== appUrl) {
+    void window.loadFile(appFile);
+  } else if (!window.webContents.isLoading()) {
     window.webContents.send('invite:arrived', invite);
     pendingInvite = undefined;
   }
@@ -172,17 +181,18 @@ async function getLocalHost(address) {
   return localHost;
 }
 
-function handle(channel, callback) {
+function handle(channel, callback, origin = appUrl) {
   ipcMain.handle(channel, async (event, data) => {
-    if (!window || event.sender !== window.webContents || event.senderFrame?.url !== appUrl) {
+    if (!window || event.sender !== window.webContents || event.senderFrame?.url !== origin) {
       return { error: 'Origem não autorizada.' };
     }
     try { return { value: await callback(data) }; }
-    catch (error) { return { error: error.message }; }
+    catch (error) { return { error: error.message, code: error.code }; }
   });
 }
 
 function setupHandlers() {
+  handle('accounts:run', ({ operation, data }) => accounts(operation, data), socialUrl);
   handle('room:addresses', () => localAddresses());
   handle('room:installer', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(window, {
@@ -231,7 +241,7 @@ function setupHandlers() {
 function createWindow() {
   window = new BrowserWindow({
     width: 1180, height: 790, minWidth: 760, minHeight: 570, show: false,
-    backgroundColor: '#14191e', autoHideMenuBar: true, title: 'Callmont',
+    backgroundColor: '#0e131c', autoHideMenuBar: true, title: 'Callmont',
     icon: path.join(__dirname, '..', 'app', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true,
@@ -244,7 +254,8 @@ function createWindow() {
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.once('ready-to-show', () => window.show());
   window.on('closed', () => { window = undefined; });
-  void window.loadFile(appFile);
+  const openRooms = pendingInvite || app.commandLine.hasSwitch('salas');
+  void window.loadFile(openRooms ? appFile : socialFile);
 }
 
 const isolatedInstance = !app.isPackaged && process.env.TELEMONT_TEST_MULTI === '1';
@@ -254,6 +265,7 @@ if (!isolatedInstance && !app.requestSingleInstanceLock()) {
   acceptInvite(process.argv);
   app.on('second-instance', (_event, args) => {
     acceptInvite(args);
+    if (window && args.includes('--salas') && window.webContents.getURL() !== appUrl) void window.loadFile(appFile);
     if (window?.isMinimized()) window.restore();
     window?.focus();
   });
