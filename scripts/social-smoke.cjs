@@ -33,6 +33,87 @@ async function openAccount(context, user, photo) {
   await status(page, '#account-handle', '@' + user.handle);
 }
 
+async function verifyLogin({ app, page }, screenshot) {
+  const window = await app.browserWindow(page);
+  const canvas = page.locator('#login-signal');
+  const motion = page.locator('#toggle-login-motion');
+  const frame = () => canvas.evaluate((element) => element.toDataURL());
+  const sampleAfterDelay = () => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 180)));
+
+  await status(page, '#auth-title', 'Entrar');
+  await motion.waitFor();
+  const firstFrame = await frame();
+  await page.waitForFunction((initial) => document.getElementById('login-signal').toDataURL() !== initial, firstFrame);
+  await screenshot(page, 'login');
+
+  await motion.click();
+  await status(page, '#toggle-login-motion', 'Retomar animação');
+  const pausedFrame = await frame();
+  await sampleAfterDelay();
+  assert.equal(await frame(), pausedFrame, 'As ondas devem parar com a pausa manual.');
+  await motion.click();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await motion.waitFor({ state: 'hidden' });
+  const accessibleFrame = await frame();
+  await sampleAfterDelay();
+  assert.equal(await frame(), accessibleFrame, 'O modo de movimento reduzido deve ser estático.');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await motion.waitFor();
+
+  const email = page.locator('#auth-email');
+  const password = page.locator('#auth-password');
+  await email.focus();
+  await page.keyboard.press('Tab');
+  assert(await password.evaluate((input) => input === document.activeElement));
+  await password.fill('senha-incorreta');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'toggle-auth-password');
+  await page.keyboard.press('Space');
+  assert.equal(await password.getAttribute('type'), 'text');
+  await page.keyboard.press('Space');
+  assert.equal(await password.getAttribute('type'), 'password');
+  await email.fill('inexistente@example.test');
+  await password.press('Enter');
+  await status(page, '#auth-error', 'E-mail ou senha incorretos.');
+  const options = page.locator('#service-options summary');
+  await options.click();
+  const address = page.locator('#service-url');
+  await address.waitFor();
+  assert.match(await address.inputValue(), /^http:\/\/127\.0\.0\.1:\d+$/);
+  await options.click();
+
+  await page.locator('#show-register').click();
+  await status(page, '#auth-title', 'Criar conta');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'auth-title');
+  await email.fill('');
+  await password.fill('');
+  await screenshot(page, 'cadastro');
+  await page.locator('#show-login').click();
+
+  const size = await window.evaluate((nativeWindow) => {
+    nativeWindow.setSize(760, 570);
+    return { outer: nativeWindow.getSize(), inner: nativeWindow.getContentSize() };
+  });
+  assert(Math.abs(size.outer[0] - 760) <= 2 && Math.abs(size.outer[1] - 570) <= 2);
+  await page.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, size.inner);
+  const layout = await page.evaluate(() => ({
+    width: document.documentElement.scrollWidth,
+    viewport: innerWidth,
+    createAccountBottom: document.getElementById('show-register').getBoundingClientRect().bottom,
+    height: innerHeight,
+  }));
+  assert(layout.width <= layout.viewport, 'A janela mínima não deve rolar na horizontal.');
+  assert(layout.createAccountBottom <= layout.height, 'O acesso ao cadastro deve estar visível na janela mínima.');
+  await screenshot(page, 'login-760');
+  await page.locator('#show-register').click();
+  assert(await page.locator('#auth-submit').evaluate((button) => button.getBoundingClientRect().bottom <= innerHeight),
+    'O botão de cadastro deve estar visível na janela mínima.');
+  await screenshot(page, 'cadastro-760');
+  await page.locator('#show-login').click();
+  await window.evaluate((nativeWindow) => nativeWindow.setSize(1180, 790));
+}
+
 async function run() {
   const parent = await fs.realpath(os.tmpdir());
   const scratch = await fs.mkdtemp(path.join(parent, 'callmont-desktop-'));
@@ -71,11 +152,11 @@ async function run() {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     let ana = await launch(accounts[0]);
-    let bia = await launch(accounts[1]);
     assert.equal(await ana.page.title(), 'Callmont');
     await ana.page.locator('#auth-submit').waitFor();
     assert(await ana.page.locator('.brand img').evaluate((image) => image.complete && image.naturalWidth > 0));
-    await screenshot(ana.page, 'login');
+    await verifyLogin(ana, screenshot);
+    let bia = await launch(accounts[1]);
     const photo = path.join(root, 'app', 'icon.png');
     await openAccount(ana, accounts[0], photo);
     await openAccount(bia, accounts[1]);
