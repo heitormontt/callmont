@@ -1,0 +1,46 @@
+{
+  "name": "callmont",
+  "productName": "Callmont",
+  "version": "1.0.1",
+  "description": "Chamadas em grupo e compartilhamento de tela",
+  "author": "Callmont",
+  "private": true,
+  "main": "src/main.cjs",
+  "scripts": {
+    "assets": "python scripts/make-icon.py",
+    "bundle": "node scripts/bundle.cjs",
+    "media": "node scripts/fetch-livekit.cjs",
+    "start": "npm run bundle && electron .",
+    "server": "node src/server.cjs",
+    "dist": "npm run bundle && electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "livekit-client": "2.26.3"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.58.2"
+  },
+  "build": {
+    "appId": "app.telemont.desktop",
+    "artifactName": "${productName}-Setup-${version}-x64.${ext}",
+    "directories": { "output": "dist", "buildResources": "assets" },
+    "electronDist": "node_modules/electron/dist",
+    "files": ["app/**", "src/*.cjs", "package.json", "!node_modules/**"],
+    "extraResources": [{ "from": "vendor", "to": "media", "filter": ["livekit-server.exe", "*.txt"] }],
+    "win": { "icon": "assets/icon.ico", "signExecutable": false },
+    "nsis": {
+      "oneClick": false,
+      "packElevateHelper": false,
+      "differentialPackage": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Callmont",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
+    },
+    "protocols": [{ "name": "Convite Callmont", "schemes": ["telemont"] }]
+  }
+}

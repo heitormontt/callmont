@@ -1,0 +1,8 @@
+/node_modules/
+/dist/
+/vendor/livekit-server.exe
+/vendor/download-*/
+/*/default.dic
+.env
+.env.*
+*.log

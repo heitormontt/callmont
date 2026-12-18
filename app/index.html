@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src wss: ws: https: http:; media-src 'self' blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
+  <title>Callmont</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="livekit.js" defer></script>
+  <script src="renderer.js" defer></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-mark" viewBox="0 0 32 32"><path d="M12 7H8a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M7 20v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4M11 13h10m-5 0v8"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="8" cy="7" r="2.5" class="knob"/><circle cx="15" cy="17" r="2.5" class="knob"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-3 0h6"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="m3 3 18 18M9 9v3a3 3 0 0 0 5 2m1-3V6a3 3 0 0 0-5-2M5 11a7 7 0 0 0 12 5m2-5a7 7 0 0 1-.3 2M12 18v3m-3 0h6"/></symbol>
+    <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4m0-7V8m-3 3 3-3 3 3"/></symbol>
+    <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+    <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.6h.01m3 0h.01"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-15a3 3 0 0 1 0 6m1 3a4 4 0 0 1 3 4v2"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 7-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1" transform="translate(1 0) scale(.92 .98)"/></symbol>
+    <symbol id="i-leave" viewBox="0 0 24 24"><path d="M9 5H5a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4m4-11 4 4-4 4m-4-4h10"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Zm13 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-mark"></use></svg></span>Callmont</div>
+    <button class="button quiet" id="open-settings"><svg class="icon"><use href="#i-settings"></use></svg>Configurações</button>
+  </header>
+
+  <main id="home" class="home">
+    <section class="welcome" aria-labelledby="welcome-title">
+      <div class="signal-art" aria-hidden="true"><svg class="signal-lines" viewBox="0 0 510 252" preserveAspectRatio="none"><ellipse cx="138" cy="126" rx="81" ry="63"/><ellipse cx="138" cy="126" rx="123" ry="83"/><ellipse cx="138" cy="126" rx="176" ry="102"/><ellipse cx="138" cy="126" rx="241" ry="121"/></svg><div class="signal-mark"><svg class="icon"><use href="#i-mark"></use></svg></div></div>
+      <h1 id="welcome-title">Sua sala de voz</h1>
+      <p>Converse em grupo e compartilhe sua tela com áudio.</p>
+    </section>
+    <section class="access" aria-label="Acessar sala">
+      <div class="switch" role="tablist" aria-label="Acesso à sala">
+        <button id="tab-create" role="tab" aria-selected="true" aria-controls="room-form" data-mode="create">Criar sala</button>
+        <button id="tab-join" role="tab" aria-selected="false" aria-controls="room-form" tabindex="-1" data-mode="join">Entrar com convite</button>
+      </div>
+      <form id="room-form" role="tabpanel" aria-labelledby="tab-create">
+        <label for="nickname">Seu nome</label>
+        <input id="nickname" name="nickname" placeholder="Como você quer aparecer" maxlength="32" required autocomplete="nickname">
+        <div id="create-fields">
+          <label for="room-name">Nome da sala <span>Opcional</span></label>
+          <input id="room-name" placeholder="Ex. Jogatina de sexta" maxlength="64">
+          <details id="network-options">
+            <summary><svg class="icon"><use href="#i-down"></use></svg> Opções de conexão</summary>
+            <label for="server-url">Servidor para chamadas pela internet <span>Opcional</span></label>
+            <input id="server-url" type="url" placeholder="https://seu-servidor.com" spellcheck="false">
+            <div id="adapter-field" hidden>
+              <label for="adapter">Rede local</label>
+              <select id="adapter"></select>
+            </div>
+            <p class="hint">Com o servidor em branco, quem recebe o convite precisa estar na sua rede local.</p>
+            <button type="button" id="attach-installer" class="button quiet">Adicionar instalador ao convite</button>
+            <p id="installer-status" class="hint" role="status" hidden></p>
+          </details>
+        </div>
+        <div id="join-fields" hidden>
+          <label for="invite-url">Link do convite</label>
+          <input id="invite-url" placeholder="Cole aqui o link recebido" spellcheck="false" disabled>
+        </div>
+        <button id="submit-room" class="button primary submit" type="submit"><span>Criar sala</span><svg class="icon"><use href="#i-arrow"></use></svg></button>
+        <p id="home-error" class="message error" role="alert" hidden></p>
+      </form>
+      <p class="scope" id="connection-mode"><span></span> Rede local</p>
+    </section>
+  </main>
+
+  <main id="in-call" class="in-call" hidden>
+    <header class="call-heading">
+      <div><p id="call-status" class="scope" role="status"><span></span><b>Na sala</b></p><h1 id="call-title"></h1></div>
+      <button id="copy-invite" class="button secondary"><svg class="icon"><use href="#i-link"></use></svg><span>Copiar convite</span></button>
+    </header>
+    <div class="call-layout">
+      <section class="stage" id="stage" aria-label="Transmissão">
+        <div id="stage-empty" class="stage-empty"><div class="display-mark"><svg class="icon"><use href="#i-display"></use></svg></div><h2>Nenhuma tela compartilhada</h2><p>Use “Compartilhar tela” para iniciar uma transmissão.</p></div>
+        <video id="screen-video" autoplay playsinline muted hidden></video>
+        <div id="screen-bar" class="screen-bar" hidden>
+          <div><strong id="screen-owner"></strong><span id="screen-details"></span></div>
+          <div class="screen-actions">
+            <label id="screen-volume-label" class="screen-volume" hidden title="Volume da transmissão"><svg class="icon"><use href="#i-volume"></use></svg><input type="range" id="screen-volume" min="0" max="100" value="100" aria-label="Volume da transmissão"></label>
+            <button id="expand" class="button icon-only" title="Alternar tela cheia" aria-label="Alternar tela cheia"><svg class="icon"><use href="#i-expand"></use></svg></button>
+          </div>
+        </div>
+      </section>
+      <aside class="people" aria-labelledby="people-title">
+        <header><svg class="icon"><use href="#i-people"></use></svg><h2 id="people-title">Participantes</h2><span id="participant-count"></span></header>
+        <ul id="participants"></ul>
+        <div id="stream-list" class="stream-list" hidden><label for="stream-picker">Transmissão em exibição</label><select id="stream-picker"></select></div>
+      </aside>
+    </div>
+    <footer class="call-controls">
+      <div class="call-buttons">
+        <button id="toggle-mic" class="button secondary"><svg class="icon"><use href="#i-mic"></use></svg><span>Silenciar</span></button>
+        <button id="share-screen" class="button primary"><svg class="icon"><use href="#i-screen"></use></svg><span>Compartilhar tela</span></button>
+      </div>
+      <button id="leave-room" class="button danger"><svg class="icon"><use href="#i-leave"></use></svg>Sair da sala</button>
+    </footer>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="dialog-head"><h2 id="settings-title">Configurações de áudio</h2><button class="button icon-only" data-close="settings" title="Fechar" aria-label="Fechar"><svg class="icon"><use href="#i-close"></use></svg></button></div>
+    <label for="microphone">Microfone</label><select id="microphone"></select>
+    <label for="speakers">Saída de áudio</label><select id="speakers"></select>
+    <p id="device-note" class="hint"></p>
+    <button id="system-settings" class="button secondary">Permissões do Windows</button>
+  </dialog>
+
+  <dialog id="capture" class="capture" aria-labelledby="capture-title">
+    <div class="dialog-head"><h2 id="capture-title">Compartilhar tela</h2><button class="button icon-only" data-close="capture" title="Fechar" aria-label="Fechar"><svg class="icon"><use href="#i-close"></use></svg></button></div>
+    <div id="sources" class="sources" role="group" aria-label="Fontes de transmissão"></div>
+    <p id="capture-error" class="message error" role="alert" hidden></p>
+    <div class="capture-options">
+      <div><label for="resolution">Resolução máxima</label><select id="resolution"><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K</option><option value="720">720p</option></select></div>
+      <div><label for="profile">Prioridade</label><select id="profile"><option value="motion">Movimento · até 60 fps</option><option value="detail">Nitidez · até 30 fps</option></select></div>
+    </div>
+    <label class="checkbox" for="share-audio"><input id="share-audio" type="checkbox" checked> Compartilhar áudio do sistema</label>
+    <p id="share-audio-note" class="hint">O áudio do Windows acompanha a captura de um monitor.</p>
+    <div class="dialog-actions"><button class="button quiet" data-close="capture">Cancelar</button><button id="start-capture" class="button primary" disabled>Iniciar transmissão</button></div>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
+  <div id="remote-audio" hidden></div>
+</body>
+</html>
