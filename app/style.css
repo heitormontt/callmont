@@ -17,8 +17,6 @@ input,select{min-width:0}
 .knob{fill:var(--bg)}
 .topbar{height:72px;border-bottom:1px solid var(--stroke);display:flex;align-items:center;justify-content:space-between;padding:0 32px;gap:18px}
 .brand{display:flex;align-items:center;gap:11px;font-weight:800;letter-spacing:-.035em;font-size:22px}
-.brand-mark{width:34px;height:34px;display:grid;place-items:center;color:var(--ink);background:var(--cyan);border-radius:9px}
-.brand-mark .icon{width:26px;height:26px;stroke-width:2}
 .button{min-height:41px;border:1px solid transparent;border-radius:8px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:750;color:var(--text);background:transparent;white-space:nowrap;transition:background-color .16s,color .16s,border-color .16s}
 .button .icon{width:17px;height:17px}
 .primary{color:var(--ink);background:var(--cyan)}
@@ -36,8 +34,7 @@ input,select{min-width:0}
 .welcome p{font-size:17px;max-width:34ch}
 .signal-art{width:min(100%,520px);height:clamp(174px,24vw,252px);position:relative;display:grid;align-items:center;overflow:hidden;isolation:isolate}
 .signal-lines{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#47727c;stroke-width:1;background:radial-gradient(ellipse at 27% 52%,#2a535b 0%,#1d323a 34%,var(--bg) 72%);mask-image:radial-gradient(ellipse at 32% 50%,black 36%,transparent 83%)}
-.signal-mark{width:106px;height:106px;margin-left:calc(27% - 53px);border-radius:28px;background:var(--cyan);color:var(--ink);display:grid;place-items:center;position:relative;box-shadow:0 13px 28px #0a131981;animation:arrive .7s cubic-bezier(.19,1,.22,1) both}
-.signal-mark .icon{width:70px;height:70px;stroke-width:1.75}
+.signal-mark{width:106px;height:106px;margin-left:calc(27% - 53px);border-radius:28px;color:var(--ink);display:grid;place-items:center;position:relative;animation:arrive .7s cubic-bezier(.19,1,.22,1) both}
 @keyframes arrive{from{transform:translateY(8px);opacity:.63}to{transform:none;opacity:1}}
 .access{background:var(--panel);border:1px solid var(--stroke);border-radius:16px;padding:28px}
 .switch{display:grid;grid-template-columns:1fr 1.35fr;border-bottom:1px solid var(--stroke);margin-bottom:23px;gap:12px}
@@ -120,3 +117,5 @@ dialog::backdrop{background:#070a0dd0}
 #toast{position:fixed;bottom:79px;left:50%;transform:translateX(-50%);max-width:min(540px,calc(100vw - 40px));padding:9px 14px;border-radius:8px;border:1px solid #4e6270;background:#24323b;color:var(--text);z-index:3;text-align:center}
 @media(max-width:850px){.topbar,.in-call{padding-left:20px;padding-right:20px}.home{gap:25px;padding:24px}.people{padding:12px}.call-layout{grid-template-columns:minmax(0,1fr) 205px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.brand-logo{width:34px;height:34px;object-fit:contain}
+.signal-mark img{width:100%;height:100%;object-fit:contain}
