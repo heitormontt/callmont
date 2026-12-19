@@ -1,11 +1,13 @@
 const http = require('node:http');
 const fs = require('node:fs');
+const { join } = require('node:path');
 const { randomBytes, randomUUID, createHmac } = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
 const { productName, version } = require('../package.json');
 
 const INSTALLER_NAME = `${productName}-Setup-${version}-x64.exe`;
 const ROOM_ID = /^[\da-f]{32}$/;
+const INVITE_ICON = join(__dirname, '..', 'app', 'icon.png');
 const MAX_ROOMS = 1000;
 const ROOM_LIFETIME = 24 * 60 * 60 * 1000;
 const MAX_PARTICIPANTS = 24;
@@ -55,11 +57,11 @@ function page({ base, room, installerUrl, title, expired }) {
       : 'Baixe o Callmont para conversar em grupo e compartilhar sua tela com áudio.';
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Callmont</title>
   <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#14191e;color:#f1f6f8;font:16px/1.6 system-ui;padding:26px}
-  main{width:min(100%,560px);background:#1b2229;border:1px solid #3a4651;border-radius:20px;padding:clamp(26px,7vw,52px)}.brand{display:flex;align-items:center;gap:11px;font-weight:750}
+  main{width:min(100%,560px);background:#1b2229;border:1px solid #3a4651;border-radius:20px;padding:clamp(26px,7vw,52px)}.brand{display:flex;align-items:center;gap:11px;font-weight:750}.brand img{border-radius:8px}
   h1{font-size:clamp(29px,7vw,48px);line-height:1.13;letter-spacing:-.035em;overflow-wrap:anywhere;margin:32px 0 10px}p{color:#bbc9d3;margin:0 0 27px}
   a{display:inline-block;color:#10191d;background:#8ee6eb;text-decoration:none;padding:11px 18px;border-radius:8px;font-weight:700;margin:0 8px 8px 0}
   a.download{background:#25313b;color:#eef7fa}a:focus-visible{outline:2px solid #eef7fa;outline-offset:4px}small{color:#aabcc9;display:block;margin-top:14px}</style>
-  <main><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#8ee6eb"/><path d="M12 8H8v4m12-4h4v4M8 20v4h4m12-4v4h-4M11 13h10m-5 0v8" fill="none" stroke="#14212b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Callmont</div>
+  <main><div class="brand"><img src="/icon.png" width="32" height="32" alt="">Callmont</div>
   <h1>${escapeHtml(title || (expired ? 'Convite expirado' : 'Callmont para Windows'))}</h1>
   <p>${description}</p>
   ${deepLink ? `<a href="${escapeHtml(deepLink)}">Abrir sala no Callmont</a>` : ''}
@@ -83,7 +85,7 @@ function createBroker(options) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");
     const send = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(body));
@@ -93,6 +95,11 @@ function createBroker(options) {
       const installerPath = typeof installer === 'function' ? installer() : installer;
       if (req.method === 'GET' || req.method === 'HEAD') {
         if (path === '/api/health') return send(200, { service: 'Callmont', version: 1 });
+        if (path === '/icon.png') {
+          const icon = await fs.promises.readFile(INVITE_ICON);
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': icon.length });
+          return res.end(req.method === 'HEAD' ? undefined : icon);
+        }
         if (path === '/download' && installerPath) {
           const stat = await fs.promises.stat(installerPath);
           res.writeHead(200, {

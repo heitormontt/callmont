@@ -70,7 +70,7 @@ button:disabled { cursor: default; opacity: .58; }
   font-weight: 800;
   letter-spacing: -.035em;
 }
-.brand img { width: 36px; height: 36px; object-fit: contain; }
+.brand img { width: 36px; height: 36px; object-fit: contain; border-radius: 8px; }
 
 .button {
   min-height: 42px;
@@ -118,7 +118,7 @@ input::placeholder { color: #879bb5; }
   min-height: calc(100vh - var(--top-height));
   display: grid;
   grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-  background: #080c14;
+  background: #010101;
 }
 .welcome {
   position: relative;
@@ -129,7 +129,7 @@ input::placeholder { color: #879bb5; }
   align-items: end;
   overflow: hidden;
   isolation: isolate;
-  background: #0b1420;
+  background: #010101;
   border-right: 1px solid #1e2b3b;
 }
 .welcome-art {
@@ -148,6 +148,7 @@ input::placeholder { color: #879bb5; }
   left: 42%;
   top: 51%;
   width: min(37%, 223px);
+  border-radius: 22%;
   height: auto;
   aspect-ratio: 1;
   object-fit: contain;

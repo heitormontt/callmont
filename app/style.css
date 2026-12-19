@@ -117,7 +117,7 @@ dialog::backdrop{background:#070a0dd0}
 #toast{position:fixed;bottom:79px;left:50%;transform:translateX(-50%);max-width:min(540px,calc(100vw - 40px));padding:9px 14px;border-radius:8px;border:1px solid #4e6270;background:#24323b;color:var(--text);z-index:3;text-align:center}
 @media(max-width:850px){.topbar,.in-call{padding-left:20px;padding-right:20px}.home{gap:25px;padding:24px}.people{padding:12px}.call-layout{grid-template-columns:minmax(0,1fr) 205px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-.brand-logo{width:34px;height:34px;object-fit:contain}
-.signal-mark img{width:100%;height:100%;object-fit:contain}
+.brand-logo{width:34px;height:34px;object-fit:contain;border-radius:8px}
+.signal-mark img{width:100%;height:100%;object-fit:contain;border-radius:22%}
 .room-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 #invite-friend-form .primary{margin-top:14px}
