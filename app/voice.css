@@ -10,7 +10,9 @@
 .stage-empty .icon { color: #a7cedb; }
 .stage:has(video:not([hidden])) { backdrop-filter: none; }
 .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--canvas)}
-.stage:fullscreen{border:0;border-radius:0;background:var(--canvas)}
+.stage:fullscreen{border:0;border-radius:0;background:var(--canvas);grid-template-rows:minmax(0,1fr) auto}
+.stage:fullscreen video{position:relative;inset:auto;min-height:0}
+.stage:fullscreen .screen-bar{position:relative;inset:auto;background:var(--canvas)}
 .screen-bar{position:absolute;bottom:0;left:0;right:0;padding:9px 14px;background:#0b1824f0;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px}
 .screen-bar strong,.screen-bar span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .screen-bar>div:first-child{min-width:0}

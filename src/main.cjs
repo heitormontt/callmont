@@ -10,6 +10,13 @@ const { createBroker, mediaRoomCreator, ROOM_ID, INSTALLER_NAME } = require('./s
 const { createAccountsClient } = require('./accounts-client.cjs');
 const { createCallAlert } = require('./call-alert.cjs');
 
+if (process.platform === 'win32') {
+  // Let Windows Graphics Capture pass a GPU texture to Chromium when it can.
+  const features = app.commandLine.getSwitchValue('enable-features').split(',').filter(Boolean);
+  features.push('WebRtcAllowWgcUsingTexture');
+  app.commandLine.appendSwitch('enable-features', [...new Set(features)].join(','));
+}
+
 const appFile = path.join(__dirname, '..', 'app', 'index.html');
 const appUrl = pathToFileURL(appFile).href;
 const socialFile = path.join(__dirname, '..', 'app', 'social.html');

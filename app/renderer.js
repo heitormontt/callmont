@@ -1,6 +1,6 @@
 'use strict';
 
-const { AudioPresets, Room, RoomEvent, Track, VideoPreset, VideoQuality } = window.LivekitClient;
+const { AudioPresets, Room, RoomEvent, Track, VideoPreset, VideoQuality, supportsH265 } = window.LivekitClient;
 
 const integratedVoice = Boolean(document.getElementById('chats-view'));
 const voiceElement = (id) => document.getElementById(integratedVoice && id === 'settings' ? 'voice-settings' : id);
@@ -178,13 +178,17 @@ function updateVideoDetails() {
   const height = videoSample?.height || video.videoHeight;
   const info = [width && height ? `${width} × ${height}` : 'Aguardando vídeo'];
   if (Number.isFinite(videoSample?.fps)) info.push(`${Math.round(videoSample.fps)} fps`);
+  if (!local && document.fullscreenElement === voiceElement('stage') && Number.isFinite(videoSample?.displayedFps)) {
+    info.push(`${Math.round(videoSample.displayedFps)} fps na tela`);
+  }
   if (videoSample?.bitrate > 0) info.push(`${(videoSample.bitrate / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} Mb/s`);
   voiceElement('screen-details').textContent = `${local ? 'Ao vivo · ' : ''}${info.join(' · ')}`;
 }
 
 async function sampleVideo() {
   const track = stageTrack;
-  if (!track || document.hidden || !voiceElement('screen-video').getClientRects().length) return;
+  const video = voiceElement('screen-video');
+  if (!track || document.hidden || !video.getClientRects().length) return;
   const local = stageIdentity === room?.localParticipant.identity;
   const type = local ? 'outbound-rtp' : 'inbound-rtp';
   const bytesKey = local ? 'bytesSent' : 'bytesReceived';
@@ -201,7 +205,12 @@ async function sampleVideo() {
     const fps = seconds && Number.isFinite(frames) && Number.isFinite(videoSample.frames)
       ? Math.max(0, (frames - videoSample.frames) / seconds)
       : sample.framesPerSecond;
+    const playback = local ? null : video.getVideoPlaybackQuality();
+    const displayedFrames = playback ? playback.totalVideoFrames - playback.droppedVideoFrames : undefined;
+    const displayedFps = seconds && displayedFrames >= videoSample.displayedFrames
+      ? (displayedFrames - videoSample.displayedFrames) / seconds : undefined;
     videoSample = { id: sample.id, width: sample.frameWidth, height: sample.frameHeight, fps, frames,
+      displayedFrames, displayedFps,
       bytes: sample[bytesKey], time: sample.timestamp, bitrate };
     updateVideoDetails();
   } catch { /* The track may end between reading the report and rendering it. */ }
@@ -231,6 +240,19 @@ function updateScreenSubscriptions() {
   }
 }
 
+function updateScreenPlayback() {
+  const video = voiceElement('screen-video');
+  if (!video.srcObject) return;
+  const isPreview = stageIdentity === room?.localParticipant.identity;
+  if (isPreview && !document.hasFocus()) video.pause();
+  else if (video.paused) void video.play().catch(() => {});
+}
+
+function updateScreenPlayout() {
+  const expanded = document.fullscreenElement === voiceElement('stage');
+  stageTrack?.setPlayoutDelay?.(expanded ? 0.08 : undefined);
+}
+
 function renderStage() {
   const video = voiceElement('screen-video');
   const participants = room ? [room.localParticipant, ...room.remoteParticipants.values()] : [];
@@ -247,10 +269,12 @@ function renderStage() {
   voiceElement('stream-list').hidden = screens.length < 2;
   const track = selected?.publication.track;
   if (stageTrack !== track) {
+    stageTrack?.setPlayoutDelay?.(undefined);
     stageTrack?.detach(video);
     if (!track) video.srcObject = null;
     stageTrack = track;
     videoSample = undefined;
+    updateScreenPlayout();
   }
   video.hidden = !selected;
   voiceElement('stage-empty').hidden = Boolean(selected);
@@ -258,8 +282,8 @@ function renderStage() {
   if (track && !video.srcObject) {
     track.attach(video);
     video.muted = true;
-    void video.play().catch(() => {});
   }
+  updateScreenPlayback();
   if (selected) {
     const name = selected.participant.name || 'Participante';
     voiceElement('screen-owner').textContent = integratedVoice ? name : 'Tela de ' + name;
@@ -470,7 +494,7 @@ async function leave(reason, { retryInvite = false } = {}) {
 
 const callVoice = {
   state: () => voiceContext && { ...voiceContext, sharing: Boolean(stageIdentity) },
-  join: (id, callId) => connectToRoom(() => window.callmont.openChatCall({ id, callId }), { conversationId: id }),
+  join: (id, callId, kind) => connectToRoom(() => window.callmont.openChatCall({ id, callId }), { conversationId: id, kind }),
   joinInvite: (invite, name) => connectToRoom(() => api.joinRoom({ invite, name }), { invite }),
   leave,
 };
@@ -601,7 +625,7 @@ const profiles = {
   2160: { width: 3840, motion: 22_000_000, detail: 14_000_000 },
 };
 
-function screenEncoding(height, priority, video) {
+function screenEncoding(height, priority, video, hevc = false) {
   const motion = priority === 'motion';
   const fps = motion ? 60 : 30;
   const capture = video.getSettings();
@@ -614,13 +638,23 @@ function screenEncoding(height, priority, video) {
   const supportsH264 = RTCRtpSender.getCapabilities('video')?.codecs.some(({ mimeType }) => mimeType === 'video/H264');
   return {
     source: Track.Source.ScreenShare,
-    videoCodec: motion ? (supportsH264 ? 'h264' : 'vp8') : 'vp9',
-    backupCodec: motion ? false : { codec: 'vp8' },
-    simulcast: true,
+    videoCodec: hevc ? 'h265' : motion ? (supportsH264 ? 'h264' : 'vp8') : 'vp9',
+    backupCodec: hevc ? { codec: 'h264' } : motion ? false : { codec: 'vp8' },
+    simulcast: !hevc,
     screenShareEncoding: { maxBitrate: profiles[height][priority], maxFramerate: fps },
     screenShareSimulcastLayers: presets.filter(({ height: layer }) => layer < shortSide),
     degradationPreference: motion ? 'maintain-framerate' : 'maintain-resolution',
   };
+}
+
+async function waitForScreenEncoding(track, active) {
+  const deadline = performance.now() + 5000;
+  while (active() && performance.now() < deadline) {
+    const stats = await track?.getRTCStatsReport();
+    if ([...(stats?.values() || [])].some((row) => row.type === 'outbound-rtp' && row.framesEncoded > 0)) return;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error('O codificador HEVC não entregou vídeo.');
 }
 
 function updateShareButton() {
@@ -709,8 +743,25 @@ async function startShare() {
       audio.contentHint = 'music';
       audio.addEventListener('ended', () => { if (share === media) void stopShare(instance); }, { once: true });
     }
-    await instance.localParticipant.publishTrack(video, screenEncoding(height, priority, video));
-    if (share !== media || room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
+    // An individual call can use one hardware encoder. Groups keep separate
+    // spatial layers so each viewer can adapt to their own connection.
+    const reportsHevcEncoder = supportsH265();
+    const advertisesHevc = reportsHevcEncoder || RTCRtpReceiver.getCapabilities('video')?.codecs
+      .some(({ mimeType }) => mimeType === 'video/H265');
+    const hevc = priority === 'motion' && voiceContext?.kind === 'direct' && advertisesHevc;
+    const active = () => share === media && room === instance && voiceElement('capture').open;
+    try {
+      const publication = await instance.localParticipant.publishTrack(video, screenEncoding(height, priority, video, hevc));
+      // Chromium can negotiate a Windows HEVC encoder even when its initial sender
+      // capabilities only listed a decoder. Check that this path produces frames.
+      if (hevc && !reportsHevcEncoder) await waitForScreenEncoding(publication.track, active);
+    } catch (error) {
+      if (!hevc || !active()) throw error;
+      await instance.localParticipant.unpublishTrack(video, false);
+      if (!active()) throw error;
+      await instance.localParticipant.publishTrack(video, screenEncoding(height, priority, video));
+    }
+    if (!active()) throw new Error('A transmissão foi cancelada.');
     if (audio) await instance.localParticipant.publishTrack(audio, {
       source: Track.Source.ScreenShareAudio, audioPreset: AudioPresets.musicHighQualityStereo,
       forceStereo: true, dtx: false, red: true,
@@ -745,6 +796,9 @@ voiceElement('screen-volume').addEventListener('input', setScreenAudio);
 voiceElement('screen-video').addEventListener('resize', updateVideoDetails);
 new ResizeObserver(updateScreenSubscriptions).observe(voiceElement('screen-video'));
 document.addEventListener('visibilitychange', updateScreenSubscriptions);
+window.addEventListener('focus', updateScreenPlayback);
+window.addEventListener('blur', updateScreenPlayback);
+document.addEventListener('fullscreenchange', updateScreenPlayout);
 setInterval(sampleVideo, 1500);
 voiceElement('expand').addEventListener('click', async () => {
   try {

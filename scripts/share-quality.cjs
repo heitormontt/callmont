@@ -1,38 +1,16 @@
 const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const scene = '<style>html,body{margin:0;background:#0b1b26;overflow:hidden}canvas{width:100vw;height:100vh}</style><canvas id="source" width="1920" height="1080"></canvas>';
-
-function animateCanvas(canvas) {
-  const ctx = canvas.getContext('2d', { alpha: false });
-  const texture = new OffscreenCanvas(560, 336);
-  const pattern = texture.getContext('2d', { alpha: false });
-  pattern.fillStyle = '#123442';
-  pattern.fillRect(0, 0, texture.width, texture.height);
-  for (let y = 0; y < texture.height; y += 32) {
-    for (let x = 0; x < texture.width; x += 32) {
-      const hue = (x * 11 + y * 3) % 360;
-      const light = 22 + ((x ^ y) & 95) / 3;
-      pattern.fillStyle = 'hsl(' + hue + ' 61% ' + light + '%)';
-      pattern.fillRect(x, y, 30, 30);
-    }
-  }
-  let tick = 0;
-  let then = -Infinity;
-  function frame(now) {
-    requestAnimationFrame(frame);
-    if (now - then < 12) return;
-    then = now;
-    tick++;
-    ctx.fillStyle = '#0b1b26';
-    ctx.fillRect(0, 0, 1920, 1080);
-    const offset = 580 + Math.round(130 * (1 + Math.sin(tick / 46)));
-    ctx.drawImage(texture, offset, 360);
-    ctx.fillStyle = '#6ef0f6';
-    ctx.fillRect(120, 940, 45 + 7 * (tick % 160), 13);
-  }
-  requestAnimationFrame(frame);
-}
+const scene = `<meta charset="utf-8">
+  <style>
+    html, body { margin: 0; background: #0b1b26; overflow: hidden }
+    .tiles { position: absolute; top: 32vh; left: 10vw; width: 32vw; height: 34vh;
+      background: repeating-conic-gradient(#369 0 25%, #537 0 50%) 0 0 / 96px 96px;
+      animation: slide 2s linear infinite alternate }
+    .marker { position: absolute; top: 85vh; left: 10vw; width: 110px; height: 16px;
+      background: #6ef0f6; animation: slide 1s linear infinite alternate }
+    @keyframes slide { to { transform: translate3d(32vw, 0, 0) } }
+  </style><div class="tiles"></div><div class="marker"></div>`;
 
 async function synthetic(page) {
   const install = () => {
@@ -85,7 +63,7 @@ async function synthetic(page) {
 }
 
 async function nativeProbe({ app }) {
-  return app.evaluate(async ({ BrowserWindow, screen }, { scene, animate }) => {
+  return app.evaluate(async ({ BrowserWindow, screen }, scene) => {
     const bounds = screen.getPrimaryDisplay().bounds;
     const probe = new BrowserWindow({
       ...bounds, title: 'Callmont — fonte de teste 1080p', frame: false, focusable: false,
@@ -95,10 +73,10 @@ async function nativeProbe({ app }) {
     probe.setAlwaysOnTop(true, 'screen-saver');
     probe.setIgnoreMouseEvents(true);
     await probe.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<title>Callmont — fonte de teste 1080p</title>' + scene));
-    await probe.webContents.executeJavaScript('(' + animate + ')(document.querySelector("#source")); void 0');
     probe.showInactive();
+    probe.setFullScreen(true);
     return probe.getTitle();
-  }, { scene, animate: animateCanvas.toString() });
+  }, scene);
 }
 
 async function snapshot(page, sending) {
@@ -122,11 +100,14 @@ async function snapshot(page, sending) {
     const transport = rows.find((row) => row.type === 'transport');
     const pair = report?.get(transport?.selectedCandidatePairId);
     const settings = track.mediaStreamTrack.getSettings();
+    const playback = outbound ? null : document.getElementById('screen-video').getVideoPlaybackQuality();
     return {
       capture: outbound && capture ? { width: capture.width || settings.width, height: capture.height || settings.height,
         frames: capture.frames, reportedFps: capture.framesPerSecond, timestamp: capture.timestamp } : null,
       requested: outbound ? null : peer?.getTrackPublication('screen_share')?.videoQuality,
       audioPackets: audio?.packetsReceived,
+      presented: playback && { value: playback.totalVideoFrames - playback.droppedVideoFrames,
+        timestamp: playback.creationTime },
       video, availableMbps: pair?.availableOutgoingBitrate / 1e6,
     };
   }, sending);
@@ -169,6 +150,7 @@ async function measurements(sender, receiver, label, duration = 4500) {
   } : null;
   const record = { label, captured, sent, received, receivedLayer: match?.rid ?? null,
     requestedQuality: afterB.requested, availableMbps: afterA.availableMbps,
+    presentedFps: beforeB.presented && afterB.presented ? diff(beforeB.presented, afterB.presented) : null,
     audioPackets: Number.isFinite(beforeB.audioPackets) ? afterB.audioPackets - beforeB.audioPackets : null };
   console.log('METRICA ' + JSON.stringify(record));
   return record;
@@ -181,36 +163,44 @@ async function shareQuality({ sender, receiver, mode }) {
   const real = mode === 'windows';
   const baseline = mode === 'baseline';
   const controlled = Number(process.env.CALLMONT_QA_SHARE_CAPACITY || 0);
+  const fpsFloor = Number(process.env.CALLMONT_QA_MIN_FPS || 0);
   const setCapacity = (bps) => b.evaluate((value) => room.simulateScenario('subscriber-bandwidth', value), bps);
-  let windowTitle;
   try {
-    if (real) windowTitle = await nativeProbe(sender);
-    else await synthetic(a);
-    await a.locator('#share-screen').click();
-    if (real) await a.getByRole('button', { name: windowTitle, exact: true }).click();
-    else {
+    const windowTitle = real ? await nativeProbe(sender) : null;
+    if (!real) await synthetic(a);
+    await a.locator('#share-screen').evaluate((button) => button.click());
+    if (real) {
+      await a.getByRole('button', { name: windowTitle, exact: true }).click();
+    } else {
       await a.locator('.source[data-screen="true"]').first().click();
       await a.locator('#share-audio').uncheck();
     }
-    await a.locator('#start-capture').click();
+    await a.locator('#start-capture').click({ timeout: 30000, noWaitAfter: true });
     await a.locator('#capture').waitFor({ state: 'hidden', timeout: 20000 });
     await b.waitForFunction(() => document.getElementById('screen-video').videoWidth > 0, null, { timeout: 20000 });
     if (controlled) {
       console.log('Capacidade de recepção configurada no LiveKit de teste:', controlled);
       await setCapacity(controlled);
     }
-    if (real) await sender.app.evaluate(() => globalThis.callmontQualityProbe?.showInactive());
-    await delay(18000);
-    recorded.push(await measurements(a, b, mode + '/embutida'));
     const native = await receiver.app.browserWindow(b);
-    const size = await native.evaluate((win) => { win.setSize(760, 570); return win.getContentSize(); });
-    await b.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, size);
-    await delay(4000);
-    recorded.push(await measurements(a, b, mode + '/janela-minima'));
+    if (real) {
+      await sender.app.evaluate(() => globalThis.callmontQualityProbe?.setAlwaysOnTop(false));
+      await native.evaluate((win) => { win.moveTop(); win.focus(); });
+    }
+    if (process.env.CALLMONT_QA_FULLSCREEN !== '1') {
+      await delay(18000);
+      recorded.push(await measurements(a, b, mode + '/embutida'));
+      const size = await native.evaluate((win) => { win.setSize(760, 570); return win.getContentSize(); });
+      await b.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, size);
+      await delay(4000);
+      recorded.push(await measurements(a, b, mode + '/janela-minima'));
+    }
     await b.locator('#expand').click();
     await b.waitForFunction(() => document.fullscreenElement?.id === 'stage');
-    await delay(4000);
-    recorded.push(await measurements(a, b, mode + '/tela-cheia'));
+    if (!baseline) await b.locator('#screen-details').getByText(/fps na tela/).waitFor();
+    await delay(real ? 12000 : 4000);
+    const fullscreen = await measurements(a, b, mode + '/tela-cheia', real ? 10000 : undefined);
+    recorded.push(fullscreen);
     await b.locator('#expand').click();
     await b.waitForFunction(() => !document.fullscreenElement);
     if (!real && !baseline) {
@@ -225,6 +215,12 @@ async function shareQuality({ sender, receiver, mode }) {
     await a.locator('#share-screen').click();
     await b.locator('#screen-video').waitFor({ state: 'hidden' });
     assert(recorded.every((record) => record.captured && record.received.length), 'Todas as janelas de medição devem conter vídeo real decodificado.');
+    if (fpsFloor) {
+      const decoded = fullscreen.received[0];
+      assert(decoded.width === 1920 && decoded.height === 1080 &&
+        decoded.fps >= fpsFloor && fullscreen.presentedFps >= fpsFloor,
+      `A tela cheia precisa sustentar 1920 × 1080 e pelo menos ${fpsFloor} FPS decodificados e exibidos.`);
+    }
     return recorded;
   } finally {
     if (real) await sender.app.evaluate(() => globalThis.callmontQualityProbe?.destroy()).catch(() => {});

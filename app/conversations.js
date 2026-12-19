@@ -417,7 +417,7 @@ const chats = (() => {
       setPage('chats');
       if (selected !== id || !thread) await open(id, true);
       if (selected !== id || !thread) return;
-      await callVoice.join(id, callId);
+      await callVoice.join(id, callId, thread.kind);
       voiceChanged();
     }
     catch (error) { problem(error); }

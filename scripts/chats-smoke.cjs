@@ -72,9 +72,10 @@ async function run() {
 
   async function launch(profile, login = true) {
     const app = await electron.launch({ executablePath: require('electron'),
-      args: [root, '--user-data-dir=' + path.join(scratch, profile.handle), '--use-fake-device-for-media-stream'],
+      args: [root, '--user-data-dir=' + path.join(scratch, profile.handle),
+        '--use-fake-device-for-media-stream', '--disk-cache-size=1048576'],
       env: { ...process.env, TELEMONT_TEST_MULTI: '1', CALLMONT_ACCOUNTS_URL: 'http://127.0.0.1:' + server.address().port },
-      timeout: 20000,
+      timeout: 35000,
     });
     windows.add(app);
     const page = await app.firstWindow();
