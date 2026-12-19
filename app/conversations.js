@@ -1,0 +1,457 @@
+'use strict';
+
+const chats = (() => {
+  let user;
+  let session = 0;
+  let revision;
+  let list = [];
+  let selected;
+  let thread;
+  let history = [];
+  let more = false;
+  let selecting = 0;
+  let readThrough = 0;
+  let updating = false;
+  let updateAgain = false;
+  let dialing;
+  let joining = false;
+  let ringing;
+  let groupEditor;
+  let watchError = '';
+  const outbox = new Map();
+  const timestamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+  function problem(error) {
+    if (error.code === 'SESSION_EXPIRED') handleError(error, 'chats-error');
+    else message(page === 'chats' ? 'chats-error' : 'social-error', error.message);
+  }
+
+  function setThreadVisible(open) {
+    $('chat-layout').dataset.open = String(open);
+    $('chat-thread').hidden = !open;
+    $('chat-idle').hidden = open;
+  }
+
+  function reset() {
+    session += 1;
+    selecting += 1;
+    user = revision = selected = thread = dialing = ringing = undefined;
+    history = [];
+    list = [];
+    joining = false;
+    watchError = '';
+    outbox.clear();
+    $('chat-input').value = '';
+    $('chat-ring').hidden = true;
+    $('chats-badge').hidden = true;
+    message('chats-error');
+    if ($('group-dialog').open) $('group-dialog').close();
+    setThreadVisible(false);
+    renderList();
+  }
+
+  function renderList() {
+    const activeId = document.activeElement?.dataset.chat;
+    $('chat-list').replaceChildren(...list.map((entry) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chat-contact';
+      button.dataset.chat = entry.id;
+      if (selected === entry.id) button.setAttribute('aria-current', 'true');
+      const mark = document.createElement('span');
+      mark.className = 'avatar';
+      mark.setAttribute('aria-hidden', 'true');
+      if (entry.kind === 'group') mark.append(icon('friends'));
+      else avatar(mark, entry.name);
+      const identity = document.createElement('span');
+      identity.className = 'identity';
+      const title = document.createElement('strong');
+      title.textContent = entry.name;
+      const preview = document.createElement('span');
+      preview.textContent = entry.lastText || (entry.kind === 'group' ? 'Grupo' : '@' + entry.peer.handle);
+      identity.append(title, preview);
+      button.append(mark, identity);
+      if (entry.unread) {
+        const badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = entry.unread > 99 ? '99+' : String(entry.unread);
+        badge.setAttribute('aria-label', entry.unread + ' mensagens não lidas');
+        button.append(badge);
+      }
+      button.addEventListener('click', () => void open(entry.id, true));
+      item.append(button);
+      return item;
+    }));
+    if (activeId) [...$('chat-list').querySelectorAll('button')].find((button) => button.dataset.chat === activeId)?.focus();
+    $('chat-list-empty').hidden = list.length > 0;
+    const unread = list.reduce((total, entry) => total + entry.unread, 0);
+    $('chats-badge').textContent = unread > 99 ? '99+' : String(unread);
+    $('chats-badge').hidden = !unread;
+  }
+
+  function renderHeader() {
+    if (!thread || !user) return;
+    const group = thread.kind === 'group';
+    const peer = thread.members.find((member) => member.id !== user.id);
+    $('chat-name').textContent = group ? thread.name : peer?.name || 'Conversa';
+    const size = thread.members.length;
+    $('chat-subtitle').textContent = group ? `${size} ${size === 1 ? 'participante' : 'participantes'}` : peer ? '@' + peer.handle : '';
+    if (group) $('chat-avatar').replaceChildren(icon('friends'));
+    else avatar($('chat-avatar'), peer?.name, peer?.photo);
+    $('chat-group').hidden = !group;
+    const call = thread.call;
+    const caller = call?.callerId === user.id;
+    const incomingShown = call?.state === 'ringing' && !caller && ringing?.id === thread.id;
+    $('chat-call').hidden = incomingShown;
+    $('chat-call-notice').hidden = !call || incomingShown;
+    $('chat-call-cancel').hidden = !call || call.state !== 'ringing' || !caller;
+    $('chat-call').disabled = joining || Boolean(call?.state === 'ringing' && caller);
+    $('chat-call').textContent = call?.state === 'active' ? 'Entrar na chamada' : call?.state === 'ringing' && !caller ? 'Aceitar chamada' : group ? 'Iniciar chamada' : 'Ligar';
+    if (call?.state === 'ringing') $('chat-call-state').textContent = caller ? 'Ligando…' : 'Chamada recebida';
+    else if (call) {
+      const names = call.participantIds.map((id) => thread.members.find((member) => member.id === id)?.name).filter(Boolean);
+      $('chat-call-state').textContent = names.length ? 'Na chamada · ' + names.join(', ') : 'Chamada em andamento';
+    }
+  }
+
+  function messageRow(entry, pending = false) {
+    const item = document.createElement('li');
+    item.className = 'chat-message';
+    item.dataset.own = String(pending || entry.authorId === user.id);
+    item.dataset.kind = entry.kind || 'text';
+    const body = document.createElement('p');
+    body.className = 'chat-body';
+    body.textContent = entry.text;
+    const details = document.createElement('span');
+    details.className = 'chat-meta';
+    if (!pending && thread.kind === 'group' && entry.kind !== 'call' && entry.authorId !== user.id) {
+      const author = document.createElement('strong');
+      author.textContent = entry.authorName || thread.members.find((member) => member.id === entry.authorId)?.name || 'Participante';
+      details.append(author);
+    }
+    const time = document.createElement('span');
+    time.textContent = pending ? entry.error ? 'Envio pendente' : 'Enviando…' : timestamp.format(entry.createdAt);
+    details.append(time);
+    item.append(body, details);
+    if (pending && entry.error) {
+      time.className = 'chat-send-error';
+      time.title = entry.error;
+      const retry = document.createElement('button');
+      retry.className = 'button quiet chat-retry';
+      retry.type = 'button';
+      retry.textContent = 'Tentar novamente';
+      retry.addEventListener('click', () => void send(entry));
+      details.append(retry);
+    }
+    return item;
+  }
+
+  function renderOutbox() {
+    if (!thread) return;
+    $('chat-outbox').replaceChildren(...[...outbox.values()].filter((entry) => entry.id === selected).map((entry) => messageRow(entry, true)));
+    $('chat-thread-empty').hidden = Boolean(history.length || $('chat-outbox').children.length);
+  }
+
+  function appendMessages(entries) {
+    const known = new Set(history.map((entry) => entry.seq));
+    const added = entries.filter((entry) => !known.has(entry.seq));
+    for (const entry of added) if (entry.authorId === user.id) outbox.delete(entry.clientId);
+    history.push(...added);
+    $('chat-messages').append(...added.map((entry) => messageRow(entry)));
+    renderOutbox();
+  }
+
+  function bottom() { $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight; }
+
+  function markRead() {
+    const current = selected;
+    const seq = history.at(-1)?.seq;
+    if (page !== 'chats' || document.hidden || !document.hasFocus() || !thread || !seq || seq <= readThrough) return;
+    readThrough = seq;
+    void account('readConversation', { id: current, seq }).catch(() => { if (selected === current && readThrough === seq) readThrough = 0; });
+  }
+
+  function unselect() {
+    selecting += 1;
+    selected = thread = undefined;
+    history = [];
+    readThrough = 0;
+    $('chat-input').value = '';
+    setThreadVisible(false);
+    renderList();
+  }
+
+  async function open(id, focus = false) {
+    const current = ++selecting;
+    selected = id;
+    thread = undefined;
+    history = [];
+    readThrough = 0;
+    $('chat-input').value = '';
+    message('chats-error');
+    setThreadVisible(false);
+    renderList();
+    try {
+      const next = await account('conversation', { id });
+      if (current !== selecting) return;
+      thread = next;
+      more = next.hasMore;
+      $('chat-messages').replaceChildren();
+      $('chat-older').hidden = !more;
+      renderHeader();
+      appendMessages(next.messages);
+      setThreadVisible(true);
+      bottom();
+      if (focus) $('chat-name').focus({ preventScroll: true });
+      markRead();
+    } catch (error) {
+      if (current === selecting) { unselect(); problem(error); }
+    }
+  }
+
+  async function updateThread() {
+    if (!thread) return;
+    if (updating) { updateAgain = true; return; }
+    const current = selecting;
+    const id = selected;
+    updating = true;
+    try {
+      let next;
+      do {
+        next = await account('conversation', { id, after: history.at(-1)?.seq || 0 });
+        if (current !== selecting) return;
+        const scroll = $('chat-scroll');
+        const nearBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 55;
+        thread = next;
+        renderHeader();
+        if (dialing?.id === id && next.call?.id === dialing.callId && next.call.state === 'active') {
+          dialing = undefined;
+          void join(id, next.call.id);
+        }
+        appendMessages(next.messages);
+        if (nearBottom) bottom();
+      } while (next.hasMore && next.messages.length);
+      markRead();
+    } catch (error) {
+      if (current === selecting) {
+        if (error.status === 404) unselect();
+        problem(error);
+      }
+    } finally {
+      updating = false;
+      if (updateAgain) { updateAgain = false; void updateThread(); }
+    }
+  }
+
+  async function loadOlder() {
+    if (!thread || !history.length || !more) return;
+    const button = $('chat-older');
+    const current = selecting;
+    button.disabled = true;
+    try {
+      const result = await account('conversation', { id: selected, before: history[0].seq });
+      if (current !== selecting) return;
+      const scroll = $('chat-scroll');
+      const height = scroll.scrollHeight;
+      history.unshift(...result.messages);
+      $('chat-messages').prepend(...result.messages.map((entry) => messageRow(entry)));
+      more = result.hasMore;
+      button.hidden = !more;
+      scroll.scrollTop += scroll.scrollHeight - height;
+    } catch (error) { if (current === selecting) problem(error); }
+    finally { button.disabled = false; }
+  }
+
+  async function send(entry) {
+    const current = session;
+    entry.error = '';
+    renderOutbox();
+    if (entry.id === selected) bottom();
+    try {
+      await account('sendMessage', entry);
+      if (current === session && entry.id === selected) await updateThread();
+      if (current === session && entry.id !== selected) outbox.delete(entry.clientId);
+    } catch (error) {
+      if (current !== session || !outbox.has(entry.clientId)) return;
+      entry.error = error.message;
+      renderOutbox();
+      if (error.code === 'SESSION_EXPIRED') problem(error);
+    }
+  }
+
+  function renderIncoming() {
+    ringing = list.find((entry) => entry.call?.state === 'ringing' && entry.call.callerId !== user.id);
+    $('chat-ring').hidden = !ringing;
+    if (ringing) $('chat-ring-name').textContent = ringing.name;
+    renderHeader();
+    const outgoing = list.find((entry) => entry.id === dialing?.id)?.call;
+    if (outgoing?.id === dialing?.callId && outgoing?.state === 'active') {
+      const { id, callId } = dialing;
+      dialing = undefined;
+      void join(id, callId);
+    }
+  }
+
+  async function watch(current) {
+    while (current === session && user) {
+      try {
+        const next = await account('conversations', { since: revision });
+        if (current !== session) return;
+        revision = next.version;
+        if (next.conversations) {
+          list = next.conversations;
+          renderList();
+          renderIncoming();
+          if (thread) void updateThread();
+        }
+        if (watchError && $('chats-error').textContent === watchError) message('chats-error');
+        watchError = '';
+      } catch (error) {
+        if (current !== session) return;
+        if (error.code === 'SESSION_EXPIRED') { problem(error); return; }
+        watchError = error.status === 404 ? 'Atualize o serviço de contas para usar conversas.' : error.message;
+        message('chats-error', watchError);
+        await new Promise((resolve) => setTimeout(resolve, error.status === 404 ? 12000 : 2400));
+      }
+    }
+  }
+
+  async function join(id, callId) {
+    if (joining) return;
+    joining = true;
+    renderHeader();
+    try { await window.callmont.openChatCall({ id, callId }); }
+    catch (error) { problem(error); }
+    finally { joining = false; renderHeader(); }
+  }
+
+  async function respondToCall(entry, action) {
+    if (!entry?.call) return;
+    const { id, call } = entry;
+    const response = await account('conversationCall', { id, action, callId: call.id });
+    if (action === 'accept' && response.call) await join(id, call.id);
+    if (action === 'cancel') dialing = undefined;
+  }
+
+  async function primaryCall() {
+    if (!thread || joining) return;
+    const { id, kind, call } = thread;
+    $('chat-call').disabled = true;
+    message('chats-error');
+    try {
+      if (call?.state === 'active') await join(id, call.id);
+      else if (call?.state === 'ringing') await respondToCall(thread, 'accept');
+      else {
+        const { call: created } = await account('conversationCall', { id, action: 'start' });
+        if (kind === 'group') await join(id, created.id);
+        else dialing = { id, callId: created.id };
+      }
+      await updateThread();
+    } catch (error) { problem(error); }
+    finally { renderHeader(); }
+  }
+
+  function showGroup(editing) {
+    groupEditor = editing ? thread : undefined;
+    const canEdit = !editing || groupEditor.ownerId === user.id;
+    const current = groupEditor?.members || [];
+    const candidates = new Map(current.map((person) => [person.id, person]));
+    if (canEdit) for (const friend of connections.friends) candidates.set(friend.id, friend);
+    $('group-dialog-title').textContent = editing ? 'Membros do grupo' : 'Novo grupo';
+    $('group-name').value = groupEditor?.name || '';
+    $('group-name').disabled = !canEdit;
+    $('group-name-field').hidden = !canEdit;
+    $('group-save').hidden = !canEdit;
+    $('group-save').textContent = editing ? 'Salvar grupo' : 'Criar grupo';
+    $('group-leave').hidden = !editing;
+    $('group-members').replaceChildren(...[...candidates.values()].map((person) => {
+      const li = document.createElement('li');
+      const label = document.createElement('label');
+      const text = document.createElement('span');
+      text.textContent = person.name + ' · @' + person.handle + (person.id === groupEditor?.ownerId ? ' · Administrador' : '');
+      if (canEdit && person.id !== user.id) {
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.name = 'member';
+        input.value = person.id;
+        input.checked = current.some(({ id }) => id === person.id);
+        label.append(input, text);
+      } else label.append(text);
+      li.append(label);
+      return li;
+    }));
+    if (!candidates.size) {
+      const empty = document.createElement('li');
+      empty.textContent = 'Adicione amigos para convidá-los ao grupo.';
+      $('group-members').append(empty);
+    }
+    message('group-error');
+    $('group-dialog').showModal();
+  }
+
+  $('group-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const id = groupEditor?.id;
+    const data = { id, name: $('group-name').value, memberIds: new FormData(event.currentTarget).getAll('member') };
+    $('group-save').disabled = true;
+    try {
+      const result = await account(id ? 'updateGroup' : 'createGroup', data);
+      $('group-dialog').close();
+      if (id) await updateThread();
+      else await open(result.id, true);
+    } catch (error) { if (error.code === 'SESSION_EXPIRED') problem(error); else message('group-error', error.message); }
+    finally { $('group-save').disabled = false; }
+  });
+  $('group-leave').addEventListener('click', async () => {
+    const id = groupEditor?.id;
+    if (!id) return;
+    $('group-leave').disabled = true;
+    try { await account('leaveGroup', { id }); $('group-dialog').close(); if (selected === id) unselect(); }
+    catch (error) { if (error.code === 'SESSION_EXPIRED') problem(error); else message('group-error', error.message); }
+    finally { $('group-leave').disabled = false; }
+  });
+  $('group-close').addEventListener('click', () => $('group-dialog').close());
+  $('new-group').addEventListener('click', () => showGroup(false));
+  $('chat-group').addEventListener('click', () => { if (thread?.kind === 'group') showGroup(true); });
+  $('chat-older').addEventListener('click', loadOlder);
+  $('chat-back').addEventListener('click', () => { unselect(); $('chat-list').querySelector('button')?.focus(); });
+  $('chat-call').addEventListener('click', primaryCall);
+  $('chat-call-cancel').addEventListener('click', () => void respondToCall(thread, 'cancel').catch(problem));
+  $('chat-ring-accept').addEventListener('click', () => void respondToCall(ringing, 'accept').catch(problem));
+  $('chat-ring-decline').addEventListener('click', () => void respondToCall(ringing, 'decline').catch(problem));
+  $('chat-compose').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const input = $('chat-input');
+    const text = input.value.trim();
+    if (!thread || !text) return;
+    const entry = { id: selected, text, clientId: crypto.randomUUID() };
+    outbox.set(entry.clientId, entry);
+    input.value = '';
+    input.focus();
+    void send(entry);
+  });
+  $('chat-input').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('chat-compose').requestSubmit(); }
+  });
+  window.addEventListener('focus', markRead);
+  document.addEventListener('visibilitychange', markRead);
+
+  return {
+    reset,
+    start(profile, id) {
+      reset();
+      user = profile;
+      void watch(session);
+      if (id) void open(id);
+    },
+    view() { markRead(); },
+    async openFriend(friendId) {
+      setPage('chats');
+      try {
+        const { id } = await account('openDirectConversation', { friendId });
+        await open(id, true);
+      } catch (error) { problem(error); }
+    },
+  };
+})();

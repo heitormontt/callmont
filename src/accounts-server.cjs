@@ -5,6 +5,7 @@ const { promisify } = require('node:util');
 const { mkdirSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
 const { createConversations } = require('./conversations.cjs');
+const { createConversationMedia } = require('./conversation-media.cjs');
 
 const deriveKey = promisify(scrypt);
 const sessionLifetime = 30 * 24 * 60 * 60 * 1000;
@@ -94,7 +95,7 @@ async function readObject(request) {
   return data;
 }
 
-function createAccountsServer({ database, trustProxy = false }) {
+function createAccountsServer({ database, trustProxy = false, media = createConversationMedia() }) {
   const db = new DatabaseSync(database);
   db.exec(
     'PRAGMA foreign_keys = ON;' +
@@ -135,7 +136,7 @@ function createAccountsServer({ database, trustProxy = false }) {
     'JOIN users ON users.id = CASE WHEN r.first_id = ? THEN r.second_id ELSE r.first_id END ' +
     'WHERE r.first_id = ? OR r.second_id = ? ORDER BY r.created_at DESC'
   );
-  const conversations = createConversations({ db, fail, readObject, publicProfile, relationship });
+  const conversations = createConversations({ db, fail, readObject, publicProfile, relationship, media });
 
   const limits = new Map();
   let passwordJobs = 0;
@@ -160,10 +161,10 @@ function createAccountsServer({ database, trustProxy = false }) {
     return { token, profile: publicProfile(user) };
   }
 
-  function checkRate(request, isAuth) {
+  function checkRate(request, isAuth, userId) {
     const forwarded = trustProxy && request.headers['x-forwarded-for'];
     const address = (typeof forwarded === 'string' && forwarded.split(',').at(-1).trim()) || request.socket.remoteAddress;
-    const key = (isAuth ? 'auth:' : 'api:') + address;
+    const key = userId ? 'user:' + userId : (isAuth ? 'auth:' : 'api:') + address;
     const now = Date.now();
     let limit = limits.get(key);
     if (!limit || limit.until <= now) {
@@ -182,7 +183,7 @@ function createAccountsServer({ database, trustProxy = false }) {
 
     const register = method === 'POST' && pathname === '/v1/accounts';
     const login = method === 'POST' && pathname === '/v1/session';
-    checkRate(request, register || login);
+    if (register || login) checkRate(request, true);
     if (register) {
       const body = await readObject(request);
       const name = getName(body.name);
@@ -220,6 +221,7 @@ function createAccountsServer({ database, trustProxy = false }) {
     const token = /^Bearer ([a-zA-Z0-9_-]{43})$/.exec(header || '')?.[1];
     const tokenHash = token && digestToken(token);
     const user = tokenHash && userForSession.get(tokenHash, Date.now());
+    checkRate(request, false, user?.id);
     if (!user) fail(401, 'Sua sessão expirou. Entre novamente.');
     if (method === 'DELETE' && pathname === '/v1/session') {
       revokeSession.run(tokenHash);
@@ -275,7 +277,7 @@ function createAccountsServer({ database, trustProxy = false }) {
       return {};
     }
     if (pathname === '/v1/conversations' || pathname.startsWith('/v1/conversations/')) {
-      return conversations({ method, pathname, searchParams, request, response, user,
+      return conversations.route({ method, pathname, searchParams, request, response, user,
         sessionActive: () => Boolean(userForSession.get(tokenHash, Date.now())) });
     }
     fail(404, 'Endereço indisponível.');
@@ -302,6 +304,7 @@ function createAccountsServer({ database, trustProxy = false }) {
   server.requestTimeout = 15_000;
   server.on('close', () => {
     clearInterval(cleanup);
+    conversations.close();
     db.close();
   });
   return server;

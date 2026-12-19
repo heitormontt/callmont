@@ -220,6 +220,7 @@ function showMode(next, focus = false) {
 }
 
 function showAuth({ error, reconnect = false } = {}) {
+  chats.reset();
   profile = undefined;
   connections = emptyConnections();
   connectionsVersion = '';
@@ -255,7 +256,9 @@ function showWorkspace(user) {
   renderAccount();
   message('social-error');
   message('social-status');
-  setPage(location.hash === '#salas' ? 'rooms' : 'friends');
+  const conversationId = /^#conversa=([0-9a-f-]+)$/.exec(location.hash)?.[1];
+  setPage(conversationId ? 'chats' : location.hash === '#salas' ? 'rooms' : 'friends');
+  chats.start(user, conversationId);
   showSearch(false);
   renderConnections(false);
   $('room-invites-empty').hidden = true;
@@ -339,12 +342,14 @@ function setPage(next) {
   page = next;
   $('workspace').dataset.page = page;
   const friends = page === 'friends';
-  $('page-title').textContent = { friends: 'Amigos', requests: 'Solicitações', rooms: 'Salas' }[page];
+  $('page-title').textContent = { friends: 'Amigos', requests: 'Solicitações', rooms: 'Salas', chats: 'Conversas' }[page];
   $('friends-view').hidden = !friends;
   $('requests-view').hidden = page !== 'requests';
   $('rooms-view').hidden = page !== 'rooms';
-  $('add-friend').hidden = page === 'rooms';
-  for (const [id, current] of [['nav-friends', friends], ['nav-requests', page === 'requests'], ['nav-rooms', page === 'rooms']]) {
+  $('chats-view').hidden = page !== 'chats';
+  $('chat-page-actions').hidden = page !== 'chats';
+  $('add-friend').hidden = page === 'rooms' || page === 'chats';
+  for (const [id, current] of [['nav-friends', friends], ['nav-requests', page === 'requests'], ['nav-chats', page === 'rooms' || page === 'chats']]) {
     if (current) $(id).setAttribute('aria-current', 'page');
     else $(id).removeAttribute('aria-current');
   }
@@ -355,6 +360,8 @@ function setPage(next) {
 
 $('nav-friends').addEventListener('click', () => { setPage('friends'); void refreshConnections(); });
 $('nav-requests').addEventListener('click', () => { setPage('requests'); void refreshConnections(); });
+$('nav-chats').addEventListener('click', () => { setPage('chats'); chats.view(); });
+$('friend-chat').addEventListener('click', () => { if (selectedFriend) void chats.openFriend(selectedFriend); });
 
 function personRow(person, { select, actions } = {}) {
   const row = document.createElement('li');
@@ -640,4 +647,4 @@ function refreshActivity() {
 }
 window.addEventListener('focus', refreshActivity);
 setInterval(refreshActivity, 15_000);
-void bootstrap();
+document.addEventListener('DOMContentLoaded', bootstrap, { once: true });

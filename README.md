@@ -1,10 +1,12 @@
 # Callmont
 
-Aplicativo Electron para Windows 10 e 11 de 64 bits. A versão 1.2 reúne contas, amigos e convites de sala na mesma janela.
+Aplicativo Electron para Windows 10 e 11 de 64 bits, com contas, amigos, conversas e chamadas de voz.
 
-## Usar salas no aplicativo
+## Conversar com amigos
 
-Entre no Callmont e abra **Salas**. Crie uma sala e use **Convidar amigo** para enviar um convite. Quem recebe pode aceitar em **Salas → Convites de sala**. Use **Entrar por link** para abrir um convite compartilhado fora do aplicativo.
+Em **Amigos**, selecione uma amizade aceita e clique em **Abrir conversa**. Envie uma mensagem ou clique em **Ligar**. Em **Conversas → Novo grupo**, selecione os amigos que vão participar. O grupo e o histórico ficam salvos no serviço de contas. Durante uma chamada de grupo, os membros podem entrar pelo próprio chat. O último a sair encerra a chamada e o grupo fica disponível para a próxima conversa.
+
+Use **Conversas → Convites de sala** para acessar os convites antigos e a opção **Entrar por link**. Os links externos continuam abrindo a tela de voz do Callmont.
 
 O instalador vem configurado com o [serviço hospedado de contas e salas](https://callmont-convites.workspace-de-2878.chatgpt.site). Contas já configuradas conservam o endereço salvo. O [endereço anterior](https://telemont-convites-6r4k.workspace-de-2878.chatgpt.site) também atende o serviço hospedado.
 
@@ -40,14 +42,19 @@ Configure um proxy HTTPS para encaminhar ao serviço Node. Em um proxy Caddy no 
 
 Use um único banco para todas as contas da mesma instalação e faça backups com o mecanismo de backup do SQLite. O serviço usa scrypt para guardar hashes das senhas, e o aplicativo protege o token da sessão no armazenamento do Windows.
 
+Para habilitar conversas em uma instalação existente deste serviço Node, faça backup e inicie a nova versão apontando `CALLMONT_ACCOUNTS_DB` para o mesmo arquivo SQLite. A inicialização acrescenta as tabelas de conversas, mensagens e chamadas ao banco em uso, preservando as contas, amizades e sessões. Os clientes devem continuar usando o mesmo endereço HTTPS. O proxy deve aceitar requisições aos endpoints `/v1/conversations` que aguardam atualizações por até 18 segundos.
+
+Configure também `LIVEKIT_URL`, `LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` no processo do serviço de contas para habilitar voz nas conversas. Use LiveKit com WSS e TURN para usuários em redes diferentes. O segredo fica no servidor. O serviço autoriza cada entrada na chamada antes de emitir a credencial de mídia. Para testes na própria máquina, use um LiveKit WS no loopback. O broker dos convites antigos pode continuar configurado como antes.
+
 ## Validar contas e amizades
 
 ```powershell
 npm test
 npm run test:desktop
+npm run test:chats
 ```
 
-O teste desktop usa dois perfis Electron independentes. Ele valida cadastro, atualização de foto, busca pelo @, solicitações, amizade nas duas sessões, reabertura do aplicativo, logout e login.
+O teste desktop usa dois perfis Electron independentes. Ele valida cadastro, atualização de foto, busca pelo @, solicitações, amizade nas duas sessões, reabertura do aplicativo, logout e login. O teste de conversas usa três perfis Electron e o LiveKit local de `vendor/` para validar mensagens, chamadas e grupos, além de uma conta de teste externa para verificar o controle de acesso.
 
 ## Salas de voz existentes
 

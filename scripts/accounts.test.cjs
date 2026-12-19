@@ -5,6 +5,7 @@ const { tmpdir } = require('node:os');
 const { dirname, join } = require('node:path');
 const { test } = require('node:test');
 const { randomUUID } = require('node:crypto');
+const { DatabaseSync } = require('node:sqlite');
 const { createAccountsServer } = require('../src/accounts-server.cjs');
 
 const photo = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQ36JUuv+BiOh/AAA=';
@@ -12,7 +13,8 @@ const author = { name: 'Ana Lima', handle: '@analima', email: 'ana@example.test'
 const guest = { name: 'Bia Souza', handle: '@biasouza', email: 'bia@example.test', password: 'outra-senha-longa' };
 
 async function start(database) {
-  const server = createAccountsServer({ database });
+  const media = { credentials: () => ({ url: 'ws://127.0.0.1:8901', token: 'teste' }), remove: async () => {}, close: async () => {} };
+  const server = createAccountsServer({ database, media });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   return { server, origin: 'http://127.0.0.1:' + server.address().port };
@@ -92,6 +94,23 @@ test('accounts, avatars, sessions and reciprocal friendships persist in SQLite',
     await send(group, { method: 'PATCH', token: bia.token, body: groupBody, expected: 403 });
     const groupMessage = await send(group + '/messages', { method: 'POST', token: bia.token, body });
     assert.equal((await send(group, { token: ana.token })).messages[0].seq, groupMessage.message.seq);
+    const dial = { method: 'POST', token: ana.token, body: { action: 'start' } };
+    const { call } = await send(path + '/calls', dial);
+    assert.equal(call.state, 'ringing');
+    await send(path + '/calls', { ...dial, body: { action: 'accept', callId: call.id }, expected: 409 });
+    const beforeMissed = await send('conversations', { token: bia.token });
+    const db = new DatabaseSync(database);
+    try { db.prepare('UPDATE conversation_calls SET expires_at = 0 WHERE id = ?').run(call.id); }
+    finally { db.close(); }
+    await send('conversations?since=' + encodeURIComponent(beforeMissed.version), { token: bia.token });
+    const missed = await send(path, { token: bia.token });
+    assert.equal(missed.call, null);
+    assert.equal(missed.messages.at(-1).text, 'Chamada perdida');
+    const incoming = await send(path + '/calls', dial);
+    await send(path + '/calls', { method: 'POST', token: bia.token, body: { action: 'decline', callId: incoming.call.id } });
+    assert.equal((await send(path, { token: ana.token })).messages.at(-1).text, 'Chamada recusada');
+    const active = await send(group + '/calls', dial);
+    await send(group + '/calls', { method: 'POST', token: outsider.token, body: { action: 'join', callId: active.call.id }, expected: 404 });
 
     await send('profile', { method: 'PATCH', token: ana.token, body: { name: 'Ana Atualizada' } });
     assert.equal((await send('people?handle=analima', { token: bia.token })).profile.photo, photo);

@@ -1,8 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 async function call(channel, data) {
-  const { value, error, code } = await ipcRenderer.invoke(channel, data);
-  if (error) throw Object.assign(new Error(error), { code });
+  const { value, error, code, status } = await ipcRenderer.invoke(channel, data);
+  if (error) throw Object.assign(new Error(error), { code, status });
   return value;
 }
 
@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('telemont', {
   sendRoomInvite: (friendId) => call('rooms:send', { friendId }),
   acknowledgeRoomInvite: (id) => call('rooms:ack', { id }),
   returnToRooms: () => call('rooms:return'),
+  chatConnected: () => call('rooms:chat-connected'),
+  onChatEnded: (listener) => ipcRenderer.on('rooms:chat-ended', () => listener()),
   onInvite: (listener) => ipcRenderer.on('invite:arrived', (_event, invite) => listener(invite)),
   microphoneSettings: () => call('system:audio'),
   sources: () => call('display:list'),
@@ -27,5 +29,6 @@ contextBridge.exposeInMainWorld('telemont', {
 contextBridge.exposeInMainWorld('callmont', {
   accounts: (operation, data) => call('accounts:run', { operation, data }),
   openRoom: (data) => call('rooms:open', data),
+  openChatCall: (data) => call('rooms:open-chat', data),
   onRoomLink: (listener) => ipcRenderer.on('rooms:external-invite', (_event, invite) => listener(invite)),
 });

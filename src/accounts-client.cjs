@@ -139,6 +139,8 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         return withSession(conversation + '/messages', { method: 'POST', data: { clientId: data.clientId, text: data.text } });
       case 'readConversation':
         return withSession(conversation + '/read', { method: 'POST', data: { seq: data.seq } });
+      case 'conversationCall':
+        return withSession(conversation + '/calls', { method: 'POST', data: { action: data.action, callId: data.callId, lease: data.lease } });
       case 'roomInvites':
         return withSession('/v1/rooms/invites');
       case 'createManagedRoom':

@@ -265,7 +265,9 @@ function attachRoomEvents(instance) {
   instance.on(RoomEvent.Reconnecting, () => setConnectionStatus(true));
   instance.on(RoomEvent.Reconnected, () => { setConnectionStatus(false); refresh(); });
   instance.on(RoomEvent.Disconnected, () => {
-    if (room === instance && !connectingToRoom) void leave('A conexão com a sala foi encerrada. Entre novamente pelo convite.');
+    if (room === instance && !connectingToRoom) {
+      void leave('A conexão com a sala foi encerrada.').then(() => { if (fromConversation) return api.returnToRooms(); });
+    }
   });
 }
 
@@ -283,7 +285,7 @@ async function turnOnMicrophone(instance) {
   }
 }
 
-async function connectToRoom(loadCall, { host = false, invitationId } = {}) {
+async function connectToRoom(loadCall, { host = false, invitationId, conversation = false } = {}) {
   if (connectingToRoom || room) return;
   connectingToRoom = true;
   const button = $('submit-room');
@@ -300,14 +302,16 @@ async function connectToRoom(loadCall, { host = false, invitationId } = {}) {
     metadata = call;
     attachRoomEvents(instance);
     await instance.connect(call.url, call.token, { autoSubscribe: true, websocketTimeout: 8000 });
+    if (conversation) await api.chatConnected();
     $('home').hidden = true;
     $('in-call').hidden = false;
     $('in-call-invite-friend').hidden = !host;
+    $('copy-invite').hidden = conversation;
     $('call-title').textContent = call.title;
     setConnectionStatus(false);
     renderParticipants();
     renderStage();
-    $('copy-invite').focus();
+    $(conversation ? 'toggle-mic' : 'copy-invite').focus();
     void turnOnMicrophone(instance);
     if (invitationId) {
       void api.acknowledgeRoomInvite(invitationId).catch(() => toast('A sala abriu, mas o convite continua na sua lista.'));
@@ -326,6 +330,7 @@ async function connectToRoom(loadCall, { host = false, invitationId } = {}) {
 
 let connectingToRoom = false;
 let fromWorkspace = false;
+let fromConversation = false;
 
 $('room-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -348,13 +353,19 @@ if (api.pendingRoom) {
   void api.pendingRoom().then((entry) => {
     if (!entry) return;
     fromWorkspace = true;
+    fromConversation = Boolean(entry.conversation);
     $('back-to-rooms').hidden = false;
-    $('nickname').value = entry.name;
+    if (fromConversation) $('back-to-rooms').textContent = 'Voltar à conversa';
+    $('nickname').value = entry.name || '';
     setMode('join');
-    $('invite-url').value = entry.call.invite;
+    $('invite-url').value = entry.call.invite || '';
     void connectToRoom(() => entry.call, entry);
   }).catch((error) => message('home-error', error.message));
 }
+
+api.onChatEnded?.(() => {
+  if (fromConversation && room) void leave().then(() => api.returnToRooms());
+});
 
 $('back-to-rooms').addEventListener('click', async () => {
   if (connectingToRoom) return;

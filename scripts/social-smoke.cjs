@@ -217,6 +217,7 @@ async function run() {
     await bia.page.locator('#settings-avatar img').waitFor();
     await bia.page.locator('#save-profile').click();
     await bia.page.locator('#account-avatar img').waitFor();
+    await bia.page.locator('#nav-chats').click();
     await bia.page.locator('#nav-rooms').click();
     await status(bia.page, '#page-title', 'Salas');
     await bia.page.locator('#room-invites').getByText('Conversa de fim de tarde').waitFor();
@@ -279,6 +280,7 @@ async function run() {
     await compactProfile.waitFor({ state: 'hidden' });
     assert(await friend.evaluate((button) => button === document.activeElement));
     for (const [tag, title] of [['requests', 'Solicitações'], ['rooms', 'Salas']]) {
+      if (tag === 'rooms') await bia.page.locator('#nav-chats').click();
       await bia.page.locator('#nav-' + tag).click();
       await status(bia.page, '#page-title', title);
       assert(await bia.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

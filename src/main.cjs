@@ -25,6 +25,7 @@ let pendingInvite;
 let pendingRoom;
 let roomOpening = false;
 let hostedRoom;
+let chatCall;
 let selectedSource;
 let localHost;
 let startingHost;
@@ -194,7 +195,7 @@ function handle(channel, callback, origin = appUrl) {
       return { error: 'Origem não autorizada.' };
     }
     try { return { value: await callback(data) }; }
-    catch (error) { return { error: error.message, code: error.code }; }
+    catch (error) { return { error: error.message, code: error.code, status: error.status }; }
   });
 }
 
@@ -232,9 +233,59 @@ async function openRoomFromWorkspace(data) {
   } finally { roomOpening = false; }
 }
 
+async function leaveChatCall() {
+  const active = chatCall;
+  if (!active) return;
+  chatCall = undefined;
+  clearInterval(active.timer);
+  await accounts('conversationCall', { ...active.access, action: 'leave' }).catch(() => {});
+}
+
+async function openChatCall({ id, callId }) {
+  if (roomOpening || chatCall) throw new Error('Já existe uma chamada sendo aberta.');
+  roomOpening = true;
+  const source = window;
+  try {
+    const { connection, lease } = await accounts('conversationCall', { id, callId, action: 'join' });
+    const access = { id, callId, lease };
+    chatCall = { access };
+    const address = new URL(connection.url);
+    if (!(address.protocol === 'wss:' || (address.protocol === 'ws:' && ['localhost', '127.0.0.1', '[::1]'].includes(address.hostname))) ||
+      address.username || address.password || typeof connection.token !== 'string') throw new Error('O serviço retornou uma chamada inválida.');
+    if (window !== source || !window || window.webContents.getURL().split('#', 1)[0] !== socialUrl) {
+      await leaveChatCall();
+      return;
+    }
+    pendingRoom = { call: connection, conversation: true };
+    await window.loadFile(appFile);
+  } catch (error) {
+    pendingRoom = undefined;
+    await leaveChatCall();
+    throw error;
+  } finally { roomOpening = false; }
+}
+
+async function startChatPresence() {
+  const active = chatCall;
+  if (!active || active.timer) return;
+  const update = () => accounts('conversationCall', { ...active.access, action: 'presence' });
+  await update();
+  if (chatCall !== active) return;
+  active.timer = setInterval(() => {
+    void update().catch((error) => {
+      if (chatCall === active && (error.status === 404 || error.status === 409 || error.code === 'SESSION_EXPIRED')) {
+        clearInterval(active.timer);
+        if (window && !window.isDestroyed()) window.webContents.send('rooms:chat-ended');
+      }
+    });
+  }, 9000);
+}
+
 function setupHandlers() {
   handle('accounts:run', ({ operation, data }) => accounts(operation, data), socialUrl);
   handle('rooms:open', openRoomFromWorkspace, socialUrl);
+  handle('rooms:open-chat', openChatCall, socialUrl);
+  handle('rooms:chat-connected', startChatPresence);
   handle('rooms:pending', () => { const entry = pendingRoom; pendingRoom = undefined; return entry; });
   handle('rooms:friends', () => accounts('connections').then(({ friends }) => friends));
   handle('rooms:send', ({ friendId }) => {
@@ -242,10 +293,12 @@ function setupHandlers() {
     return accounts('sendRoomInvite', { roomId: hostedRoom, friendId });
   });
   handle('rooms:ack', ({ id }) => accounts('dismissRoomInvite', { id }));
-  handle('rooms:return', () => {
+  handle('rooms:return', async () => {
+    const conversation = chatCall?.access.id;
+    await leaveChatCall();
     pendingRoom = undefined;
     hostedRoom = undefined;
-    void window.loadFile(socialFile, { hash: 'salas' });
+    if (window && !window.isDestroyed()) void window.loadFile(socialFile, { hash: conversation ? 'conversa=' + conversation : 'salas' });
   });
   handle('room:addresses', () => localAddresses());
   handle('room:installer', async () => {
@@ -304,7 +357,7 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.once('ready-to-show', () => window.show());
-  window.on('closed', () => { window = undefined; pendingRoom = undefined; hostedRoom = undefined; });
+  window.on('closed', () => { window = undefined; pendingRoom = undefined; hostedRoom = undefined; void leaveChatCall(); });
   const openRooms = pendingInvite || app.commandLine.hasSwitch('salas');
   void window.loadFile(openRooms ? appFile : socialFile);
 }

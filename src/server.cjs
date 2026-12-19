@@ -12,12 +12,12 @@ const MAX_ROOMS = 1000;
 const ROOM_LIFETIME = 24 * 60 * 60 * 1000;
 const MAX_PARTICIPANTS = 24;
 
-function tokenFor({ key, secret, room, name }) {
+function tokenFor({ key, secret, room, name, identity = randomUUID(), lifetime = 3600 }) {
   const encode = (data) => Buffer.from(JSON.stringify(data)).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
   const header = encode({ alg: 'HS256', typ: 'JWT' });
   const payload = encode({
-    iss: key, sub: randomUUID(), name, nbf: now - 5, exp: now + 3600,
+    iss: key, sub: identity, name, nbf: now - 5, exp: now + lifetime,
     video: { room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false },
   });
   const signature = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
@@ -217,4 +217,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createBroker, mediaRoomCreator, ROOM_ID, INSTALLER_NAME };
+module.exports = { createBroker, mediaRoomCreator, tokenFor, ROOM_ID, INSTALLER_NAME };

@@ -7,8 +7,10 @@
   <title>Callmont</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="social.css">
+  <link rel="stylesheet" href="conversations.css">
   <script src="social.js" defer></script>
   <script src="brand-signal.js" defer></script>
+  <script src="conversations.js" defer></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -111,7 +113,7 @@
       <nav class="navigation" aria-label="Páginas">
         <button id="nav-friends" class="nav-item" type="button" aria-current="page"><svg class="icon"><use href="#i-friends"></use></svg><span>Amigos</span></button>
         <button id="nav-requests" class="nav-item" type="button"><svg class="icon"><use href="#i-inbox"></use></svg><span>Solicitações</span><span id="requests-badge" class="badge" hidden></span></button>
-        <button id="nav-rooms" class="nav-item" type="button"><svg class="icon"><use href="#i-room"></use></svg><span>Salas</span><span id="rooms-badge" class="badge" hidden></span></button>
+        <button id="nav-chats" class="nav-item" type="button"><svg class="icon"><use href="#i-room"></use></svg><span>Conversas</span><span id="chats-badge" class="badge" hidden></span></button>
       </nav>
       <button id="open-profile" class="account-button" type="button" aria-label="Configurações de perfil">
         <span id="account-avatar" class="avatar" aria-hidden="true"></span>
@@ -123,9 +125,21 @@
     <div class="workspace-body">
       <div class="page-heading">
         <h1 id="page-title">Amigos</h1>
+        <div id="chat-page-actions" class="chat-page-actions" hidden>
+          <button id="nav-rooms" class="button secondary" type="button">Convites de sala<span id="rooms-badge" class="badge" hidden></span></button>
+          <button id="new-group" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-add"></use></svg>Novo grupo</button>
+        </div>
         <button id="add-friend" class="button primary" type="button" aria-expanded="false" aria-controls="friend-search">
           <svg class="icon"><use href="#i-add"></use></svg>Adicionar amigo
         </button>
+      </div>
+
+      <div id="chat-ring" class="glass call-notice" role="status" hidden>
+        <div><strong id="chat-ring-name"></strong><p>Está ligando para você.</p></div>
+        <div class="chat-actions">
+          <button id="chat-ring-accept" class="button primary" type="button">Aceitar</button>
+          <button id="chat-ring-decline" class="button secondary" type="button">Recusar</button>
+        </div>
       </div>
 
       <div class="workspace-grid">
@@ -155,6 +169,45 @@
               <h3><svg class="icon" aria-hidden="true"><use href="#i-friends"></use></svg>Adicione seu primeiro amigo</h3>
               <p>Busque pelo @ para enviar uma solicitação.</p>
               <button id="empty-add" type="button" class="button secondary">Adicionar amigo</button>
+            </div>
+          </section>
+
+          <section id="chats-view" aria-label="Conversas" hidden>
+            <p id="chats-error" class="message error" role="alert" hidden></p>
+            <div id="chat-layout" class="chat-layout" data-open="false">
+              <section class="chat-directory glass" aria-label="Lista de conversas">
+                <ul id="chat-list" class="chat-list"></ul>
+                <p id="chat-list-empty" class="chat-empty-list">Nenhuma conversa ainda. Abra o perfil de um amigo para enviar a primeira mensagem.</p>
+              </section>
+              <section class="chat-idle glass" id="chat-idle" aria-label="Nenhuma conversa selecionada">
+                <p>Selecione uma conversa para ver as mensagens.</p>
+              </section>
+              <section id="chat-thread" class="chat-thread glass" aria-labelledby="chat-name" hidden>
+                <header class="chat-thread-heading">
+                  <button id="chat-back" class="button quiet icon-button" type="button" aria-label="Voltar para conversas">‹</button>
+                  <span id="chat-avatar" class="avatar" aria-hidden="true"></span>
+                  <div class="identity"><h2 id="chat-name" tabindex="-1"></h2><span id="chat-subtitle"></span></div>
+                  <div class="chat-actions">
+                    <button id="chat-group" class="button secondary" type="button" hidden>Membros</button>
+                    <button id="chat-call" class="button primary" type="button">Ligar</button>
+                  </div>
+                </header>
+                <div id="chat-call-notice" class="chat-call-notice" hidden>
+                  <p id="chat-call-state" role="status"></p>
+                  <button id="chat-call-cancel" class="button quiet" type="button" hidden>Cancelar</button>
+                </div>
+                <div id="chat-scroll" class="chat-scroll" tabindex="0" aria-label="Histórico da conversa">
+                  <button id="chat-older" class="button quiet" type="button" hidden>Carregar mensagens anteriores</button>
+                  <p id="chat-thread-empty" class="chat-thread-empty">Nenhuma mensagem nesta conversa.</p>
+                  <ol id="chat-messages" aria-live="polite" aria-relevant="additions"></ol>
+                  <ol id="chat-outbox" aria-label="Mensagens pendentes"></ol>
+                </div>
+                <form id="chat-compose" class="chat-compose">
+                  <label for="chat-input" class="sr-only">Mensagem</label>
+                  <textarea id="chat-input" class="field" rows="2" maxlength="4000" placeholder="Escreva uma mensagem" required></textarea>
+                  <button id="chat-send" class="button primary" type="submit">Enviar</button>
+                </form>
+              </section>
             </div>
           </section>
 
@@ -210,11 +263,34 @@
             <div id="friend-avatar" class="avatar profile-avatar" aria-hidden="true"></div>
             <h3 id="friend-name" tabindex="-1"></h3>
             <p id="friend-tag"></p>
+            <button id="friend-chat" class="button primary" type="button">Abrir conversa</button>
           </div>
         </aside>
       </div>
     </div>
   </main>
+
+  <dialog id="group-dialog" class="glass glass-dialog" aria-labelledby="group-dialog-title">
+    <div class="dialog-heading">
+      <h2 id="group-dialog-title">Novo grupo</h2>
+      <button id="group-close" class="button quiet icon-button" type="button" aria-label="Fechar grupo"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </div>
+    <form id="group-form">
+      <div id="group-name-field">
+        <label for="group-name">Nome do grupo</label>
+        <input id="group-name" class="field" maxlength="64" required>
+      </div>
+      <fieldset id="group-member-field" class="group-members">
+        <legend id="group-member-label">Participantes</legend>
+        <ul id="group-members"></ul>
+      </fieldset>
+      <p id="group-error" class="message error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="group-leave" class="button quiet" type="button" hidden>Sair do grupo</button>
+        <button id="group-save" class="button primary" type="submit">Criar grupo</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="settings" class="glass glass-dialog" aria-labelledby="settings-title">
     <div class="dialog-heading">
