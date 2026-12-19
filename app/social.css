@@ -258,14 +258,14 @@ label { display: block; margin: 14px 0 6px; color: var(--text); font-weight: 750
 .section-heading { min-height: 39px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .section-heading h2, .profile-heading h2 { font-size: 16px; }
 .count { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.request-group, .room-inbox { padding: 0 17px; }
+.request-group { padding: 0 17px; }
 .request-group + .request-group { margin-top: 19px; }
-.request-group .section-heading, .room-inbox .section-heading { min-height: 51px; }
-.request-group .section-heading h2, .room-inbox h2 { font-size: 17px; }
+.request-group .section-heading { min-height: 51px; }
+.request-group .section-heading h2 { font-size: 17px; }
 .empty-line { padding: 14px 0; }
 .people-list { display: grid; list-style: none; padding: 0; }
 .people-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
-:is(.request-group, .room-inbox) .people-row:last-child { border-bottom: 0; }
+.request-group .people-row:last-child { border-bottom: 0; }
 .person-core {
   display: flex;
   align-items: center;
@@ -386,14 +386,5 @@ dialog {
   .workspace-body { padding: 18px 12px; }
   .page-heading h1 { font-size: 24px; }
 }
-.workspace[data-page="rooms"] .workspace-grid { grid-template-columns: minmax(0, 1fr); }
-.workspace[data-page="rooms"] .friend-profile { display: none; }
 .workspace:not([data-page="friends"]) { --signal-opacity: .52; }
-.room-forms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 20px; }
-.room-form { min-width: 0; padding: 17px; }
-.room-form h2 { font-size: 18px; }
-.room-form label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.room-form label .hint { margin: 0; }
-.room-form .button { margin-top: 12px; }
-@media (max-width: 720px) { .room-forms { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { #profile-reflection { display: none; } }

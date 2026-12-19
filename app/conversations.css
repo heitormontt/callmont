@@ -1,4 +1,4 @@
-.workspace:is([data-page="chats"], [data-page="rooms"]) .friend-profile { display: none; }
+.workspace[data-page="chats"] .friend-profile { display: none; }
 .workspace[data-page="chats"] .workspace-body { height: calc(100vh - var(--top-height)); min-height: 440px; }
 .workspace[data-page="chats"] :is(.workspace-body, .workspace-content, #chats-view) { display: flex; flex-direction: column; }
 .workspace[data-page="chats"] .workspace-grid { grid-template-columns: minmax(0, 1fr); align-items: stretch; }

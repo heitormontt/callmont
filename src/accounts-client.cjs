@@ -141,16 +141,6 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         return withSession(conversation + '/read', { method: 'POST', data: { seq: data.seq } });
       case 'conversationCall':
         return withSession(conversation + '/calls', { method: 'POST', data: { action: data.action, callId: data.callId, lease: data.lease } });
-      case 'roomInvites':
-        return withSession('/v1/rooms/invites');
-      case 'createManagedRoom':
-        return withSession('/v1/rooms', { method: 'POST', data: { title: data.title } });
-      case 'sendRoomInvite':
-        return withSession('/v1/rooms/invites', { method: 'POST', data: { roomId: data.roomId, friendId: data.friendId } });
-      case 'joinRoomInvite':
-        return withSession('/v1/rooms/invites/' + encodeURIComponent(data.id), { method: 'POST' });
-      case 'dismissRoomInvite':
-        return withSession('/v1/rooms/invites/' + encodeURIComponent(data.id), { method: 'DELETE' });
       case 'search':
         return withSession('/v1/people?handle=' + encodeURIComponent(data.handle));
       case 'add':

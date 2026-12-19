@@ -126,7 +126,6 @@
       <div class="page-heading">
         <h1 id="page-title">Amigos</h1>
         <div id="chat-page-actions" class="chat-page-actions" hidden>
-          <button id="nav-rooms" class="button secondary" type="button">Convites de sala<span id="rooms-badge" class="badge" hidden></span></button>
           <button id="new-group" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-add"></use></svg>Novo grupo</button>
         </div>
         <button id="add-friend" class="button primary" type="button" aria-expanded="false" aria-controls="friend-search">
@@ -222,30 +221,6 @@
               <ul class="people-list" id="sent-list"></ul>
               <p id="sent-empty" class="empty-line" hidden>Nenhuma solicitação enviada.</p>
             </section>
-          </section>
-
-
-          <section id="rooms-view" aria-label="Salas e convites" hidden>
-            <p id="rooms-error" class="message error" role="alert" hidden></p>
-            <section class="room-inbox glass" aria-labelledby="room-inbox-heading">
-              <div class="section-heading"><h2 id="room-inbox-heading">Convites de sala</h2></div>
-              <p id="room-invites-empty" class="empty-line" hidden>Nenhum convite pendente.</p>
-              <ul id="room-invites" class="people-list" aria-label="Convites de sala"></ul>
-            </section>
-            <div class="room-forms">
-              <form id="room-create-form" class="room-form glass">
-                <h2>Criar sala</h2>
-                <label for="room-title">Nome da sala <span class="hint">Opcional</span></label>
-                <input id="room-title" class="field" placeholder="Ex. Conversa com amigos" maxlength="64" autocomplete="off">
-                <button id="create-managed-room" class="button primary" type="submit">Criar sala</button>
-              </form>
-              <form id="room-join-form" class="room-form glass">
-                <h2>Entrar por link</h2>
-                <label for="room-invite-link">Link do convite</label>
-                <input id="room-invite-link" class="field" type="url" placeholder="Cole o link da sala" autocomplete="off" spellcheck="false" required>
-                <button id="join-managed-room" class="button secondary" type="submit">Entrar na sala</button>
-              </form>
-            </div>
           </section>
         </div>
 

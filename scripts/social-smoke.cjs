@@ -113,21 +113,6 @@ async function run() {
   const apps = new Set();
   const screenshotDirectory = process.env.CALLMONT_QA_SCREENSHOTS;
   const server = createAccountsServer({ database: path.join(scratch, 'accounts.sqlite') });
-  let roomInvite = { id: 'visual-room', title: 'Conversa de fim de tarde', senderName: 'Ana Lima', senderHandle: 'analima' };
-  const [handleAccounts] = server.listeners('request');
-  server.removeListener('request', handleAccounts);
-  server.on('request', (request, response) => {
-    if (request.method === 'GET' && request.url === '/v1/rooms/invites') {
-      response.writeHead(200, { 'Content-Type': 'application/json' });
-      return response.end(JSON.stringify({ invites: roomInvite ? [roomInvite] : [] }));
-    }
-    if (request.method === 'DELETE' && request.url === '/v1/rooms/invites/visual-room') {
-      roomInvite = null;
-      response.writeHead(200, { 'Content-Type': 'application/json' });
-      return response.end('{}');
-    }
-    return handleAccounts(request, response);
-  });
 
   async function screenshot(page, name) {
     if (!screenshotDirectory) return;
@@ -218,15 +203,8 @@ async function run() {
     await bia.page.locator('#save-profile').click();
     await bia.page.locator('#account-avatar img').waitFor();
     await bia.page.locator('#nav-chats').click();
-    await bia.page.locator('#nav-rooms').click();
-    await status(bia.page, '#page-title', 'Salas');
-    await bia.page.locator('#room-invites').getByText('Conversa de fim de tarde').waitFor();
-    await screenshot(bia.page, 'salas');
-    await bia.page.locator('#room-invites').getByRole('button', { name: 'Recusar' }).click();
-    await status(bia.page, '#room-invites-empty', 'Nenhum convite pendente.');
-    await bia.page.locator('#room-invite-link').fill('https://example.test/convite-invalido');
-    await bia.page.locator('#join-managed-room').click();
-    await status(bia.page, '#rooms-error', 'Use o link completo do convite Callmont.');
+    await status(bia.page, '#page-title', 'Conversas');
+    assert.equal(await bia.page.locator('#nav-rooms, #rooms-view').count(), 0);
 
     await close(ana);
     await close(bia);
@@ -279,12 +257,11 @@ async function run() {
     await bia.page.keyboard.press('Enter');
     await compactProfile.waitFor({ state: 'hidden' });
     assert(await friend.evaluate((button) => button === document.activeElement));
-    for (const [tag, title] of [['requests', 'Solicitações'], ['rooms', 'Salas']]) {
-      if (tag === 'rooms') await bia.page.locator('#nav-chats').click();
+    for (const [tag, title, capture] of [['requests', 'Solicitações', 'solicitacoes-760'], ['chats', 'Conversas', 'conversas-760']]) {
       await bia.page.locator('#nav-' + tag).click();
       await status(bia.page, '#page-title', title);
       assert(await bia.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await screenshot(bia.page, tag === 'rooms' ? 'salas-760' : 'solicitacoes-760');
+      await screenshot(bia.page, capture);
     }
     await bia.page.locator('#open-profile').focus();
     await bia.page.keyboard.press('Enter');
@@ -296,6 +273,11 @@ async function run() {
     const legacyInvite = 'telemont://join?server=https%3A%2F%2Fexample.test&room=' + 'a'.repeat(32);
     const legacy = await launch({ handle: 'legacy' }, [legacyInvite]);
     await legacy.page.waitForFunction((url) => document.querySelector('#invite-url')?.value === url, legacyInvite);
+    assert.equal(await legacy.page.locator('#room-mode-switch').isVisible(), false);
+    await bia.app.evaluate(({ app }, url) => app.emit('second-instance', {}, [url]), legacyInvite);
+    await bia.page.waitForFunction((url) => document.querySelector('#invite-url')?.value === url, legacyInvite);
+    await bia.page.locator('#back-to-conversations').click();
+    await status(bia.page, '#page-title', 'Conversas');
     console.log('Duas contas validadas no Electron: cadastro, fotos, solicitações, amizade recíproca, reabertura e logout.');
   } finally {
     await Promise.allSettled([...apps].map((app) => app.close()));

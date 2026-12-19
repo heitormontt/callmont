@@ -14,10 +14,7 @@ contextBridge.exposeInMainWorld('telemont', {
   copyInvite: (invite) => call('invite:copy', invite),
   pendingInvite: () => call('invite:pending'),
   pendingRoom: () => call('rooms:pending'),
-  roomFriends: () => call('rooms:friends'),
-  sendRoomInvite: (friendId) => call('rooms:send', { friendId }),
-  acknowledgeRoomInvite: (id) => call('rooms:ack', { id }),
-  returnToRooms: () => call('rooms:return'),
+  returnToConversations: () => call('rooms:return'),
   chatConnected: () => call('rooms:chat-connected'),
   onChatEnded: (listener) => ipcRenderer.on('rooms:chat-ended', () => listener()),
   onInvite: (listener) => ipcRenderer.on('invite:arrived', (_event, invite) => listener(invite)),
@@ -28,7 +25,5 @@ contextBridge.exposeInMainWorld('telemont', {
 
 contextBridge.exposeInMainWorld('callmont', {
   accounts: (operation, data) => call('accounts:run', { operation, data }),
-  openRoom: (data) => call('rooms:open', data),
   openChatCall: (data) => call('rooms:open-chat', data),
-  onRoomLink: (listener) => ipcRenderer.on('rooms:external-invite', (_event, invite) => listener(invite)),
 });

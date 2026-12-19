@@ -102,7 +102,6 @@ dialog{max-height:calc(100vh - 52px);width:min(440px,calc(100vw - 52px));padding
 @media(max-width:850px){.topbar,.in-call{padding-left:20px;padding-right:20px}.home{gap:25px;padding:24px}.people{padding:12px}.call-layout{grid-template-columns:minmax(0,1fr) 205px}}
 .icon-only:hover:not(:disabled) { background: var(--raised); color: var(--text); }
 .room-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
-#invite-friend-form .primary{margin-top:14px}
 
 @media (max-width: 850px) {
   .in-call { padding-block: 15px; gap: 13px; }

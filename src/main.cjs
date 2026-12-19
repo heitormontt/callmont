@@ -24,7 +24,6 @@ let window;
 let pendingInvite;
 let pendingRoom;
 let roomOpening = false;
-let hostedRoom;
 let chatCall;
 let selectedSource;
 let localHost;
@@ -76,11 +75,8 @@ function acceptInvite(argv) {
   pendingInvite = invite;
   if (!window) return;
   const currentPage = window.webContents.getURL().split('#', 1)[0];
-  if (currentPage === socialUrl && !window.webContents.isLoading()) {
-    window.webContents.send('rooms:external-invite', invite);
-    pendingInvite = undefined;
-  } else if (currentPage !== appUrl) {
-    void window.loadFile(appFile);
+  if (currentPage !== appUrl) {
+    void window.loadFile(appFile, { hash: 'convite' });
   } else if (!window.webContents.isLoading()) {
     window.webContents.send('invite:arrived', invite);
     pendingInvite = undefined;
@@ -204,35 +200,6 @@ async function joinRoom({ name, invite }) {
   return post(origin, 'join', { name, room });
 }
 
-function verifyHostedRoom(call) {
-  try {
-    const mediaUrl = new URL(call?.url);
-    const invitation = parseInvite(call?.invite);
-    if (mediaUrl.protocol === 'wss:' && ROOM_ID.test(call?.id) && invitation.room === call.id &&
-        typeof call.token === 'string' && call.token && typeof call.title === 'string') return call;
-  } catch {}
-  throw new Error('O serviço retornou uma sala inválida.');
-}
-
-async function openRoomFromWorkspace(data) {
-  if (roomOpening) throw new Error('A sala está sendo aberta.');
-  roomOpening = true;
-  try {
-    let call;
-    const name = typeof data.name === 'string' ? data.name.trim().slice(0, 32) : '';
-    const creating = data.action === 'create';
-    const receiving = data.action === 'accept';
-    if (creating) call = verifyHostedRoom(await accounts('createManagedRoom', { title: data.title }));
-    else if (receiving) call = verifyHostedRoom(await accounts('joinRoomInvite', { id: data.id }));
-    else if (data.action === 'join' && name) call = await joinRoom({ name, invite: data.invite });
-    else throw new Error('Informe um convite de sala válido.');
-    if (!window || window.webContents.getURL().split('#', 1)[0] !== socialUrl) return;
-    hostedRoom = creating ? call.id : undefined;
-    pendingRoom = { call, host: creating, invitationId: receiving ? data.id : undefined, name };
-    void window.loadFile(appFile);
-  } finally { roomOpening = false; }
-}
-
 async function leaveChatCall() {
   const active = chatCall;
   if (!active) return;
@@ -256,8 +223,8 @@ async function openChatCall({ id, callId }) {
       await leaveChatCall();
       return;
     }
-    pendingRoom = { call: connection, conversation: true };
-    await window.loadFile(appFile);
+    pendingRoom = { call: connection };
+    await window.loadFile(appFile, { hash: 'chamada' });
   } catch (error) {
     pendingRoom = undefined;
     await leaveChatCall();
@@ -283,22 +250,14 @@ async function startChatPresence() {
 
 function setupHandlers() {
   handle('accounts:run', ({ operation, data }) => accounts(operation, data), socialUrl);
-  handle('rooms:open', openRoomFromWorkspace, socialUrl);
   handle('rooms:open-chat', openChatCall, socialUrl);
   handle('rooms:chat-connected', startChatPresence);
   handle('rooms:pending', () => { const entry = pendingRoom; pendingRoom = undefined; return entry; });
-  handle('rooms:friends', () => accounts('connections').then(({ friends }) => friends));
-  handle('rooms:send', ({ friendId }) => {
-    if (!hostedRoom) throw new Error('Crie uma sala para convidar amigos.');
-    return accounts('sendRoomInvite', { roomId: hostedRoom, friendId });
-  });
-  handle('rooms:ack', ({ id }) => accounts('dismissRoomInvite', { id }));
   handle('rooms:return', async () => {
     const conversation = chatCall?.access.id;
     await leaveChatCall();
     pendingRoom = undefined;
-    hostedRoom = undefined;
-    if (window && !window.isDestroyed()) void window.loadFile(socialFile, { hash: conversation ? 'conversa=' + conversation : 'salas' });
+    if (window && !window.isDestroyed()) void window.loadFile(socialFile, { hash: conversation ? 'conversa=' + conversation : 'conversas' });
   });
   handle('room:addresses', () => localAddresses());
   handle('room:installer', async () => {
@@ -357,9 +316,9 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.once('ready-to-show', () => window.show());
-  window.on('closed', () => { window = undefined; pendingRoom = undefined; hostedRoom = undefined; void leaveChatCall(); });
-  const openRooms = pendingInvite || app.commandLine.hasSwitch('salas');
-  void window.loadFile(openRooms ? appFile : socialFile);
+  window.on('closed', () => { window = undefined; pendingRoom = undefined; void leaveChatCall(); });
+  if (pendingInvite) void window.loadFile(appFile, { hash: 'convite' });
+  else void window.loadFile(app.commandLine.hasSwitch('salas') ? appFile : socialFile);
 }
 
 const isolatedInstance = !app.isPackaged && process.env.TELEMONT_TEST_MULTI === '1';

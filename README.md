@@ -6,7 +6,7 @@ Aplicativo Electron para Windows 10 e 11 de 64 bits, com contas, amigos, convers
 
 Em **Amigos**, selecione uma amizade aceita e clique em **Abrir conversa**. Envie uma mensagem ou clique em **Ligar**. Em **Conversas → Novo grupo**, selecione os amigos que vão participar. O grupo e o histórico ficam salvos no serviço de contas. Durante uma chamada de grupo, os membros podem entrar pelo próprio chat. O último a sair encerra a chamada e o grupo fica disponível para a próxima conversa.
 
-Use **Conversas → Convites de sala** para acessar os convites antigos e a opção **Entrar por link**. Os links externos continuam abrindo a tela de voz do Callmont.
+Para usar um convite antigo, abra o link recebido. A página do convite oferece a opção **Abrir sala no Callmont**, que leva diretamente à entrada da chamada.
 
 O instalador vem configurado com o [serviço hospedado de contas e salas](https://callmont-convites.workspace-de-2878.chatgpt.site). Contas já configuradas conservam o endereço salvo. O [endereço anterior](https://telemont-convites-6r4k.workspace-de-2878.chatgpt.site) também atende o serviço hospedado.
 
@@ -25,7 +25,7 @@ Em outro terminal, abra o aplicativo.
 npm start
 ```
 
-O serviço de teste escuta em http://127.0.0.1:8788 e grava os dados em `data/accounts.sqlite`. Para usá-lo, informe `http://127.0.0.1:8788` em **Serviço de contas** ou defina `CALLMONT_ACCOUNTS_URL` antes de abrir o desenvolvimento. Os convites entre amigos usam o serviço hospedado de salas. Se o Electron ainda não estiver disponível após `npm ci`, execute `node node_modules/electron/install.js`.
+O serviço de teste escuta em http://127.0.0.1:8788 e grava os dados em `data/accounts.sqlite`. Para usá-lo, informe `http://127.0.0.1:8788` em **Serviço de contas** ou defina `CALLMONT_ACCOUNTS_URL` antes de abrir o desenvolvimento. Se o Electron ainda não estiver disponível após `npm ci`, execute `node node_modules/electron/install.js`.
 
 ## Usar contas em computadores diferentes
 

@@ -34,7 +34,7 @@
 
   <header class="topbar">
     <div class="brand"><img class="brand-logo" src="icon.png" alt="">Callmont</div>
-    <div class="room-actions"><button class="button quiet" id="back-to-rooms" type="button" hidden>Voltar para Salas</button>
+    <div class="room-actions"><button class="button quiet" id="back-to-conversations" type="button" hidden>Voltar às conversas</button>
     <button class="button quiet" id="open-settings"><svg class="icon"><use href="#i-settings"></use></svg>Configurações</button></div>
   </header>
 
@@ -46,7 +46,7 @@
       <p>Converse em grupo e compartilhe sua tela com áudio.</p>
     </section>
     <section class="access glass" aria-label="Acessar sala">
-      <div class="switch" role="tablist" aria-label="Acesso à sala">
+      <div id="room-mode-switch" class="switch" role="tablist" aria-label="Acesso à sala">
         <button id="tab-create" role="tab" aria-selected="true" aria-controls="room-form" data-mode="create">Criar sala</button>
         <button id="tab-join" role="tab" aria-selected="false" aria-controls="room-form" tabindex="-1" data-mode="join">Entrar com convite</button>
       </div>
@@ -85,7 +85,6 @@
     <header class="call-heading">
       <div><p id="call-status" class="scope" role="status"><span></span><b>Na sala</b></p><h1 id="call-title"></h1></div>
       <div class="room-actions">
-      <button id="in-call-invite-friend" class="button primary" type="button" hidden><svg class="icon"><use href="#i-people"></use></svg>Convidar amigo</button>
       <button id="copy-invite" class="button secondary"><svg class="icon"><use href="#i-link"></use></svg><span>Copiar convite</span></button>
       </div>
     </header>
@@ -138,18 +137,6 @@
   </dialog>
 
 
-  <dialog id="invite-friend-dialog" class="glass glass-dialog" aria-labelledby="invite-friend-title">
-    <div class="dialog-heading">
-      <h2 id="invite-friend-title">Convidar amigo</h2>
-      <button class="button quiet icon-only" id="close-invite-friend" type="button" aria-label="Fechar"><svg class="icon"><use href="#i-close"></use></svg></button>
-    </div>
-    <form id="invite-friend-form">
-      <label for="room-friend">Amigo</label>
-      <select id="room-friend" class="field" required></select>
-      <p class="message error" id="call-invite-error" role="alert" hidden></p>
-      <button class="button primary" id="send-call-invite" type="submit">Enviar convite</button>
-    </form>
-  </dialog>
   <div id="toast" role="status" hidden></div>
   <div id="remote-audio" hidden></div>
 </body>
