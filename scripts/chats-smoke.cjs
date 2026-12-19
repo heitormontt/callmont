@@ -10,6 +10,7 @@ const { _electron: electron } = require('playwright-core');
 const { createAccountsServer } = require('../src/accounts-server.cjs');
 const { createConversationMedia } = require('../src/conversation-media.cjs');
 const { createBroker } = require('../src/server.cjs');
+const { shareQuality } = require('./share-quality.cjs');
 
 const root = path.resolve(__dirname, '..');
 const demo = [
@@ -196,6 +197,19 @@ async function run() {
     }
     const a = await launch(demo[0]);
     const b = await launch(demo[1]);
+    const benchmark = process.env.CALLMONT_QA_SHARE;
+    if (benchmark) {
+      assert(['baseline', 'synthetic', 'windows'].includes(benchmark));
+      await openFriend(a.page, 'Bia Souza');
+      await openChat(b.page, 'Ana Lima');
+      await a.page.locator('#chat-call').click();
+      await b.page.locator('#chat-ring-accept').click();
+      await participants(2, a.page, b.page);
+      await shareQuality({ sender: a, receiver: b, mode: benchmark });
+      await a.page.locator('#leave-room').click();
+      await a.page.locator('#voice-controls').waitFor({ state: 'hidden' });
+      return;
+    }
     let c = await launch(demo[2]);
     await openFriend(a.page, 'Bia Souza');
     await send(a.page, 'Oi, Bia! Vamos conversar à noite?');
@@ -287,9 +301,13 @@ async function run() {
     await c.page.getByRole('button', { name: 'Ver chat' }).click();
     assert(await c.page.locator('#chat-input').isVisible());
     assert(await c.page.locator('#share-screen').isVisible());
+    const screenEnabled = (enabled) => c.page.waitForFunction((value) => [...room.remoteParticipants.values()]
+      .some((participant) => participant.getTrackPublication('screen_share')?.isEnabled === value), enabled);
+    await screenEnabled(false);
     await send(c.page, 'Também funciona na janela menor.');
     await b.page.locator('#chat-messages').getByText('Também funciona na janela menor.').waitFor();
     await c.page.getByRole('button', { name: 'Ver transmissão' }).click();
+    await screenEnabled(true);
     await a.page.locator('#share-screen').click();
     await c.page.locator('#screen-video').waitFor({ state: 'hidden' });
     const activeCall = (await api('conversations/' + group.id, { token: ana.token })).call.id;

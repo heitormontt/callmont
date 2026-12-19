@@ -1,6 +1,6 @@
 'use strict';
 
-const { AudioPresets, Room, RoomEvent, Track, VideoPreset } = window.LivekitClient;
+const { AudioPresets, Room, RoomEvent, Track, VideoPreset, VideoQuality } = window.LivekitClient;
 
 const integratedVoice = Boolean(document.getElementById('chats-view'));
 const voiceElement = (id) => document.getElementById(integratedVoice && id === 'settings' ? 'voice-settings' : id);
@@ -33,6 +33,7 @@ let copyTimer;
 let stageTrack;
 let stageIdentity;
 let videoSample;
+let remoteScreens = [];
 let avatarRows = new Map();
 const vocals = new Map();
 const audioElements = new Map();
@@ -176,7 +177,7 @@ function updateVideoDetails() {
   const width = videoSample?.width || video.videoWidth;
   const height = videoSample?.height || video.videoHeight;
   const info = [width && height ? `${width} × ${height}` : 'Aguardando vídeo'];
-  if (videoSample?.fps > 0) info.push(`${Math.round(videoSample.fps)} fps`);
+  if (Number.isFinite(videoSample?.fps)) info.push(`${Math.round(videoSample.fps)} fps`);
   if (videoSample?.bitrate > 0) info.push(`${(videoSample.bitrate / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} Mb/s`);
   voiceElement('screen-details').textContent = `${local ? 'Ao vivo · ' : ''}${info.join(' · ')}`;
 }
@@ -197,7 +198,9 @@ async function sampleVideo() {
     const seconds = comparable ? (sample.timestamp - videoSample.time) / 1000 : 0;
     const frames = local ? sample.framesEncoded : sample.framesDecoded;
     const bitrate = seconds ? Math.max(0, (sample[bytesKey] - videoSample.bytes) * 8 / seconds) : 0;
-    const fps = sample.framesPerSecond ?? (seconds ? Math.max(0, (frames - videoSample.frames) / seconds) : 0);
+    const fps = seconds && Number.isFinite(frames) && Number.isFinite(videoSample.frames)
+      ? Math.max(0, (frames - videoSample.frames) / seconds)
+      : sample.framesPerSecond;
     videoSample = { id: sample.id, width: sample.frameWidth, height: sample.frameHeight, fps, frames,
       bytes: sample[bytesKey], time: sample.timestamp, bitrate };
     updateVideoDetails();
@@ -215,6 +218,19 @@ function setScreenAudio() {
   voiceElement('screen-volume-label').hidden = !subscribed;
 }
 
+function updateScreenSubscriptions() {
+  const video = voiceElement('screen-video');
+  const visible = !document.hidden && !video.hidden && video.getClientRects().length > 0;
+  for (const { publication, participant } of remoteScreens) {
+    const selected = visible && participant.identity === stageIdentity;
+    if (selected) {
+      publication.setVideoQuality(VideoQuality.HIGH);
+      publication.setVideoFPS(60);
+    }
+    publication.setEnabled(selected);
+  }
+}
+
 function renderStage() {
   const video = voiceElement('screen-video');
   const participants = room ? [room.localParticipant, ...room.remoteParticipants.values()] : [];
@@ -222,6 +238,7 @@ function renderStage() {
     const publication = participant.getTrackPublication(Track.Source.ScreenShare);
     return publication && !publication.isMuted ? [{ participant, publication }] : [];
   });
+  remoteScreens = screens.filter(({ participant }) => participant !== room?.localParticipant);
   const selected = screens.find(({ participant }) => participant.identity === stageIdentity) || screens[0];
   stageIdentity = selected?.participant.identity;
   const picker = voiceElement('stream-picker');
@@ -250,6 +267,7 @@ function renderStage() {
   updateVideoDetails();
   setScreenAudio();
   if (integratedVoice) chats.voiceChanged();
+  updateScreenSubscriptions();
 }
 
 function subscribeAudio(track, publication, participant) {
@@ -363,7 +381,9 @@ async function connectToRoom(loadCall, context) {
       if (context?.conversationId) await api.leaveChatCall();
       return;
     }
-    instance = new Room({ adaptiveStream: { pixelDensity: 'screen' }, dynacast: true });
+    // The SFU still lowers quality for congestion. DOM dimensions would cap a visible
+    // screen share even on a good connection, so pause offscreen video explicitly.
+    instance = new Room({ adaptiveStream: false, dynacast: true });
     room = instance;
     metadata = call;
     attachRoomEvents(instance);
@@ -581,6 +601,28 @@ const profiles = {
   2160: { width: 3840, motion: 22_000_000, detail: 14_000_000 },
 };
 
+function screenEncoding(height, priority, video) {
+  const motion = priority === 'motion';
+  const fps = motion ? 60 : 30;
+  const capture = video.getSettings();
+  const shortSide = Math.min(capture.width || profiles[height].width, capture.height || height);
+  // Keep one spatial fallback in Movimento so the publisher does not encode
+  // three versions of the desktop while the subscriber is probing for bandwidth.
+  const presets = motion
+    ? [shortSide > 720 ? new VideoPreset(1280, 720, 2_800_000, 60) : new VideoPreset(640, 360, 850_000, 30)]
+    : [new VideoPreset(640, 360, 750_000, 20), new VideoPreset(960, 540, 1_500_000, 30)];
+  const supportsH264 = RTCRtpSender.getCapabilities('video')?.codecs.some(({ mimeType }) => mimeType === 'video/H264');
+  return {
+    source: Track.Source.ScreenShare,
+    videoCodec: motion ? (supportsH264 ? 'h264' : 'vp8') : 'vp9',
+    backupCodec: motion ? false : { codec: 'vp8' },
+    simulcast: true,
+    screenShareEncoding: { maxBitrate: profiles[height][priority], maxFramerate: fps },
+    screenShareSimulcastLayers: presets.filter(({ height: layer }) => layer < shortSide),
+    degradationPreference: motion ? 'maintain-framerate' : 'maintain-resolution',
+  };
+}
+
 function updateShareButton() {
   const button = voiceElement('share-screen');
   button.classList.toggle('danger', Boolean(share));
@@ -648,7 +690,8 @@ async function startShare() {
   try {
     await api.selectSource({ id: source.id, audio: wantsAudio });
     media = await navigator.mediaDevices.getDisplayMedia({
-      video: { width: { max: width }, height: { max: height }, frameRate: { max: maxFramerate } },
+      video: { width: { ideal: width, max: width }, height: { ideal: height, max: height },
+        frameRate: { ideal: maxFramerate, max: maxFramerate } },
       audio: wantsAudio ? { echoCancellation: false, autoGainControl: false, noiseSuppression: false } : false,
       systemAudio: wantsAudio ? 'include' : 'exclude',
     });
@@ -666,12 +709,7 @@ async function startShare() {
       audio.contentHint = 'music';
       audio.addEventListener('ended', () => { if (share === media) void stopShare(instance); }, { once: true });
     }
-    await instance.localParticipant.publishTrack(video, {
-      source: Track.Source.ScreenShare, videoCodec: 'vp9', backupCodec: { codec: 'vp8' }, simulcast: true,
-      screenShareEncoding: { maxBitrate: profiles[height][priority], maxFramerate },
-      screenShareSimulcastLayers: [new VideoPreset(640, 360, 750_000, 20), new VideoPreset(960, 540, 1_500_000, 30)],
-      degradationPreference: priority === 'motion' ? 'maintain-framerate' : 'maintain-resolution',
-    });
+    await instance.localParticipant.publishTrack(video, screenEncoding(height, priority, video));
     if (share !== media || room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
     if (audio) await instance.localParticipant.publishTrack(audio, {
       source: Track.Source.ScreenShareAudio, audioPreset: AudioPresets.musicHighQualityStereo,
@@ -705,6 +743,8 @@ voiceElement('share-screen').addEventListener('click', () => {
 voiceElement('stream-picker').addEventListener('change', () => { stageIdentity = voiceElement('stream-picker').value; renderStage(); });
 voiceElement('screen-volume').addEventListener('input', setScreenAudio);
 voiceElement('screen-video').addEventListener('resize', updateVideoDetails);
+new ResizeObserver(updateScreenSubscriptions).observe(voiceElement('screen-video'));
+document.addEventListener('visibilitychange', updateScreenSubscriptions);
 setInterval(sampleVideo, 1500);
 voiceElement('expand').addEventListener('click', async () => {
   try {
