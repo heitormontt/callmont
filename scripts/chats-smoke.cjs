@@ -246,6 +246,25 @@ async function run() {
     assert.match(a.page.url(), /social.html$/);
     assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
     await screenshot(a.page, 'chamada-individual');
+    const muteAll = a.page.locator('#toggle-call-silence');
+    await a.page.waitForFunction(() => room.localParticipant.isMicrophoneEnabled &&
+      !document.getElementById('toggle-call-silence').disabled &&
+      [...audioElements.values()].some(({ source }) => source === 'microphone'));
+    await muteAll.press('Space');
+    await b.page.waitForFunction(() => !room.remoteParticipants.values().next().value.isMicrophoneEnabled);
+    assert.equal(await muteAll.getAttribute('aria-pressed'), 'true');
+    assert(await a.page.locator('#toggle-mic').isDisabled());
+    assert(await a.page.evaluate(async () => {
+      await room.startAudio();
+      return [...audioElements.values()].every(({ media }) => media.volume === 0);
+    }));
+    await muteAll.click();
+    await b.page.waitForFunction(() => room.remoteParticipants.values().next().value.isMicrophoneEnabled);
+    await a.page.waitForFunction(() => [...audioElements.values()].some(({ media }) => media.volume > 0));
+    await a.page.locator('#toggle-mic').click();
+    await muteAll.click();
+    await muteAll.click();
+    assert.equal(await a.page.evaluate(() => room.localParticipant.isMicrophoneEnabled), false);
     await a.page.locator('#leave-room').click();
     await a.page.locator('#chat-messages').getByText('Chamada encerrada').waitFor();
     await b.page.locator('#voice-controls').waitFor({ state: 'hidden', timeout: 18000 });
@@ -275,6 +294,7 @@ async function run() {
     await participants(3, a.page, b.page, c.page);
     await screenshot(a.page, 'chamada-grupo');
     await compactWindow(c);
+    await b.page.locator('#toggle-call-silence').click();
     await shareTestScreen(a.page);
     await b.page.waitForFunction(() => document.getElementById('screen-video').videoWidth > 0);
     await c.page.waitForFunction(() => document.getElementById('screen-video').videoWidth > 0);
@@ -283,6 +303,9 @@ async function run() {
       const report = await audio?.track.getRTCStatsReport();
       return [...(report?.values() || [])].some((stat) => stat.type === 'inbound-rtp' && stat.packetsReceived > 0);
     });
+    assert(await b.page.evaluate(() => [...audioElements.values()].every(({ media }) => media.volume === 0)));
+    await b.page.locator('#screen-volume').fill('35');
+    assert(await b.page.evaluate(() => [...audioElements.values()].every(({ media }) => media.volume === 0)));
     assert(await b.page.locator('#screen-volume').isVisible());
     assert(await b.page.locator('#chat-input').isVisible());
     await send(b.page, 'A transmissão está aparecendo no chat.');
@@ -297,6 +320,9 @@ async function run() {
     await b.page.locator('#focus-transmission').click();
     await b.page.locator('#expand').click();
     await b.page.waitForFunction(() => document.fullscreenElement?.id === 'stage');
+    await b.page.locator('#stage #toggle-call-silence').click();
+    await b.page.waitForFunction(() => [...audioElements.values()]
+      .some(({ source, media }) => source === 'screen_share_audio' && media.volume === 0.35));
     await b.page.locator('#expand').click();
     await b.page.waitForFunction(() => !document.fullscreenElement);
     await c.page.getByRole('button', { name: 'Ver chat' }).click();

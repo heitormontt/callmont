@@ -35,6 +35,8 @@ let stageIdentity;
 let videoSample;
 let remoteScreens = [];
 let avatarRows = new Map();
+let callSilence;
+let audioUpdateRoom;
 const vocals = new Map();
 const audioElements = new Map();
 let loudSpeakers = new Set();
@@ -155,7 +157,8 @@ function renderParticipants() {
       volume.addEventListener('input', () => {
         const value = Number(volume.value);
         vocals.set(participant.identity, value);
-        participant.getTrackPublication(Track.Source.Microphone)?.track?.setVolume(value / 100);
+        const track = participant.getTrackPublication(Track.Source.Microphone)?.track;
+        if (track) updateRemoteAudioVolume({ track, participant, source: Track.Source.Microphone });
       });
       row.append(volume);
     }
@@ -165,10 +168,29 @@ function renderParticipants() {
   voiceElement('participants').replaceChildren(...nodes);
   if (previous) voiceElement('participants').querySelector(`[data-voice="${CSS.escape(previous)}"]`)?.focus();
   renderSpeaking();
+  renderAudioControls();
+}
+
+function renderAudioControls() {
+  const busy = !room || connectingToRoom || audioUpdateRoom === room;
   const isMuted = !room?.localParticipant.isMicrophoneEnabled;
   const mic = voiceElement('toggle-mic');
   mic.replaceChildren(voiceIcon(isMuted ? 'mic-off' : 'mic'), element('span', isMuted ? 'Ativar microfone' : 'Silenciar'));
   mic.classList.toggle('danger', isMuted);
+  mic.disabled = busy || Boolean(callSilence);
+
+  const silence = voiceElement('toggle-call-silence');
+  silence.disabled = busy;
+  silence.classList.toggle('danger', Boolean(callSilence));
+  silence.setAttribute('aria-pressed', String(Boolean(callSilence)));
+  silence.querySelector('use').setAttribute('href', callSilence ? '#i-volume-off' : '#i-volume');
+  silence.title = callSilence ? 'Restaurar o áudio da chamada' : 'Silenciar o microfone e o áudio da chamada';
+}
+
+function setCallSilence(state) {
+  callSilence = state;
+  for (const audio of audioElements.values()) updateRemoteAudioVolume(audio);
+  renderAudioControls();
 }
 
 function updateVideoDetails() {
@@ -216,13 +238,21 @@ async function sampleVideo() {
   } catch { /* The track may end between reading the report and rendering it. */ }
 }
 
+function updateRemoteAudioVolume({ track, participant, source }) {
+  let volume = 100;
+  if (source === Track.Source.Microphone) volume = vocals.get(participant.identity) ?? 100;
+  if (source === Track.Source.ScreenShareAudio) {
+    volume = participant.identity === stageIdentity ? Number(voiceElement('screen-volume').value) : 0;
+  }
+  track.setVolume(callSilence ? 0 : volume / 100);
+}
+
 function setScreenAudio() {
   let subscribed = false;
-  for (const { track, participant, source } of audioElements.values()) {
-    if (source !== Track.Source.ScreenShareAudio) continue;
-    const active = participant.identity === stageIdentity;
-    subscribed ||= active;
-    track.setVolume(active ? Number(voiceElement('screen-volume').value) / 100 : 0);
+  for (const audio of audioElements.values()) {
+    if (audio.source !== Track.Source.ScreenShareAudio) continue;
+    subscribed ||= audio.participant.identity === stageIdentity;
+    updateRemoteAudioVolume(audio);
   }
   voiceElement('screen-volume-label').hidden = !subscribed;
 }
@@ -296,13 +326,14 @@ function renderStage() {
 
 function subscribeAudio(track, publication, participant) {
   const media = track.attach();
-  voiceElement('remote-audio').append(media);
   const source = publication.source;
-  audioElements.set(track.sid, { track, media, participant, source });
+  const audio = { track, media, participant, source };
+  audioElements.set(track.sid, audio);
+  if (source === Track.Source.ScreenShareAudio) setScreenAudio();
+  else updateRemoteAudioVolume(audio);
+  voiceElement('remote-audio').append(media);
   const sink = saved('speakers');
   if (sink) void media.setSinkId(sink).catch(() => {});
-  if (source === Track.Source.Microphone) track.setVolume((vocals.get(participant.identity) ?? 100) / 100);
-  setScreenAudio();
   void media.play().catch(() => {});
 }
 
@@ -334,6 +365,7 @@ function attachRoomEvents(instance) {
     renderSpeaking();
   });
   instance.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+    if (room !== instance) return;
     if (track.kind === Track.Kind.Audio) subscribeAudio(track, publication, participant);
     refresh();
   });
@@ -369,11 +401,11 @@ let voiceContext;
 let connectGeneration = 0;
 
 function renderVoiceWorkspace() {
+  renderAudioControls();
   if (!integratedVoice) return;
   const active = Boolean(voiceContext);
   voiceElement('in-call').hidden = !active;
   voiceElement('voice-controls').hidden = !active;
-  voiceElement('toggle-mic').disabled = connectingToRoom;
   voiceElement('share-screen').disabled = connectingToRoom || busyShare;
   voiceElement('leave-room').disabled = connectingToRoom;
   chats.voiceChanged();
@@ -425,7 +457,7 @@ async function connectToRoom(loadCall, context) {
     renderParticipants();
     renderStage();
     if (integratedVoice) chats.voiceChanged();
-    void turnOnMicrophone(instance);
+    void updateCallAudio(turnOnMicrophone);
   } catch (error) {
     if (generation === connectGeneration) await leave(undefined, { retryInvite: Boolean(context?.invite) });
     if (integratedVoice) throw error;
@@ -471,6 +503,7 @@ async function leave(reason, { retryInvite = false } = {}) {
   room = undefined;
   voiceContext = undefined;
   metadata = undefined;
+  callSilence = undefined;
   await stopShare(current);
   await current?.disconnect().catch(() => {});
   if (context?.conversationId) await api.leaveChatCall();
@@ -499,17 +532,45 @@ const callVoice = {
   leave,
 };
 
-voiceElement('leave-room').addEventListener('click', () => void leave());
-voiceElement('toggle-mic').addEventListener('click', async () => {
-  const current = room;
-  if (!current) return;
-  voiceElement('toggle-mic').disabled = true;
+async function updateCallAudio(change) {
+  const instance = room;
+  if (!instance || audioUpdateRoom === instance) return;
+  audioUpdateRoom = instance;
+  renderAudioControls();
   try {
-    if (current.localParticipant.isMicrophoneEnabled) await current.localParticipant.setMicrophoneEnabled(false);
-    else await turnOnMicrophone(current);
-    renderParticipants();
-  } catch { toast('Não foi possível ajustar o microfone.'); }
-  finally { voiceElement('toggle-mic').disabled = false; }
+    await change(instance);
+  } catch {
+    if (room === instance) toast('Não foi possível ajustar o áudio da chamada.');
+  } finally {
+    if (audioUpdateRoom === instance) audioUpdateRoom = undefined;
+    if (room === instance) renderParticipants();
+  }
+}
+
+voiceElement('leave-room').addEventListener('click', () => void leave());
+voiceElement('toggle-mic').addEventListener('click', () => {
+  if (callSilence) return;
+  void updateCallAudio(async (instance) => {
+    if (instance.localParticipant.isMicrophoneEnabled) await instance.localParticipant.setMicrophoneEnabled(false);
+    else await turnOnMicrophone(instance);
+  });
+});
+voiceElement('toggle-call-silence').addEventListener('click', () => {
+  void updateCallAudio(async (instance) => {
+    if (callSilence) {
+      if (callSilence.restoreMicrophone) await turnOnMicrophone(instance);
+      if (room === instance) setCallSilence(undefined);
+      return;
+    }
+    const restoreMicrophone = instance.localParticipant.isMicrophoneEnabled;
+    setCallSilence({ restoreMicrophone });
+    try {
+      if (restoreMicrophone) await instance.localParticipant.setMicrophoneEnabled(false);
+    } catch (error) {
+      if (room === instance) setCallSilence(undefined);
+      throw error;
+    }
+  });
 });
 
 voiceElement('copy-invite')?.addEventListener('click', async () => {
@@ -798,7 +859,12 @@ new ResizeObserver(updateScreenSubscriptions).observe(voiceElement('screen-video
 document.addEventListener('visibilitychange', updateScreenSubscriptions);
 window.addEventListener('focus', updateScreenPlayback);
 window.addEventListener('blur', updateScreenPlayback);
-document.addEventListener('fullscreenchange', updateScreenPlayout);
+document.addEventListener('fullscreenchange', () => {
+  updateScreenPlayout();
+  const silence = voiceElement('toggle-call-silence');
+  if (document.fullscreenElement === voiceElement('stage')) voiceElement('expand').before(silence);
+  else voiceElement('toggle-mic').after(silence);
+});
 setInterval(sampleVideo, 1500);
 voiceElement('expand').addEventListener('click', async () => {
   try {
