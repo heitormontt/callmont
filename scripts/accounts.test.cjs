@@ -83,6 +83,15 @@ test('accounts, avatars, sessions and reciprocal friendships persist in SQLite',
     assert.equal((await send(path + '/messages', { method: 'POST', token: ana.token, body })).message.seq, message.seq);
     await send(path + '/read', { method: 'POST', token: bia.token, body: { seq: message.seq } });
     assert.equal((await send('conversations', { token: bia.token })).conversations[0].unread, 0);
+    const outsider = await send('accounts', { method: 'POST', body: { ...guest, name: 'Cris Santos', email: 'cris@example.test', handle: 'crissantos' } });
+    const groupBody = { name: 'Amigos da noite', memberIds: [bia.profile.id] };
+    const { id: groupId } = await send('conversations/groups', { method: 'POST', token: ana.token, body: groupBody });
+    const group = 'conversations/' + groupId;
+    await send(group, { token: outsider.token, expected: 404 });
+    await send(group + '/messages', { method: 'POST', token: outsider.token, body, expected: 404 });
+    await send(group, { method: 'PATCH', token: bia.token, body: groupBody, expected: 403 });
+    const groupMessage = await send(group + '/messages', { method: 'POST', token: bia.token, body });
+    assert.equal((await send(group, { token: ana.token })).messages[0].seq, groupMessage.message.seq);
 
     await send('profile', { method: 'PATCH', token: ana.token, body: { name: 'Ana Atualizada' } });
     assert.equal((await send('people?handle=analima', { token: bia.token })).profile.photo, photo);
@@ -91,7 +100,11 @@ test('accounts, avatars, sessions and reciprocal friendships persist in SQLite',
     await new Promise((resolve) => service.server.close(resolve));
     service = await start(database);
     const anaNew = await send('session', { method: 'POST', body: { email: 'ANA@EXAMPLE.TEST', password: author.password } });
-    assert.deepEqual((await send(path, { token: anaNew.token })).messages, [message]);
+    assert.equal((await send(path, { token: anaNew.token })).messages[0].seq, message.seq);
+    assert.equal((await send(group, { token: bia.token })).name, groupBody.name);
+    await send(group + '/members', { method: 'DELETE', token: anaNew.token });
+    assert.equal((await send(group, { token: bia.token })).ownerId, bia.profile.id);
+    await send(group, { token: ana.token, expected: 404 });
     assert.deepEqual((await send('connections', { token: anaNew.token })).friends.map(({ id, photo: image }) => [id, image]), [[bia.profile.id, photo]]);
     assert.deepEqual((await send('connections', { token: bia.token })).friends.map(({ name }) => name), ['Ana Atualizada']);
     await send('session', { method: 'DELETE', token: bia.token });

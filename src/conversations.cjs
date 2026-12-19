@@ -2,6 +2,7 @@ const { randomUUID } = require('node:crypto');
 
 const identifier = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const pageSize = 50;
+const maxGroupMembers = 24;
 
 function createConversations({ db, fail, readObject, publicProfile, relationship }) {
   db.exec(`
@@ -30,11 +31,15 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
   const direct = db.prepare('SELECT id FROM conversations WHERE first_id = ? AND second_id = ?');
   const insertDirect = db.prepare("INSERT INTO conversations (id, kind, first_id, second_id, created_at) VALUES (?, 'direct', ?, ?, ?)");
   const addMember = db.prepare('INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)');
+  const insertGroup = db.prepare("INSERT INTO conversations (id, kind, name, owner_id, created_at) VALUES (?, 'group', ?, ?, ?)");
+  const renameGroup = db.prepare('UPDATE conversations SET name = ? WHERE id = ?');
+  const setOwner = db.prepare('UPDATE conversations SET owner_id = ? WHERE id = ?');
+  const removeMember = db.prepare('DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?');
   const memberConversation = db.prepare(`SELECT c.* FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id
     WHERE c.id = ? AND m.user_id = ?`);
   const memberProfiles = db.prepare(`SELECT u.id, u.name, u.handle, u.photo FROM conversation_members m JOIN users u ON u.id = m.user_id
     WHERE m.conversation_id = ? ORDER BY u.name, u.id`);
-  const memberIds = db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ?');
+  const memberIds = db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ? ORDER BY rowid');
   const historyBefore = db.prepare(`SELECT * FROM conversation_messages WHERE conversation_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`);
   const historyAfter = db.prepare(`SELECT * FROM conversation_messages WHERE conversation_id = ? AND seq > ? ORDER BY seq LIMIT ?`);
   const insertMessage = db.prepare(`INSERT INTO conversation_messages (conversation_id, author_id, client_id, body, created_at)
@@ -42,6 +47,7 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
   const messageByClient = db.prepare('SELECT * FROM conversation_messages WHERE conversation_id = ? AND author_id = ? AND client_id = ?');
   const markRead = db.prepare(`UPDATE conversation_members SET last_read = ? WHERE conversation_id = ? AND user_id = ? AND last_read < ?`);
   const messageExists = db.prepare('SELECT seq FROM conversation_messages WHERE conversation_id = ? AND seq = ?');
+  const authorName = db.prepare('SELECT name FROM users WHERE id = ?');
   const forUser = db.prepare(`
     SELECT c.*, peer.name AS peer_name, peer.handle AS peer_handle, peer.id AS peer_id,
       latest.body AS last_body, latest.created_at AS last_at,
@@ -116,6 +122,64 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
     return { id: result.id };
   }
 
+  function groupDetails(body, owner, current = []) {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name || name.length > 64 || /[\u0000-\u001f\u007f]/u.test(name)) fail(400, 'Use de 1 a 64 caracteres no nome do grupo.');
+    const requested = body.memberIds;
+    if (!Array.isArray(requested) || requested.length >= maxGroupMembers ||
+      requested.some((id) => typeof id !== 'string' || !identifier.test(id) || id === owner)) {
+      fail(400, 'Selecione até 23 participantes para o grupo.');
+    }
+    const desired = [...new Set(requested)];
+    for (const id of desired) {
+      if (!current.includes(id) && relationship.get(...[owner, id].sort())?.status !== 'accepted') {
+        fail(403, 'Você só pode adicionar amigos ao grupo.');
+      }
+    }
+    return { name, desired };
+  }
+
+  function createGroup(owner, body) {
+    const id = randomUUID();
+    const added = transaction(() => {
+      const { name, desired } = groupDetails(body, owner);
+      if (!desired.length) fail(400, 'Adicione pelo menos um amigo ao grupo.');
+      const groupMembers = [owner, ...desired];
+      insertGroup.run(id, name, owner, Date.now());
+      for (const member of groupMembers) addMember.run(id, member);
+      return groupMembers;
+    });
+    notifyUsers(added);
+    return { id };
+  }
+
+  function updateGroup(id, owner, body) {
+    const affected = transaction(() => {
+      const group = requireGroup(id, owner);
+      if (group.owner_id !== owner) fail(403, 'Apenas o administrador pode editar o grupo.');
+      const current = members(id);
+      const { name, desired } = groupDetails(body, owner, current);
+      renameGroup.run(name, id);
+      for (const member of current) if (member !== owner && !desired.includes(member)) removeMember.run(id, member);
+      for (const member of desired) if (!current.includes(member)) addMember.run(id, member);
+      return new Set([...current, ...desired]);
+    });
+    notifyUsers(affected);
+    return {};
+  }
+
+  function leaveGroup(id, userId) {
+    const remaining = transaction(() => {
+      const group = requireGroup(id, userId);
+      removeMember.run(id, userId);
+      const next = members(id);
+      if (group.owner_id === userId && next.length) setOwner.run(next[0], id);
+      return next;
+    });
+    notifyUsers([userId, ...remaining]);
+    return {};
+  }
+
   function publicMessage(row) {
     return { seq: row.seq, authorId: row.author_id, clientId: row.client_id, text: row.body, createdAt: row.created_at };
   }
@@ -123,6 +187,12 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
   function requireConversation(id, userId) {
     const conversation = memberConversation.get(id, userId);
     if (!conversation) fail(404, 'Conversa indisponível.');
+    return conversation;
+  }
+
+  function requireGroup(id, userId) {
+    const conversation = requireConversation(id, userId);
+    if (conversation.kind !== 'group') fail(400, 'Esta conversa é individual.');
     return conversation;
   }
 
@@ -134,7 +204,7 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
     if (!Number.isSafeInteger(cursor) || cursor < 0 || (raw !== null && !/^\d+$/.test(raw))) fail(400, 'Página de mensagens inválida.');
     const query = after ? historyAfter : historyBefore;
     const rows = query.all(id, cursor, pageSize + 1);
-    const messages = rows.slice(0, pageSize).map(publicMessage);
+    const messages = rows.slice(0, pageSize).map((row) => ({ ...publicMessage(row), authorName: authorName.get(row.author_id).name }));
     if (!after) messages.reverse();
     return {
       id,
@@ -170,10 +240,13 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
       const { friendId } = await readObject(request);
       return directConversation(userId, friendId);
     }
-    const target = /^\/v1\/conversations\/([0-9a-f-]+)(?:\/(messages|read))?$/.exec(pathname);
+    if (method === 'POST' && pathname === '/v1/conversations/groups') return createGroup(userId, await readObject(request));
+    const target = /^\/v1\/conversations\/([0-9a-f-]+)(?:\/(messages|read|members))?$/.exec(pathname);
     if (!target || !identifier.test(target[1])) fail(404, 'Endereço indisponível.');
     const [, id, action] = target;
     if (method === 'GET' && !action) return messagePage(requireConversation(id, userId), searchParams);
+    if (method === 'PATCH' && !action) return updateGroup(id, userId, await readObject(request));
+    if (method === 'DELETE' && action === 'members') return leaveGroup(id, userId);
     if (method === 'POST' && action === 'messages') {
       const { clientId, text } = await readObject(request);
       if (typeof clientId !== 'string' || !identifier.test(clientId) || typeof text !== 'string' || !text.trim() || text.length > 4000) {

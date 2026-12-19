@@ -123,6 +123,12 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         return withSession('/v1/connections');
       case 'openDirectConversation':
         return withSession('/v1/conversations/direct', { method: 'POST', data: { friendId: data.friendId } });
+      case 'createGroup':
+        return withSession('/v1/conversations/groups', { method: 'POST', data: { name: data.name, memberIds: data.memberIds } });
+      case 'updateGroup':
+        return withSession(conversation, { method: 'PATCH', data: { name: data.name, memberIds: data.memberIds } });
+      case 'leaveGroup':
+        return withSession(conversation + '/members', { method: 'DELETE' });
       case 'conversation': {
         const query = new URLSearchParams();
         if (data.before !== undefined) query.set('before', data.before);
