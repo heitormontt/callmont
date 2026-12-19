@@ -29,8 +29,9 @@ async function openAccount(context, user, photo) {
     await page.locator('#register-avatar img').waitFor();
   }
   await page.locator('#auth-submit').click();
-  await status(page, '#page-title', 'Amigos');
+  await status(page, '#page-title', 'Conversas');
   await status(page, '#account-handle', '@' + user.handle);
+  await page.locator('#nav-friends').click();
 }
 
 async function verifyLogin({ app, page }, screenshot) {
@@ -210,6 +211,8 @@ async function run() {
     await close(bia);
     ana = await launch(accounts[0]);
     bia = await launch(accounts[1]);
+    await ana.page.locator('#nav-friends').click();
+    await bia.page.locator('#nav-friends').click();
     await ana.page.locator('#friend-list').getByText('@biasouza').click();
     await bia.page.locator('#friend-list').getByText('@analima').waitFor();
     await ana.page.locator('#friend-avatar img').waitFor();
@@ -226,6 +229,7 @@ async function run() {
     await ana.page.locator('#auth-email').fill(accounts[0].email);
     await ana.page.locator('#auth-password').fill(accounts[0].password);
     await ana.page.locator('#auth-submit').click();
+    await ana.page.locator('#nav-friends').click();
     await ana.page.locator('#friend-list').getByText('@biasouza').waitFor();
 
     const window = await bia.app.browserWindow(bia.page);
@@ -272,11 +276,12 @@ async function run() {
     assert.equal(await bia.page.evaluate(() => document.activeElement.id), 'open-profile');
     const legacyInvite = 'telemont://join?server=https%3A%2F%2Fexample.test&room=' + 'a'.repeat(32);
     const legacy = await launch({ handle: 'legacy' }, [legacyInvite]);
-    await legacy.page.waitForFunction((url) => document.querySelector('#invite-url')?.value === url, legacyInvite);
-    assert.equal(await legacy.page.locator('#room-mode-switch').isVisible(), false);
+    await status(legacy.page, '#chat-name', 'Convite de chamada');
+    assert(await legacy.page.locator('#legacy-join').isVisible());
+    assert.equal(await legacy.page.locator('#auth').isVisible(), false);
     await bia.app.evaluate(({ app }, url) => app.emit('second-instance', {}, [url]), legacyInvite);
-    await bia.page.waitForFunction((url) => document.querySelector('#invite-url')?.value === url, legacyInvite);
-    await bia.page.locator('#back-to-conversations').click();
+    await status(bia.page, '#chat-name', 'Convite de chamada');
+    await bia.page.locator('#legacy-back').click();
     await status(bia.page, '#page-title', 'Conversas');
     console.log('Duas contas validadas no Electron: cadastro, fotos, solicitações, amizade recíproca, reabertura e logout.');
   } finally {

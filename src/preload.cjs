@@ -13,8 +13,7 @@ contextBridge.exposeInMainWorld('telemont', {
   joinRoom: (data) => call('room:join', data),
   copyInvite: (invite) => call('invite:copy', invite),
   pendingInvite: () => call('invite:pending'),
-  pendingRoom: () => call('rooms:pending'),
-  returnToConversations: () => call('rooms:return'),
+  leaveChatCall: () => call('rooms:leave-chat'),
   chatConnected: () => call('rooms:chat-connected'),
   onChatEnded: (listener) => ipcRenderer.on('rooms:chat-ended', () => listener()),
   onInvite: (listener) => ipcRenderer.on('invite:arrived', (_event, invite) => listener(invite)),
@@ -26,4 +25,6 @@ contextBridge.exposeInMainWorld('telemont', {
 contextBridge.exposeInMainWorld('callmont', {
   accounts: (operation, data) => call('accounts:run', { operation, data }),
   openChatCall: (data) => call('rooms:open-chat', data),
+  showCallAlert: (incoming) => call('rooms:alert', incoming),
+  onCallAlertAnswer: (listener) => ipcRenderer.on('rooms:alert-answer', (_event, answer) => listener(answer)),
 });

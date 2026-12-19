@@ -45,6 +45,7 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
   function state(id) {
     const call = find.get(id);
     return call ? { id: call.id, callerId: call.caller_id, state: call.state,
+      expiresAt: call.expires_at,
       participantIds: roster.all(call.id).filter((entry) => entry.connected).map((entry) => entry.user_id) } : null;
   }
 

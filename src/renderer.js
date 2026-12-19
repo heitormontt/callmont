@@ -2,17 +2,16 @@
 
 const { AudioPresets, Room, RoomEvent, Track, VideoPreset } = window.LivekitClient;
 
-const $ = (id) => document.getElementById(id);
+const integratedVoice = Boolean(document.getElementById('chats-view'));
+const voiceElement = (id) => document.getElementById(integratedVoice && id === 'settings' ? 'voice-settings' : id);
 const api = window.telemont;
-const fromConversation = location.hash === '#chamada';
-const inviteOnly = location.hash === '#convite';
 const element = (tag, text, className) => {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
   if (className) node.className = className;
   return node;
 };
-function icon(name) {
+function voiceIcon(name) {
   const ns = 'http://www.w3.org/2000/svg';
   const node = document.createElementNS(ns, 'svg');
   const use = document.createElementNS(ns, 'use');
@@ -23,7 +22,7 @@ function icon(name) {
   return node;
 }
 
-let mode = 'create';
+let roomMode = 'create';
 let room;
 let metadata;
 let selectedSource;
@@ -33,6 +32,7 @@ let toastTimer;
 let copyTimer;
 let stageTrack;
 let stageIdentity;
+let videoSample;
 let avatarRows = new Map();
 const vocals = new Map();
 const audioElements = new Map();
@@ -41,91 +41,86 @@ let loudSpeakers = new Set();
 const saved = (key) => localStorage.getItem(`telemont.${key}`) || '';
 const store = (key, value) => localStorage.setItem(`telemont.${key}`, value);
 
-function message(id, value) {
-  $(id).textContent = value || '';
-  $(id).hidden = !value;
+function voiceMessage(id, value) {
+  voiceElement(id).textContent = value || '';
+  voiceElement(id).hidden = !value;
 }
 
 function toast(value) {
   clearTimeout(toastTimer);
-  message('toast', value);
-  toastTimer = setTimeout(() => message('toast', ''), 4900);
+  voiceMessage('toast', value);
+  toastTimer = setTimeout(() => voiceMessage('toast', ''), 4900);
 }
 
 function setMode(next, focusTab = false) {
-  mode = next;
+  roomMode = next;
   for (const key of ['create', 'join']) {
-    const active = key === mode;
-    const button = $(`tab-${key}`);
+    const active = key === roomMode;
+    const button = voiceElement(`tab-${key}`);
     button.setAttribute('aria-selected', String(active));
     button.tabIndex = active ? 0 : -1;
   }
-  if (!fromConversation && !inviteOnly) $('room-form').setAttribute('aria-labelledby', `tab-${mode}`);
-  $('create-fields').hidden = mode !== 'create';
-  $('join-fields').hidden = mode !== 'join';
-  $('invite-url').disabled = mode !== 'join';
-  $('invite-url').required = mode === 'join';
-  $('server-url').disabled = mode !== 'create';
-  $('connection-mode').hidden = mode !== 'create';
-  $('submit-room').querySelector('span').textContent = mode === 'create' ? 'Criar sala' : 'Entrar na sala';
-  message('home-error', '');
-  if (focusTab) $(`tab-${mode}`).focus();
-}
-
-for (const tab of document.querySelectorAll('[data-mode]')) {
-  tab.addEventListener('click', () => setMode(tab.dataset.mode));
-  tab.addEventListener('keydown', (event) => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const next = event.key === 'Home' ? 'create' : event.key === 'End' ? 'join' : mode === 'create' ? 'join' : 'create';
-    setMode(next, true);
-  });
+  voiceElement('room-form').setAttribute('aria-labelledby', `tab-${roomMode}`);
+  voiceElement('create-fields').hidden = roomMode !== 'create';
+  voiceElement('join-fields').hidden = roomMode !== 'join';
+  voiceElement('invite-url').disabled = roomMode !== 'join';
+  voiceElement('invite-url').required = roomMode === 'join';
+  voiceElement('server-url').disabled = roomMode !== 'create';
+  voiceElement('connection-mode').hidden = roomMode !== 'create';
+  voiceElement('submit-room').querySelector('span').textContent = roomMode === 'create' ? 'Criar sala' : 'Entrar na sala';
+  voiceMessage('home-error', '');
+  if (focusTab) voiceElement(`tab-${roomMode}`).focus();
 }
 
 function showInvite(value) {
   if (!value) return;
-  $('invite-url').value = value;
+  if (integratedVoice) { chats.showInvite(value); return; }
+  voiceElement('invite-url').value = value;
   if (room) {
     toast('Convite recebido. Saia da sala atual para usá-lo.');
     return;
   }
   setMode('join');
-  ($('nickname').value ? $('submit-room') : $('nickname')).focus();
+  (voiceElement('nickname').value ? voiceElement('submit-room') : voiceElement('nickname')).focus();
 }
 
-$('nickname').value = saved('name');
-$('server-url').value = saved('server');
-function updateNetworkLabel() {
-  const status = $('connection-mode');
-  const remote = Boolean($('server-url').value.trim());
-  status.replaceChildren(element('span'), remote ? 'Servidor pela internet' : 'Rede local');
-  $('attach-installer').disabled = remote;
-  $('adapter').disabled = remote;
+if (!integratedVoice) {
+  for (const tab of document.querySelectorAll('[data-mode]')) {
+    tab.addEventListener('click', () => setMode(tab.dataset.mode));
+    tab.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 'create' : event.key === 'End' ? 'join' : roomMode === 'create' ? 'join' : 'create';
+      setMode(next, true);
+    });
+  }
+
+  voiceElement('nickname').value = saved('name');
+  voiceElement('server-url').value = saved('server');
+  function updateNetworkLabel() {
+    const status = voiceElement('connection-mode');
+    const remote = Boolean(voiceElement('server-url').value.trim());
+    status.replaceChildren(element('span'), remote ? 'Servidor pela internet' : 'Rede local');
+    voiceElement('attach-installer').disabled = remote;
+    voiceElement('adapter').disabled = remote;
+  }
+  updateNetworkLabel();
+  voiceElement('server-url').addEventListener('input', updateNetworkLabel);
+  voiceElement('attach-installer').addEventListener('click', async () => {
+    try {
+      const name = await api.chooseInstaller();
+      if (name) voiceMessage('installer-status', `Disponível para download no convite: ${name}`);
+    } catch (error) { voiceMessage('installer-status', error.message); }
+  });
+  void api.addresses().then((adapters) => {
+    const options = [new Option('Automática', ''), ...adapters.map(({ address, name }) => new Option(`${name} · ${address}`, address))];
+    voiceElement('adapter').replaceChildren(...options);
+    voiceElement('adapter-field').hidden = adapters.length < 2;
+    if (adapters.some(({ address }) => address === saved('adapter'))) voiceElement('adapter').value = saved('adapter');
+  }).catch(() => {});
+  void api.pendingInvite().then(showInvite);
 }
-updateNetworkLabel();
-$('server-url').addEventListener('input', updateNetworkLabel);
-$('attach-installer').addEventListener('click', async () => {
-  try {
-    const name = await api.chooseInstaller();
-    if (name) message('installer-status', `Disponível para download no convite: ${name}`);
-  } catch (error) { message('installer-status', error.message); }
-});
-void api.addresses().then((adapters) => {
-  const options = [new Option('Automática', ''), ...adapters.map(({ address, name }) => new Option(`${name} · ${address}`, address))];
-  $('adapter').replaceChildren(...options);
-  $('adapter-field').hidden = adapters.length < 2;
-  if (adapters.some(({ address }) => address === saved('adapter'))) $('adapter').value = saved('adapter');
-}).catch(() => {});
 api.onInvite(showInvite);
-if (fromConversation || inviteOnly) {
-  $('room-mode-switch').hidden = true;
-  $('room-form').removeAttribute('role');
-  $('room-form').removeAttribute('aria-labelledby');
-  $('back-to-conversations').hidden = false;
-  if (fromConversation) $('back-to-conversations').textContent = 'Voltar à conversa';
-  setMode('join');
-}
-void api.pendingInvite().then(showInvite);
 
 function renderSpeaking() {
   for (const [identity, row] of avatarRows) row.toggleAttribute('data-speaking', loudSpeakers.has(identity));
@@ -135,7 +130,7 @@ function renderParticipants() {
   const previous = document.activeElement?.dataset.voice;
   const entries = room ? [room.localParticipant, ...room.remoteParticipants.values()] : [];
   avatarRows = new Map();
-  $('participant-count').textContent = entries.length;
+  voiceElement('participant-count').textContent = entries.length;
   const nodes = entries.map((participant) => {
     const local = participant === room.localParticipant;
     const name = participant.name || 'Participante';
@@ -143,7 +138,7 @@ function renderParticipants() {
     const initials = Array.from(name.trim()).slice(0, 2).join('').toLocaleUpperCase('pt-BR');
     row.append(element('span', initials, 'avatar'), element('span', local ? `${name} (você)` : name));
     const isMuted = !participant.isMicrophoneEnabled;
-    const indicator = icon(isMuted ? 'mic-off' : 'mic');
+    const indicator = voiceIcon(isMuted ? 'mic-off' : 'mic');
     indicator.setAttribute('role', 'img');
     indicator.setAttribute('aria-hidden', 'false');
     indicator.setAttribute('aria-label', isMuted ? 'Microfone silenciado' : 'Microfone ativo');
@@ -166,20 +161,47 @@ function renderParticipants() {
     avatarRows.set(participant.identity, row);
     return row;
   });
-  $('participants').replaceChildren(...nodes);
-  if (previous) $('participants').querySelector(`[data-voice="${CSS.escape(previous)}"]`)?.focus();
+  voiceElement('participants').replaceChildren(...nodes);
+  if (previous) voiceElement('participants').querySelector(`[data-voice="${CSS.escape(previous)}"]`)?.focus();
   renderSpeaking();
   const isMuted = !room?.localParticipant.isMicrophoneEnabled;
-  const mic = $('toggle-mic');
-  mic.replaceChildren(icon(isMuted ? 'mic-off' : 'mic'), element('span', isMuted ? 'Ativar microfone' : 'Silenciar'));
+  const mic = voiceElement('toggle-mic');
+  mic.replaceChildren(voiceIcon(isMuted ? 'mic-off' : 'mic'), element('span', isMuted ? 'Ativar microfone' : 'Silenciar'));
   mic.classList.toggle('danger', isMuted);
 }
 
 function updateVideoDetails() {
-  const video = $('screen-video');
+  const video = voiceElement('screen-video');
   const local = stageIdentity === room?.localParticipant.identity;
-  const info = video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : 'Aguardando vídeo';
-  $('screen-details').textContent = `${local ? 'Você está transmitindo · ' : ''}${info}`;
+  const width = videoSample?.width || video.videoWidth;
+  const height = videoSample?.height || video.videoHeight;
+  const info = [width && height ? `${width} × ${height}` : 'Aguardando vídeo'];
+  if (videoSample?.fps > 0) info.push(`${Math.round(videoSample.fps)} fps`);
+  if (videoSample?.bitrate > 0) info.push(`${(videoSample.bitrate / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} Mb/s`);
+  voiceElement('screen-details').textContent = `${local ? 'Ao vivo · ' : ''}${info.join(' · ')}`;
+}
+
+async function sampleVideo() {
+  const track = stageTrack;
+  if (!track || document.hidden || !voiceElement('screen-video').getClientRects().length) return;
+  const local = stageIdentity === room?.localParticipant.identity;
+  const type = local ? 'outbound-rtp' : 'inbound-rtp';
+  const bytesKey = local ? 'bytesSent' : 'bytesReceived';
+  try {
+    const report = await track.getRTCStatsReport();
+    if (!report || track !== stageTrack) return;
+    const sample = [...report.values()].filter((stat) => stat.type === type && stat.kind === 'video' && stat.frameWidth && stat.active !== false)
+      .sort((a, b) => b.frameWidth * b.frameHeight - a.frameWidth * a.frameHeight)[0];
+    if (!sample) return;
+    const comparable = videoSample?.id === sample.id && sample.timestamp > videoSample.time;
+    const seconds = comparable ? (sample.timestamp - videoSample.time) / 1000 : 0;
+    const frames = local ? sample.framesEncoded : sample.framesDecoded;
+    const bitrate = seconds ? Math.max(0, (sample[bytesKey] - videoSample.bytes) * 8 / seconds) : 0;
+    const fps = sample.framesPerSecond ?? (seconds ? Math.max(0, (frames - videoSample.frames) / seconds) : 0);
+    videoSample = { id: sample.id, width: sample.frameWidth, height: sample.frameHeight, fps, frames,
+      bytes: sample[bytesKey], time: sample.timestamp, bitrate };
+    updateVideoDetails();
+  } catch { /* The track may end between reading the report and rendering it. */ }
 }
 
 function setScreenAudio() {
@@ -188,13 +210,13 @@ function setScreenAudio() {
     if (source !== Track.Source.ScreenShareAudio) continue;
     const active = participant.identity === stageIdentity;
     subscribed ||= active;
-    track.setVolume(active ? Number($('screen-volume').value) / 100 : 0);
+    track.setVolume(active ? Number(voiceElement('screen-volume').value) / 100 : 0);
   }
-  $('screen-volume-label').hidden = !subscribed;
+  voiceElement('screen-volume-label').hidden = !subscribed;
 }
 
 function renderStage() {
-  const video = $('screen-video');
+  const video = voiceElement('screen-video');
   const participants = room ? [room.localParticipant, ...room.remoteParticipants.values()] : [];
   const screens = participants.flatMap((participant) => {
     const publication = participant.getTrackPublication(Track.Source.ScreenShare);
@@ -202,32 +224,37 @@ function renderStage() {
   });
   const selected = screens.find(({ participant }) => participant.identity === stageIdentity) || screens[0];
   stageIdentity = selected?.participant.identity;
-  const picker = $('stream-picker');
+  const picker = voiceElement('stream-picker');
   picker.replaceChildren(...screens.map(({ participant }) => new Option(participant.name || 'Participante', participant.identity)));
   if (selected) picker.value = stageIdentity;
-  $('stream-list').hidden = screens.length < 2;
+  voiceElement('stream-list').hidden = screens.length < 2;
   const track = selected?.publication.track;
   if (stageTrack !== track) {
     stageTrack?.detach(video);
     if (!track) video.srcObject = null;
     stageTrack = track;
+    videoSample = undefined;
   }
   video.hidden = !selected;
-  $('stage-empty').hidden = Boolean(selected);
-  $('screen-bar').hidden = !selected;
+  voiceElement('stage-empty').hidden = Boolean(selected);
+  voiceElement('screen-bar').hidden = !selected;
   if (track && !video.srcObject) {
     track.attach(video);
     video.muted = true;
     void video.play().catch(() => {});
   }
-  if (selected) $('screen-owner').textContent = `Tela de ${selected.participant.name || 'Participante'}`;
+  if (selected) {
+    const name = selected.participant.name || 'Participante';
+    voiceElement('screen-owner').textContent = integratedVoice ? name : 'Tela de ' + name;
+  }
   updateVideoDetails();
   setScreenAudio();
+  if (integratedVoice) chats.voiceChanged();
 }
 
 function subscribeAudio(track, publication, participant) {
   const media = track.attach();
-  $('remote-audio').append(media);
+  voiceElement('remote-audio').append(media);
   const source = publication.source;
   audioElements.set(track.sid, { track, media, participant, source });
   const sink = saved('speakers');
@@ -246,9 +273,9 @@ function removeAudio(track) {
 }
 
 function setConnectionStatus(connecting) {
-  const status = $('call-status');
+  const status = voiceElement('call-status');
   status.toggleAttribute('data-reconnecting', connecting);
-  status.querySelector('b').textContent = connecting ? 'Reconectando…' : 'Na sala';
+  status.querySelector('b').textContent = connecting ? 'Reconectando…' : integratedVoice ? 'Em chamada' : 'Na sala';
 }
 
 function attachRoomEvents(instance) {
@@ -276,7 +303,7 @@ function attachRoomEvents(instance) {
   instance.on(RoomEvent.Reconnected, () => { setConnectionStatus(false); refresh(); });
   instance.on(RoomEvent.Disconnected, () => {
     if (room === instance && !connectingToRoom) {
-      void leave('A conexão com a sala foi encerrada.').then(() => { if (fromConversation) return api.returnToConversations(); });
+      void leave('A conexão com a chamada foi encerrada.');
     }
   });
 }
@@ -295,122 +322,160 @@ async function turnOnMicrophone(instance) {
   }
 }
 
-async function connectToRoom(loadCall) {
-  if (connectingToRoom || room) return;
+let connectingToRoom = false;
+let voiceContext;
+let connectGeneration = 0;
+
+function renderVoiceWorkspace() {
+  if (!integratedVoice) return;
+  const active = Boolean(voiceContext);
+  voiceElement('in-call').hidden = !active;
+  voiceElement('voice-controls').hidden = !active;
+  voiceElement('toggle-mic').disabled = connectingToRoom;
+  voiceElement('share-screen').disabled = connectingToRoom || busyShare;
+  voiceElement('leave-room').disabled = connectingToRoom;
+  chats.voiceChanged();
+}
+
+async function connectToRoom(loadCall, context) {
+  if (connectingToRoom || room) throw new Error('Já existe uma chamada em andamento.');
   connectingToRoom = true;
-  const button = $('submit-room');
-  button.disabled = true;
-  $('tab-create').disabled = true;
-  $('tab-join').disabled = true;
-  button.querySelector('span').textContent = 'Conectando…';
-  message('home-error', '');
+  const generation = ++connectGeneration;
+  voiceContext = context;
+  const button = voiceElement('submit-room');
+  if (button) {
+    button.disabled = true;
+    voiceElement('tab-create').disabled = true;
+    voiceElement('tab-join').disabled = true;
+    button.querySelector('span').textContent = 'Conectando…';
+    voiceMessage('home-error', '');
+  }
+  if (integratedVoice) {
+    voiceElement('call-status').querySelector('b').textContent = 'Conectando…';
+    renderParticipants();
+    renderStage();
+    renderVoiceWorkspace();
+  }
   let instance;
   try {
     const call = await loadCall();
+    if (generation !== connectGeneration) {
+      if (context?.conversationId) await api.leaveChatCall();
+      return;
+    }
     instance = new Room({ adaptiveStream: { pixelDensity: 'screen' }, dynacast: true });
     room = instance;
     metadata = call;
     attachRoomEvents(instance);
     await instance.connect(call.url, call.token, { autoSubscribe: true, websocketTimeout: 8000 });
-    if (fromConversation) await api.chatConnected();
-    $('home').hidden = true;
-    $('in-call').hidden = false;
-    $('copy-invite').hidden = fromConversation;
-    $('call-title').textContent = call.title;
+    if (generation !== connectGeneration) return;
+    if (context?.conversationId) await api.chatConnected();
+    if (generation !== connectGeneration) return;
+    if (!integratedVoice) {
+      voiceElement('home').hidden = true;
+      voiceElement('in-call').hidden = false;
+      voiceElement('call-title').textContent = call.title;
+      voiceElement('copy-invite').focus();
+    }
     setConnectionStatus(false);
     renderParticipants();
     renderStage();
-    $(fromConversation ? 'toggle-mic' : 'copy-invite').focus();
+    if (integratedVoice) chats.voiceChanged();
     void turnOnMicrophone(instance);
   } catch (error) {
-    if (room === instance) await leave();
-    message('home-error', error.message || 'Não foi possível entrar na sala.');
+    if (generation === connectGeneration) await leave(undefined, { retryInvite: Boolean(context?.invite) });
+    if (integratedVoice) throw error;
+    voiceMessage('home-error', error.message || 'Não foi possível entrar na sala.');
   } finally {
     connectingToRoom = false;
-    button.disabled = false;
-    $('tab-create').disabled = false;
-    $('tab-join').disabled = false;
-    button.querySelector('span').textContent = mode === 'create' ? 'Criar sala' : 'Entrar na sala';
+    renderVoiceWorkspace();
+    if (button) {
+      button.disabled = false;
+      voiceElement('tab-create').disabled = false;
+      voiceElement('tab-join').disabled = false;
+      button.querySelector('span').textContent = roomMode === 'create' ? 'Criar sala' : 'Entrar na sala';
+    }
   }
 }
 
-let connectingToRoom = false;
-
-$('room-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const name = $('nickname').value.trim();
-  if (!name) { message('home-error', 'Informe seu nome para entrar.'); $('nickname').focus(); return; }
-  const server = $('server-url').value.trim();
-  const address = $('adapter').value;
-  const selectedMode = mode;
-  store('name', name);
-  if (selectedMode === 'create') {
-    store('server', server);
-    store('adapter', address);
-  }
-  void connectToRoom(() => selectedMode === 'create'
-    ? api.createRoom({ name, title: $('room-name').value, server, address })
-    : api.joinRoom({ name, invite: $('invite-url').value }));
-});
-
-if (api.pendingRoom) {
-  void api.pendingRoom().then((entry) => {
-    if (entry) void connectToRoom(() => entry.call);
-  }).catch((error) => message('home-error', error.message));
+if (!integratedVoice) {
+  voiceElement('room-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = voiceElement('nickname').value.trim();
+    if (!name) { voiceMessage('home-error', 'Informe seu nome para entrar.'); voiceElement('nickname').focus(); return; }
+    const server = voiceElement('server-url').value.trim();
+    const address = voiceElement('adapter').value;
+    store('name', name);
+    if (roomMode === 'create') {
+      store('server', server);
+      store('adapter', address);
+    }
+    void connectToRoom(() => roomMode === 'create'
+      ? api.createRoom({ name, title: voiceElement('room-name').value, server, address })
+      : api.joinRoom({ name, invite: voiceElement('invite-url').value }));
+  });
 }
 
 api.onChatEnded?.(() => {
-  if (fromConversation && room) void leave().then(() => api.returnToConversations());
+  if (voiceContext?.conversationId) void leave('A chamada foi encerrada.');
 });
 
-$('back-to-conversations').addEventListener('click', async () => {
-  if (connectingToRoom) return;
-  if (room) await leave();
-  void api.returnToConversations();
-});
-
-async function leave(reason) {
+async function leave(reason, { retryInvite = false } = {}) {
+  connectGeneration += 1;
   const current = room;
+  const context = voiceContext;
   room = undefined;
+  voiceContext = undefined;
   metadata = undefined;
   await stopShare(current);
   await current?.disconnect().catch(() => {});
+  if (context?.conversationId) await api.leaveChatCall();
   for (const { track } of audioElements.values()) removeAudio(track);
   loudSpeakers.clear();
   vocals.clear();
   stageIdentity = undefined;
   renderStage();
-  $('capture').close();
-  $('in-call').hidden = true;
-  $('home').hidden = false;
-  $('submit-room').focus();
-  if (reason) message('home-error', reason);
+  voiceElement('capture').close();
+  if (integratedVoice) {
+    renderVoiceWorkspace();
+    if (context?.invite && !retryInvite) chats.endInvite();
+    if (reason) toast(reason);
+  } else {
+    voiceElement('in-call').hidden = true;
+    voiceElement('home').hidden = false;
+    voiceElement('submit-room').focus();
+    if (reason) voiceMessage('home-error', reason);
+  }
 }
 
-$('leave-room').addEventListener('click', async () => {
-  await leave();
-  if (fromConversation || inviteOnly) void api.returnToConversations();
-});
-$('toggle-mic').addEventListener('click', async () => {
+const callVoice = {
+  state: () => voiceContext && { ...voiceContext, sharing: Boolean(stageIdentity) },
+  join: (id, callId) => connectToRoom(() => window.callmont.openChatCall({ id, callId }), { conversationId: id }),
+  joinInvite: (invite, name) => connectToRoom(() => api.joinRoom({ invite, name }), { invite }),
+  leave,
+};
+
+voiceElement('leave-room').addEventListener('click', () => void leave());
+voiceElement('toggle-mic').addEventListener('click', async () => {
   const current = room;
   if (!current) return;
-  $('toggle-mic').disabled = true;
+  voiceElement('toggle-mic').disabled = true;
   try {
     if (current.localParticipant.isMicrophoneEnabled) await current.localParticipant.setMicrophoneEnabled(false);
     else await turnOnMicrophone(current);
     renderParticipants();
   } catch { toast('Não foi possível ajustar o microfone.'); }
-  finally { $('toggle-mic').disabled = false; }
+  finally { voiceElement('toggle-mic').disabled = false; }
 });
 
-$('copy-invite').addEventListener('click', async () => {
+voiceElement('copy-invite')?.addEventListener('click', async () => {
   if (!metadata) return;
-  const button = $('copy-invite');
+  const button = voiceElement('copy-invite');
   try {
     await api.copyInvite(metadata.invite);
-    button.replaceChildren(icon('check'), element('span', 'Convite copiado'));
+    button.replaceChildren(voiceIcon('check'), element('span', 'Convite copiado'));
     clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => button.replaceChildren(icon('link'), element('span', 'Copiar convite')), 2000);
+    copyTimer = setTimeout(() => button.replaceChildren(voiceIcon('link'), element('span', 'Copiar convite')), 2000);
   } catch { toast('Não foi possível copiar o convite.'); }
 });
 
@@ -420,20 +485,20 @@ async function loadDevices() {
     for (const [id, kind] of [['microphone', 'audioinput'], ['speakers', 'audiooutput']]) {
       const values = devices.filter((device) => device.kind === kind && device.deviceId && device.deviceId !== 'default' && device.deviceId !== 'communications');
       const choices = values.map(({ deviceId, label }, index) => new Option(label || `Dispositivo ${index + 1}`, deviceId));
-      const select = $(id);
+      const select = voiceElement(id);
       select.replaceChildren(new Option('Padrão do Windows', 'default'), ...choices);
       select.value = values.some((device) => device.deviceId === saved(id)) ? saved(id) : 'default';
     }
-    $('device-note').textContent = 'O Windows pode pedir acesso ao microfone na primeira chamada.';
+    voiceElement('device-note').textContent = 'O Windows pode pedir acesso ao microfone na primeira chamada.';
   } catch {
-    $('device-note').textContent = 'Não foi possível ler os dispositivos de áudio.';
+    voiceElement('device-note').textContent = 'Não foi possível ler os dispositivos de áudio.';
   }
 }
 
-$('open-settings').addEventListener('click', () => { $('settings').showModal(); void loadDevices(); });
-$('system-settings').addEventListener('click', () => void api.microphoneSettings().catch(() => toast('Não foi possível abrir as configurações do Windows.')));
-$('microphone').addEventListener('change', async () => {
-  const deviceId = $('microphone').value;
+voiceElement(integratedVoice ? 'open-voice-settings' : 'open-settings').addEventListener('click', () => { voiceElement('settings').showModal(); void loadDevices(); });
+voiceElement('system-settings').addEventListener('click', () => void api.microphoneSettings().catch(() => toast('Não foi possível abrir as configurações do Windows.')));
+voiceElement('microphone').addEventListener('change', async () => {
+  const deviceId = voiceElement('microphone').value;
   const previous = saved('microphone');
   store('microphone', deviceId);
   if (!room?.localParticipant.isMicrophoneEnabled) return;
@@ -442,11 +507,11 @@ $('microphone').addEventListener('change', async () => {
   } catch {
     store('microphone', previous);
     await loadDevices();
-    $('device-note').textContent = 'O microfone escolhido não está disponível.';
+    voiceElement('device-note').textContent = 'O microfone escolhido não está disponível.';
   }
 });
-$('speakers').addEventListener('change', async () => {
-  const deviceId = $('speakers').value;
+voiceElement('speakers').addEventListener('change', async () => {
+  const deviceId = voiceElement('speakers').value;
   const elements = [...audioElements.values()].map(({ media }) => media);
   try {
     await Promise.all(elements.map((audio) => audio.setSinkId(deviceId)));
@@ -454,38 +519,39 @@ $('speakers').addEventListener('change', async () => {
   } catch {
     await Promise.allSettled(elements.map((audio) => audio.setSinkId(saved('speakers') || 'default')));
     await loadDevices();
-    $('device-note').textContent = 'A saída de áudio escolhida não está disponível.';
+    voiceElement('device-note').textContent = 'A saída de áudio escolhida não está disponível.';
   }
 });
-navigator.mediaDevices.addEventListener('devicechange', () => { if ($('settings').open) void loadDevices(); });
+navigator.mediaDevices.addEventListener('devicechange', () => { if (voiceElement('settings').open) void loadDevices(); });
 for (const button of document.querySelectorAll('[data-close]')) {
-  button.addEventListener('click', () => $(button.dataset.close).close());
+  button.addEventListener('click', () => voiceElement(button.dataset.close).close());
 }
 
 function chooseSource(source, button) {
   selectedSource = source;
-  for (const option of $('sources').querySelectorAll('button')) option.setAttribute('aria-pressed', String(option === button));
-  $('share-audio').disabled = !source.screen;
-  $('share-audio-note').textContent = source.screen
+  for (const option of voiceElement('sources').querySelectorAll('button')) option.setAttribute('aria-pressed', String(option === button));
+  voiceElement('share-audio').disabled = !source.screen;
+  voiceElement('share-audio-note').textContent = source.screen
     ? 'O monitor pode transmitir o áudio que estiver tocando no Windows.'
     : 'Para transmitir com áudio, selecione um monitor.';
-  $('start-capture').disabled = false;
+  voiceElement('start-capture').disabled = false;
 }
 
 async function openCapture() {
   if (!room || busyShare) return;
   selectedSource = undefined;
-  $('start-capture').disabled = true;
-  $('share-audio').disabled = true;
-  $('share-audio-note').textContent = 'O áudio do Windows acompanha a captura de um monitor.';
-  message('capture-error', '');
-  $('sources').replaceChildren(element('p', 'Procurando telas e janelas…'));
-  $('capture').showModal();
+  voiceElement('start-capture').disabled = true;
+  voiceElement('share-audio').disabled = true;
+  voiceElement('share-audio-note').textContent = 'O áudio do Windows acompanha a captura de um monitor.';
+  voiceMessage('capture-error', '');
+  voiceElement('sources').replaceChildren(element('p', 'Procurando telas e janelas…'));
+  voiceElement('capture').showModal();
   try {
     const sources = await api.sources();
-    if (!$('capture').open) return;
+    if (!voiceElement('capture').open) return;
     const choices = sources.map((source) => {
       const item = element('button', undefined, 'source');
+      item.dataset.screen = String(source.screen);
       if (source.thumbnail) {
         const preview = element('img');
         preview.src = source.thumbnail;
@@ -493,7 +559,7 @@ async function openCapture() {
         item.append(preview);
       } else {
         const placeholder = element('span', undefined, 'source-placeholder');
-        placeholder.append(icon(source.screen ? 'display' : 'window'));
+        placeholder.append(voiceIcon(source.screen ? 'display' : 'window'));
         item.append(placeholder);
       }
       item.append(element('span', source.name));
@@ -502,10 +568,10 @@ async function openCapture() {
       item.addEventListener('click', () => chooseSource(source, item));
       return item;
     });
-    $('sources').replaceChildren(...choices);
+    voiceElement('sources').replaceChildren(...choices);
     if (sources.length) chooseSource(sources[0], choices[0]);
-    else message('capture-error', 'Nenhuma tela ou janela de aplicativo está disponível.');
-  } catch { message('capture-error', 'Não foi possível listar as telas do Windows.'); }
+    else voiceMessage('capture-error', 'Nenhuma tela ou janela de aplicativo está disponível.');
+  } catch { voiceMessage('capture-error', 'Não foi possível listar as telas do Windows.'); }
 }
 
 const profiles = {
@@ -516,12 +582,16 @@ const profiles = {
 };
 
 function updateShareButton() {
-  const button = $('share-screen');
+  const button = voiceElement('share-screen');
   button.classList.toggle('danger', Boolean(share));
   button.classList.toggle('primary', !share);
   button.disabled = busyShare;
-  button.replaceChildren(icon(share ? 'stop' : 'screen'),
-    element('span', share ? 'Parar transmissão' : 'Compartilhar tela'));
+  const base = share ? 'Parar' : 'Compartilhar';
+  const detail = share ? ' transmissão' : ' tela';
+  const label = element('span', base);
+  label.append(element('span', detail, 'voice-room-label'));
+  button.setAttribute('aria-label', base + detail);
+  button.replaceChildren(voiceIcon(share ? 'stop' : 'screen'), label);
 }
 
 async function stopShare(instance = room) {
@@ -567,13 +637,13 @@ async function startShare() {
   const source = selectedSource;
   if (!instance || !source || share || busyShare) return;
   busyShare = true;
-  $('start-capture').disabled = true;
+  voiceElement('start-capture').disabled = true;
   updateShareButton();
-  const height = Number($('resolution').value);
-  const priority = $('profile').value;
+  const height = Number(voiceElement('resolution').value);
+  const priority = voiceElement('profile').value;
   const { width } = profiles[height];
   const maxFramerate = priority === 'motion' ? 60 : 30;
-  const wantsAudio = source.screen && $('share-audio').checked;
+  const wantsAudio = source.screen && voiceElement('share-audio').checked;
   let media;
   try {
     await api.selectSource({ id: source.id, audio: wantsAudio });
@@ -582,13 +652,13 @@ async function startShare() {
       audio: wantsAudio ? { echoCancellation: false, autoGainControl: false, noiseSuppression: false } : false,
       systemAudio: wantsAudio ? 'include' : 'exclude',
     });
-    if (room !== instance || !$('capture').open) throw new Error('A transmissão foi cancelada.');
+    if (room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
     const [video] = media.getVideoTracks();
     const [audio] = media.getAudioTracks();
     if (!video) throw new Error('O Windows não retornou vídeo da fonte selecionada.');
     if (wantsAudio && !audio) throw new Error('O Windows não disponibilizou o áudio. Selecione outro monitor ou desative o áudio.');
-    await waitForCaptureFrame(video, $('capture'));
-    if (room !== instance || !$('capture').open) throw new Error('A transmissão foi cancelada.');
+    await waitForCaptureFrame(video, voiceElement('capture'));
+    if (room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
     share = media;
     video.contentHint = priority === 'motion' ? 'motion' : 'detail';
     video.addEventListener('ended', () => { if (share === media) void stopShare(instance); }, { once: true });
@@ -597,19 +667,19 @@ async function startShare() {
       audio.addEventListener('ended', () => { if (share === media) void stopShare(instance); }, { once: true });
     }
     await instance.localParticipant.publishTrack(video, {
-      source: Track.Source.ScreenShare, videoCodec: 'vp9', backupCodec: false, simulcast: true,
+      source: Track.Source.ScreenShare, videoCodec: 'vp9', backupCodec: { codec: 'vp8' }, simulcast: true,
       screenShareEncoding: { maxBitrate: profiles[height][priority], maxFramerate },
       screenShareSimulcastLayers: [new VideoPreset(640, 360, 750_000, 20), new VideoPreset(960, 540, 1_500_000, 30)],
       degradationPreference: priority === 'motion' ? 'maintain-framerate' : 'maintain-resolution',
     });
-    if (share !== media || room !== instance || !$('capture').open) throw new Error('A transmissão foi cancelada.');
+    if (share !== media || room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
     if (audio) await instance.localParticipant.publishTrack(audio, {
       source: Track.Source.ScreenShareAudio, audioPreset: AudioPresets.musicHighQualityStereo,
       forceStereo: true, dtx: false, red: true,
     });
-    if (share !== media || room !== instance || !$('capture').open) throw new Error('A transmissão foi cancelada.');
+    if (share !== media || room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
     stageIdentity = instance.localParticipant.identity;
-    $('capture').close();
+    voiceElement('capture').close();
     renderStage();
   } catch (error) {
     if (media) {
@@ -619,25 +689,26 @@ async function startShare() {
         await Promise.allSettled(media.getTracks().map((track) => instance.localParticipant.unpublishTrack(track, false)));
       }
     }
-    message('capture-error', error.message || 'Não foi possível iniciar a transmissão.');
+    voiceMessage('capture-error', error.message || 'Não foi possível iniciar a transmissão.');
   } finally {
     busyShare = false;
-    $('start-capture').disabled = !selectedSource;
+    voiceElement('start-capture').disabled = !selectedSource;
     updateShareButton();
   }
 }
 
-$('start-capture').addEventListener('click', () => void startShare());
-$('share-screen').addEventListener('click', () => {
+voiceElement('start-capture').addEventListener('click', () => void startShare());
+voiceElement('share-screen').addEventListener('click', () => {
   if (share) void stopShare();
   else void openCapture();
 });
-$('stream-picker').addEventListener('change', () => { stageIdentity = $('stream-picker').value; renderStage(); });
-$('screen-volume').addEventListener('input', setScreenAudio);
-$('screen-video').addEventListener('resize', updateVideoDetails);
-$('expand').addEventListener('click', async () => {
+voiceElement('stream-picker').addEventListener('change', () => { stageIdentity = voiceElement('stream-picker').value; renderStage(); });
+voiceElement('screen-volume').addEventListener('input', setScreenAudio);
+voiceElement('screen-video').addEventListener('resize', updateVideoDetails);
+setInterval(sampleVideo, 1500);
+voiceElement('expand').addEventListener('click', async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
-    else await $('stage').requestFullscreen();
+    else await voiceElement('stage').requestFullscreen();
   } catch { toast('Não foi possível abrir em tela cheia.'); }
 });

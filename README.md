@@ -4,9 +4,9 @@ Aplicativo Electron para Windows 10 e 11 de 64 bits, com contas, amigos, convers
 
 ## Conversar com amigos
 
-Em **Amigos**, selecione uma amizade aceita e clique em **Abrir conversa**. Envie uma mensagem ou clique em **Ligar**. Em **Conversas → Novo grupo**, selecione os amigos que vão participar. O grupo e o histórico ficam salvos no serviço de contas. Durante uma chamada de grupo, os membros podem entrar pelo próprio chat. O último a sair encerra a chamada e o grupo fica disponível para a próxima conversa.
+O Callmont abre em **Conversas** após o login. Em **Amigos**, selecione uma amizade aceita e clique em **Abrir conversa**. Envie uma mensagem ou clique em **Ligar**. Em **Conversas → Novo grupo**, selecione os amigos que vão participar. O grupo e o histórico ficam salvos no serviço de contas. Os membros entram na chamada pelo chat e podem conversar por texto enquanto usam a voz. O último a sair encerra a chamada e o grupo fica disponível para a próxima conversa.
 
-Para usar um convite antigo, abra o link recebido. A página do convite oferece a opção **Abrir sala no Callmont**, que leva diretamente à entrada da chamada.
+Para usar um convite antigo, abra o link recebido. A opção **Abrir sala no Callmont** mostra a entrada da chamada dentro de **Conversas**.
 
 O instalador vem configurado com o [serviço hospedado de contas e salas](https://callmont-convites.workspace-de-2878.chatgpt.site). Contas já configuradas conservam o endereço salvo. O [endereço anterior](https://telemont-convites-6r4k.workspace-de-2878.chatgpt.site) também atende o serviço hospedado.
 
@@ -70,7 +70,7 @@ Abra um convite da versão anterior ou use `npm start -- --salas` para acessar a
 
 ## Compartilhar tela
 
-Escolha **Compartilhar tela**, selecione a fonte e confirme. O nível padrão é 1080p com teto de 60 fps. Use **Nitidez** para documentos e texto e **Movimento** para jogos e vídeos. 1440p e 4K são tetos de captura e dependem da fonte, do computador e da conexão. Quem estiver assistindo pode ajustar o volume da transmissão e ampliar o vídeo.
+Durante a chamada em **Conversas**, escolha **Compartilhar tela**, selecione a fonte e confirme. O nível padrão é 1080p com teto de 60 fps. Use **Nitidez** para documentos e texto e **Movimento** para jogos e vídeos. 1440p e 4K são tetos de captura e dependem da fonte, do computador e da conexão. O painel exibe a resolução e, quando disponíveis, a taxa de quadros e o bitrate observados. Quem estiver assistindo pode ajustar o volume, ampliar o vídeo ou usar tela cheia. Na janela menor, use **Ver chat** ou **Ver transmissão** para alternar os painéis.
 
 O áudio do monitor usa a captura do dispositivo de saída do Windows. Ele pode incluir outras fontes que toquem na mesma saída, inclusive a própria chamada. Se houver retorno de voz, escolha uma saída física separada para as vozes em **Configurações → Saída de áudio** ou desative o áudio da transmissão. Guarde o link da sala para quem você quer convidar.
 

@@ -8,6 +8,7 @@ const { mkdir, mkdtemp, writeFile, rm, access } = require('node:fs/promises');
 const { createBroker, mediaRoomCreator, ROOM_ID, INSTALLER_NAME } = require('./server.cjs');
 
 const { createAccountsClient } = require('./accounts-client.cjs');
+const { createCallAlert } = require('./call-alert.cjs');
 
 const appFile = path.join(__dirname, '..', 'app', 'index.html');
 const appUrl = pathToFileURL(appFile).href;
@@ -21,8 +22,8 @@ app.setPath('userData', profile ? path.resolve(profile) : path.join(app.getPath(
 const accounts = createAccountsClient(path.join(app.getPath('userData'), 'accounts.json'), process.env.CALLMONT_ACCOUNTS_URL);
 
 let window;
+let callAlert;
 let pendingInvite;
-let pendingRoom;
 let roomOpening = false;
 let chatCall;
 let selectedSource;
@@ -75,9 +76,7 @@ function acceptInvite(argv) {
   pendingInvite = invite;
   if (!window) return;
   const currentPage = window.webContents.getURL().split('#', 1)[0];
-  if (currentPage !== appUrl) {
-    void window.loadFile(appFile, { hash: 'convite' });
-  } else if (!window.webContents.isLoading()) {
+  if ([appUrl, socialUrl].includes(currentPage) && !window.webContents.isLoading()) {
     window.webContents.send('invite:arrived', invite);
     pendingInvite = undefined;
   }
@@ -187,7 +186,7 @@ async function getLocalHost(address) {
 
 function handle(channel, callback, origin = appUrl) {
   ipcMain.handle(channel, async (event, data) => {
-    if (!window || event.sender !== window.webContents || event.senderFrame?.url?.split('#', 1)[0] !== origin) {
+    if (!window || event.sender !== window.webContents || ![origin].flat().includes(event.senderFrame?.url?.split('#', 1)[0])) {
       return { error: 'Origem não autorizada.' };
     }
     try { return { value: await callback(data) }; }
@@ -221,12 +220,10 @@ async function openChatCall({ id, callId }) {
       address.username || address.password || typeof connection.token !== 'string') throw new Error('O serviço retornou uma chamada inválida.');
     if (window !== source || !window || window.webContents.getURL().split('#', 1)[0] !== socialUrl) {
       await leaveChatCall();
-      return;
+      throw new Error('A conversa foi fechada antes de conectar.');
     }
-    pendingRoom = { call: connection };
-    await window.loadFile(appFile, { hash: 'chamada' });
+    return connection;
   } catch (error) {
-    pendingRoom = undefined;
     await leaveChatCall();
     throw error;
   } finally { roomOpening = false; }
@@ -250,15 +247,11 @@ async function startChatPresence() {
 
 function setupHandlers() {
   handle('accounts:run', ({ operation, data }) => accounts(operation, data), socialUrl);
+  callAlert = createCallAlert({ mainWindow: () => window, accounts });
+  handle('rooms:alert', (incoming) => callAlert.show(incoming), socialUrl);
   handle('rooms:open-chat', openChatCall, socialUrl);
-  handle('rooms:chat-connected', startChatPresence);
-  handle('rooms:pending', () => { const entry = pendingRoom; pendingRoom = undefined; return entry; });
-  handle('rooms:return', async () => {
-    const conversation = chatCall?.access.id;
-    await leaveChatCall();
-    pendingRoom = undefined;
-    if (window && !window.isDestroyed()) void window.loadFile(socialFile, { hash: conversation ? 'conversa=' + conversation : 'conversas' });
-  });
+  handle('rooms:chat-connected', startChatPresence, socialUrl);
+  handle('rooms:leave-chat', leaveChatCall, socialUrl);
   handle('room:addresses', () => localAddresses());
   handle('room:installer', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(window, {
@@ -281,24 +274,25 @@ function setupHandlers() {
     const host = await getLocalHost(address);
     return post(host.internal, 'rooms', { name, title }, host.authorization);
   });
-  handle('room:join', joinRoom);
-  handle('invite:copy', (invite) => { parseInvite(invite); clipboard.writeText(invite); });
-  handle('invite:pending', () => { const invite = pendingInvite; pendingInvite = undefined; return invite; });
-  handle('system:audio', () => shell.openExternal('ms-settings:privacy-microphone'));
+  const voicePages = [appUrl, socialUrl];
+  handle('room:join', joinRoom, voicePages);
+  handle('invite:copy', (invite) => { parseInvite(invite); clipboard.writeText(invite); }, voicePages);
+  handle('invite:pending', () => { const invite = pendingInvite; pendingInvite = undefined; return invite; }, voicePages);
+  handle('system:audio', () => shell.openExternal('ms-settings:privacy-microphone'), voicePages);
   handle('display:list', async () => {
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
     return sources.map((source) => ({
       id: source.id, name: source.name, screen: source.id.startsWith('screen:'),
       thumbnail: source.thumbnail.isEmpty() ? '' : source.thumbnail.toDataURL(),
     }));
-  });
+  }, voicePages);
   handle('display:select', async ({ id, audio }) => {
     selectedSource = undefined;
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } });
     const source = sources.find((candidate) => candidate.id === id);
     if (!source) throw new Error('A fonte escolhida foi fechada. Selecione outra tela ou janela.');
     selectedSource = { source, audio: Boolean(audio && id.startsWith('screen:')), expires: Date.now() + 10_000 };
-  });
+  }, voicePages);
 }
 
 function createWindow() {
@@ -316,9 +310,8 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.once('ready-to-show', () => window.show());
-  window.on('closed', () => { window = undefined; pendingRoom = undefined; void leaveChatCall(); });
-  if (pendingInvite) void window.loadFile(appFile, { hash: 'convite' });
-  else void window.loadFile(app.commandLine.hasSwitch('salas') ? appFile : socialFile);
+  window.on('closed', () => { window = undefined; callAlert?.close(); void leaveChatCall(); });
+  void window.loadFile(!pendingInvite && app.commandLine.hasSwitch('salas') ? appFile : socialFile);
 }
 
 const isolatedInstance = !app.isPackaged && process.env.TELEMONT_TEST_MULTI === '1';

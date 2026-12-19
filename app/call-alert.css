@@ -1,0 +1,10 @@
+body { min-height: 100vh; padding: 8px; background: linear-gradient(142deg, #123740, #080f17 76%); }
+main { min-height: calc(100vh - 16px); padding: 11px 13px; display: grid; align-content: center; gap: 8px; }
+.caller { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.caller > div { min-width: 0; }
+.caller h1 { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#caller-handle { color: var(--muted); }
+#caller-photo { display: grid; place-items: center; width: 43px; height: 43px; border-radius: 50%; overflow: hidden; background: var(--cyan-tint); color: var(--cyan); font-weight: 800; flex: none; }
+#caller-photo img { width: 100%; height: 100%; object-fit: cover; }
+.alert-actions { display: flex; justify-content: end; gap: 8px; }
+.alert-actions .button { min-height: 36px; }

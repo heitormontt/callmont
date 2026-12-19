@@ -116,6 +116,7 @@ function showMode(next, focus = false) {
 }
 
 function showAuth({ error, reconnect = false } = {}) {
+  if (callVoice.state()?.conversationId) void callVoice.leave();
   chats.reset();
   profile = undefined;
   connections = emptyConnections();
@@ -124,6 +125,7 @@ function showAuth({ error, reconnect = false } = {}) {
   selectedFriend = undefined;
   if ($('settings').open) $('settings').close();
   $('workspace').hidden = true;
+  delete $('workspace').dataset.guest;
   $('startup').hidden = true;
   $('auth').hidden = false;
   $('auth-password').value = '';
@@ -151,7 +153,7 @@ function showWorkspace(user) {
   message('social-error');
   message('social-status');
   const conversationId = /^#conversa=([0-9a-f-]+)$/.exec(location.hash)?.[1];
-  setPage(conversationId || location.hash === '#conversas' ? 'chats' : 'friends');
+  setPage('chats');
   chats.start(user, conversationId);
   showSearch(false);
   renderConnections(false);
@@ -166,6 +168,16 @@ async function bootstrap() {
     if (user) showWorkspace(user);
     else showAuth({ error, reconnect });
   } catch (error) { showAuth({ error: error.message }); }
+  const invite = await window.telemont.pendingInvite();
+  if (invite) chats.showInvite(invite);
+}
+
+function showInviteWorkspace() {
+  $('startup').hidden = true;
+  $('auth').hidden = true;
+  $('workspace').hidden = false;
+  $('workspace').dataset.guest = String(!profile);
+  setPage('chats');
 }
 
 function handleError(error, field) {
@@ -246,6 +258,7 @@ function setPage(next) {
   message('social-status');
   if (!friends) showFriend(undefined);
   $('add-friend').setAttribute('aria-expanded', String(friends && !$('friend-search').hidden));
+  chats.voiceChanged();
 }
 
 $('nav-friends').addEventListener('click', () => { setPage('friends'); void refreshConnections(); });

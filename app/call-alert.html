@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'self'; form-action 'none'; base-uri 'none'">
+  <title>Chamada recebida no Callmont</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="call-alert.css">
+  <script src="call-alert.js" defer></script>
+</head>
+<body>
+  <main id="alert" class="glass" hidden>
+    <p>Chamada de voz recebida</p>
+    <div class="caller"><span id="caller-photo" aria-hidden="true"></span><div><h1 id="caller-name"></h1><span id="caller-handle"></span></div></div>
+    <div class="alert-actions"><button id="decline" class="button secondary" type="button">Recusar</button><button id="accept" class="button primary" type="button">Aceitar</button></div>
+  </main>
+</body>
+</html>

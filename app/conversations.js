@@ -18,6 +18,10 @@ const chats = (() => {
   let ringing;
   let groupEditor;
   let watchError = '';
+  let alerted;
+  let legacyInvite;
+  let sharing = false;
+  const drafts = new Map();
   const outbox = new Map();
   const timestamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -41,12 +45,17 @@ const chats = (() => {
     joining = false;
     watchError = '';
     outbox.clear();
+    drafts.clear();
+    legacyInvite = undefined;
     $('chat-input').value = '';
     $('chat-ring').hidden = true;
+    alerted = undefined;
+    void window.callmont.showCallAlert(null).catch(() => {});
     $('chats-badge').hidden = true;
     message('chats-error');
     if ($('group-dialog').open) $('group-dialog').close();
     setThreadVisible(false);
+    voiceChanged();
     renderList();
   }
 
@@ -103,10 +112,12 @@ const chats = (() => {
     const call = thread.call;
     const caller = call?.callerId === user.id;
     const incomingShown = call?.state === 'ringing' && !caller && ringing?.id === thread.id;
-    $('chat-call').hidden = incomingShown;
-    $('chat-call-notice').hidden = !call || incomingShown;
+    const activeVoice = callVoice.state();
+    const inThisCall = activeVoice?.conversationId === thread.id;
+    $('chat-call').hidden = incomingShown || inThisCall;
+    $('chat-call-notice').hidden = !call || incomingShown || inThisCall;
     $('chat-call-cancel').hidden = !call || call.state !== 'ringing' || !caller;
-    $('chat-call').disabled = joining || Boolean(call?.state === 'ringing' && caller);
+    $('chat-call').disabled = joining || Boolean(activeVoice || (call?.state === 'ringing' && caller));
     $('chat-call').textContent = call?.state === 'active' ? 'Entrar na chamada' : call?.state === 'ringing' && !caller ? 'Aceitar chamada' : group ? 'Iniciar chamada' : 'Ligar';
     if (call?.state === 'ringing') $('chat-call-state').textContent = caller ? 'Ligando…' : 'Chamada recebida';
     else if (call) {
@@ -167,12 +178,82 @@ const chats = (() => {
   function markRead() {
     const current = selected;
     const seq = history.at(-1)?.seq;
-    if (page !== 'chats' || document.hidden || !document.hasFocus() || !thread || !seq || seq <= readThrough) return;
+    if (page !== 'chats' || document.hidden || !document.hasFocus() || !thread ||
+        !$('chat-text').getClientRects().length || !seq || seq <= readThrough) return;
     readThrough = seq;
     void account('readConversation', { id: current, seq }).catch(() => { if (selected === current && readThrough === seq) readThrough = 0; });
   }
 
+  function rememberDraft() {
+    if (selected) drafts.set(selected, $('chat-input').value);
+  }
+
+  function voiceChanged() {
+    const state = callVoice.state();
+    const viewing = Boolean(state && page === 'chats' && (state.invite ? legacyInvite : state.conversationId === selected));
+    const receivingScreen = Boolean(viewing && state.sharing);
+    const panes = $('voice-panes');
+    if (receivingScreen && !sharing) panes.dataset.view = 'screen';
+    if (!receivingScreen) {
+      panes.dataset.view = 'chat';
+      panes.dataset.focus = 'false';
+      $('focus-transmission').setAttribute('aria-pressed', 'false');
+      $('focus-transmission').textContent = 'Ampliar';
+    }
+    sharing = receivingScreen;
+    panes.dataset.sharing = String(receivingScreen);
+    $('in-call').dataset.sharing = String(receivingScreen);
+    $('in-call').hidden = !viewing;
+    $('voice-controls').hidden = !viewing;
+    $('voice-switch').hidden = !receivingScreen || Boolean(legacyInvite);
+    $('voice-switch').textContent = panes.dataset.view === 'screen' ? 'Ver chat' : 'Ver transmissão';
+    $('return-voice').hidden = !state || viewing;
+    renderHeader();
+  }
+
+  function showInvite(invite) {
+    const state = callVoice.state();
+    if (state && state.invite !== invite) {
+      toast('Saia da chamada atual para abrir outro convite.');
+      return;
+    }
+    unselect();
+    legacyInvite = invite;
+    showInviteWorkspace();
+    $('chat-name').textContent = 'Convite de chamada';
+    $('chat-subtitle').textContent = '';
+    $('chat-avatar').replaceChildren(icon('room'));
+    $('chat-group').hidden = true;
+    $('chat-call').hidden = true;
+    $('chat-back').hidden = true;
+    $('chat-call-notice').hidden = true;
+    $('legacy-back').hidden = false;
+    $('legacy-join').hidden = Boolean(state);
+    $('legacy-name').value = user?.name || '';
+    $('chat-thread').dataset.invite = 'true';
+    setThreadVisible(true);
+    voiceChanged();
+    if (!state) $('legacy-name').focus();
+  }
+
+  function endInvite() {
+    if (!legacyInvite) return;
+    clearInvite();
+    if (!profile) showAuth();
+    else unselect();
+  }
+
+  function clearInvite() {
+    legacyInvite = undefined;
+    $('legacy-back').hidden = true;
+    $('legacy-join').hidden = true;
+    $('chat-back').hidden = false;
+    delete $('chat-thread').dataset.invite;
+  }
+
   function unselect() {
+    rememberDraft();
+    clearInvite();
     selecting += 1;
     selected = thread = undefined;
     history = [];
@@ -180,15 +261,19 @@ const chats = (() => {
     $('chat-input').value = '';
     setThreadVisible(false);
     renderList();
+    voiceChanged();
   }
 
   async function open(id, focus = false) {
+    if (selected === id && thread) { setThreadVisible(true); voiceChanged(); return; }
+    rememberDraft();
+    clearInvite();
     const current = ++selecting;
     selected = id;
     thread = undefined;
     history = [];
     readThrough = 0;
-    $('chat-input').value = '';
+    $('chat-input').value = drafts.get(id) || '';
     message('chats-error');
     setThreadVisible(false);
     renderList();
@@ -202,6 +287,7 @@ const chats = (() => {
       renderHeader();
       appendMessages(next.messages);
       setThreadVisible(true);
+      voiceChanged();
       bottom();
       if (focus) $('chat-name').focus({ preventScroll: true });
       markRead();
@@ -284,6 +370,11 @@ const chats = (() => {
     ringing = list.find((entry) => entry.call?.state === 'ringing' && entry.call.callerId !== user.id);
     $('chat-ring').hidden = !ringing;
     if (ringing) $('chat-ring-name').textContent = ringing.name;
+    const alertId = ringing?.call.id;
+    if (alertId !== alerted) {
+      alerted = alertId;
+      void window.callmont.showCallAlert(ringing ? { id: ringing.id, callId: alertId } : null).catch(() => {});
+    }
     renderHeader();
     const outgoing = list.find((entry) => entry.id === dialing?.id)?.call;
     if (outgoing?.id === dialing?.callId && outgoing?.state === 'active') {
@@ -319,9 +410,16 @@ const chats = (() => {
 
   async function join(id, callId) {
     if (joining) return;
+    if (callVoice.state()) { problem(new Error('Saia da chamada atual primeiro.')); return; }
     joining = true;
     renderHeader();
-    try { await window.callmont.openChatCall({ id, callId }); }
+    try {
+      setPage('chats');
+      if (selected !== id || !thread) await open(id, true);
+      if (selected !== id || !thread) return;
+      await callVoice.join(id, callId);
+      voiceChanged();
+    }
     catch (error) { problem(error); }
     finally { joining = false; renderHeader(); }
   }
@@ -330,6 +428,7 @@ const chats = (() => {
     if (!entry?.call) return;
     const { id, call } = entry;
     const response = await account('conversationCall', { id, action, callId: call.id });
+    if (alerted === call.id) void window.callmont.showCallAlert(null).catch(() => {});
     if (action === 'accept' && response.call) await join(id, call.id);
     if (action === 'cancel') dialing = undefined;
   }
@@ -415,11 +514,51 @@ const chats = (() => {
   $('new-group').addEventListener('click', () => showGroup(false));
   $('chat-group').addEventListener('click', () => { if (thread?.kind === 'group') showGroup(true); });
   $('chat-older').addEventListener('click', loadOlder);
+  $('return-voice').addEventListener('click', () => {
+    const state = callVoice.state();
+    if (!state) return;
+    setPage('chats');
+    if (state.conversationId) void open(state.conversationId, true);
+    else showInvite(state.invite);
+  });
+  $('voice-switch').addEventListener('click', () => {
+    const pane = $('voice-panes');
+    pane.dataset.view = pane.dataset.view === 'screen' ? 'chat' : 'screen';
+    voiceChanged();
+    markRead();
+  });
+  $('focus-transmission').addEventListener('click', (event) => {
+    const panes = $('voice-panes');
+    const expanded = panes.dataset.focus !== 'true';
+    panes.dataset.focus = String(expanded);
+    event.currentTarget.setAttribute('aria-pressed', String(expanded));
+    event.currentTarget.textContent = expanded ? 'Ver chat' : 'Ampliar';
+  });
+  $('legacy-back').addEventListener('click', () => {
+    if (callVoice.state()?.invite) void callVoice.leave();
+    else endInvite();
+  });
+  $('legacy-join').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const name = $('legacy-name').value.trim();
+    if (!legacyInvite || !name) return;
+    const button = $('legacy-enter');
+    button.disabled = true;
+    message('chats-error');
+    try {
+      await callVoice.joinInvite(legacyInvite, name);
+      $('legacy-join').hidden = true;
+    } catch (error) { problem(error); }
+    finally { button.disabled = false; }
+  });
   $('chat-back').addEventListener('click', () => { unselect(); $('chat-list').querySelector('button')?.focus(); });
   $('chat-call').addEventListener('click', primaryCall);
   $('chat-call-cancel').addEventListener('click', () => void respondToCall(thread, 'cancel').catch(problem));
   $('chat-ring-accept').addEventListener('click', () => void respondToCall(ringing, 'accept').catch(problem));
   $('chat-ring-decline').addEventListener('click', () => void respondToCall(ringing, 'decline').catch(problem));
+  window.callmont.onCallAlertAnswer(({ id, callId, action }) => {
+    if (ringing?.id === id && ringing.call.id === callId) void respondToCall(ringing, action).catch(problem);
+  });
   $('chat-compose').addEventListener('submit', (event) => {
     event.preventDefault();
     const input = $('chat-input');
@@ -439,6 +578,9 @@ const chats = (() => {
 
   return {
     reset,
+    showInvite,
+    endInvite,
+    voiceChanged,
     start(profile, id) {
       reset();
       user = profile;

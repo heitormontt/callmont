@@ -9,11 +9,13 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { _electron: electron } = require('playwright-core');
 const { createAccountsServer } = require('../src/accounts-server.cjs');
 const { createConversationMedia } = require('../src/conversation-media.cjs');
+const { createBroker } = require('../src/server.cjs');
 
 const root = path.resolve(__dirname, '..');
 const demo = [
   ['Ana Lima', 'analima'], ['Bia Souza', 'biasouza'], ['Cris Santos', 'crissantos'], ['Dani Melo', 'danimelo'],
 ].map(([name, handle]) => ({ name, handle, email: handle + '@example.test', password: 'senha-de-teste-local' }));
+demo[0].photo = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQ36JUuv+BiOh/AAA=';
 
 async function run() {
   const temp = await fs.realpath(tmpdir());
@@ -34,6 +36,8 @@ async function run() {
   void voiceExit.catch(() => {});
   const media = createConversationMedia({ LIVEKIT_URL: 'ws://' + local, LIVEKIT_API_KEY: mediaKey, LIVEKIT_API_SECRET: mediaSecret });
   const server = createAccountsServer({ database: path.join(scratch, 'accounts.sqlite'), media });
+  const inviteUrl = 'http://127.0.0.1:' + (port + 3);
+  const inviteServer = createBroker({ key: mediaKey, secret: mediaSecret, livekitUrl: 'ws://' + local, publicUrl: inviteUrl });
   const windows = new Set();
   let failSend = false;
   const [handle] = server.listeners('request');
@@ -117,6 +121,64 @@ async function run() {
       document.getElementById('participant-count')?.textContent === String(n), num, { timeout: 24000 })));
   }
 
+  async function compactWindow(client) {
+    const native = await client.app.browserWindow(client.page);
+    const compact = await native.evaluate((window) => { window.setSize(760, 570); return window.getContentSize(); });
+    await client.page.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, compact);
+    return native;
+  }
+
+  async function shareTestScreen(page) {
+    await page.evaluate(() => {
+      navigator.mediaDevices.getDisplayMedia = async ({ audio }) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1280;
+        canvas.height = 720;
+        const paint = canvas.getContext('2d');
+        let frame = 0;
+        const draw = () => {
+          paint.fillStyle = '#102a34';
+          paint.fillRect(0, 0, 1280, 720);
+          paint.fillStyle = '#6ef0f6';
+          paint.fillRect(92, 240, 82, 7);
+          paint.fillStyle = '#f1f6fc';
+          paint.font = '700 65px Segoe UI';
+          paint.fillText('Apresentação de teste', 90, 340);
+          paint.fillStyle = '#a6b5ca';
+          paint.font = '31px Segoe UI';
+          paint.fillText('Tela compartilhada pelo Callmont', 94, 405);
+          paint.fillStyle = '#6ef0f6';
+          paint.fillRect(92, 542, 20 + frame++ % 130, 5);
+        };
+        draw();
+        const stream = canvas.captureStream(30);
+        const feed = setInterval(draw, 33);
+        const video = stream.getVideoTracks()[0];
+        const stop = video.stop.bind(video);
+        let sound;
+        if (audio) {
+          sound = new AudioContext();
+          const output = sound.createMediaStreamDestination();
+          const oscillator = sound.createOscillator();
+          oscillator.frequency.value = 440;
+          const volume = sound.createGain();
+          volume.gain.value = .025;
+          oscillator.connect(volume).connect(output);
+          oscillator.start();
+          await sound.resume();
+          stream.addTrack(output.stream.getAudioTracks()[0]);
+        }
+        video.stop = () => { clearInterval(feed); if (sound) void sound.close(); stop(); };
+        return stream;
+      };
+    });
+    await page.locator('#share-screen').click();
+    await page.locator('.source[data-screen="true"]').first().click();
+    await page.locator('#share-audio').check();
+    await page.locator('#start-capture').click();
+    await page.locator('#capture').waitFor({ state: 'hidden' });
+  }
+
   try {
     let ready = false;
     for (let attempt = 0; attempt < 50 && voice.exitCode === null; attempt += 1) {
@@ -150,15 +212,29 @@ async function run() {
     await b.page.locator('#chat-ring-name').getByText('Ana Lima', { exact: true }).waitFor();
     await a.page.locator('#chat-call-cancel').click();
     await b.page.locator('#chat-messages').getByText('Chamada cancelada').waitFor();
+    const original = await b.app.browserWindow(b.page);
+    await original.evaluate((window) => window.minimize());
+    await a.page.locator('#chat-input').fill('Rascunho durante a chamada');
+    const popupEvent = b.app.waitForEvent('window', { predicate: (window) => window !== b.page });
     await a.page.locator('#chat-call').click();
-    await b.page.locator('#chat-ring').waitFor();
-    await screenshot(b.page, 'chamada-recebida');
-    await b.page.locator('#chat-ring-accept').click();
+    const popup = await popupEvent;
+    await popup.locator('#caller-name').getByText('Ana Lima', { exact: true }).waitFor();
+    assert.equal(await popup.locator('#caller-handle').innerText(), '@analima');
+    assert(await popup.locator('#caller-photo img').count());
+    assert(await original.evaluate((window) => window.isMinimized()));
+    const floating = await b.app.browserWindow(popup);
+    assert(await floating.evaluate((window) => window.isAlwaysOnTop()));
+    await screenshot(popup, 'chamada-recebida');
+    await popup.locator('#accept').click();
     await participants(2, a.page, b.page);
+    assert.equal(await original.evaluate((window) => window.isMinimized()), false);
+    assert.match(a.page.url(), /social.html$/);
+    assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
     await screenshot(a.page, 'chamada-individual');
     await a.page.locator('#leave-room').click();
     await a.page.locator('#chat-messages').getByText('Chamada encerrada').waitFor();
-    await b.page.locator('#chat-thread').waitFor({ timeout: 18000 });
+    await b.page.locator('#voice-controls').waitFor({ state: 'hidden', timeout: 18000 });
+    assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
 
     await a.page.locator('#new-group').click();
     await a.page.locator('#group-name').fill('Amigos da noite');
@@ -183,9 +259,52 @@ async function run() {
     await c.page.getByRole('button', { name: 'Entrar na chamada' }).click();
     await participants(3, a.page, b.page, c.page);
     await screenshot(a.page, 'chamada-grupo');
+    await compactWindow(c);
+    await shareTestScreen(a.page);
+    await b.page.waitForFunction(() => document.getElementById('screen-video').videoWidth > 0);
+    await c.page.waitForFunction(() => document.getElementById('screen-video').videoWidth > 0);
+    await b.page.waitForFunction(async () => {
+      const audio = [...audioElements.values()].find(({ source }) => source === 'screen_share_audio');
+      const report = await audio?.track.getRTCStatsReport();
+      return [...(report?.values() || [])].some((stat) => stat.type === 'inbound-rtp' && stat.packetsReceived > 0);
+    });
+    assert(await b.page.locator('#screen-volume').isVisible());
+    assert(await b.page.locator('#chat-input').isVisible());
+    await send(b.page, 'A transmissão está aparecendo no chat.');
+    await a.page.locator('#chat-messages').getByText('A transmissão está aparecendo no chat.').waitFor();
+    await b.page.locator('#screen-details').getByText(/fps/).waitFor();
+    assert(await c.page.locator('#leave-room').evaluate((button) => button.getBoundingClientRect().bottom <= innerHeight));
+    await screenshot(b.page, 'transmissao-1180');
+    await screenshot(c.page, 'transmissao-760');
+    const stageWidth = await b.page.locator('#stage').evaluate((stage) => stage.clientWidth);
+    await b.page.locator('#focus-transmission').click();
+    assert(await b.page.locator('#stage').evaluate((stage) => stage.clientWidth) > stageWidth);
+    await b.page.locator('#focus-transmission').click();
+    await b.page.locator('#expand').click();
+    await b.page.waitForFunction(() => document.fullscreenElement?.id === 'stage');
+    await b.page.locator('#expand').click();
+    await b.page.waitForFunction(() => !document.fullscreenElement);
+    await c.page.getByRole('button', { name: 'Ver chat' }).click();
+    assert(await c.page.locator('#chat-input').isVisible());
+    assert(await c.page.locator('#share-screen').isVisible());
+    await send(c.page, 'Também funciona na janela menor.');
+    await b.page.locator('#chat-messages').getByText('Também funciona na janela menor.').waitFor();
+    await c.page.getByRole('button', { name: 'Ver transmissão' }).click();
+    await a.page.locator('#share-screen').click();
+    await c.page.locator('#screen-video').waitFor({ state: 'hidden' });
     const activeCall = (await api('conversations/' + group.id, { token: ana.token })).call.id;
     await c.page.locator('#leave-room').click();
-    await c.page.locator('#chat-thread').waitFor();
+    await c.page.locator('#voice-controls').waitFor({ state: 'hidden' });
+    inviteServer.listen(port + 3, '127.0.0.1');
+    await once(inviteServer, 'listening');
+    const legacy = await fetch(inviteUrl + '/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Teste', title: 'Conversa por convite' }) }).then((response) => response.json());
+    const deepLink = `telemont://join?server=${encodeURIComponent(inviteUrl)}&room=${legacy.id}`;
+    await c.app.evaluate(({ app }, url) => app.emit('second-instance', {}, [url]), deepLink);
+    await c.page.locator('#legacy-enter').click();
+    await participants(1, c.page);
+    assert.match(c.page.url(), /social.html$/);
+    await c.page.locator('#leave-room').click();
+    await c.page.locator('#legacy-join').waitFor({ state: 'hidden' });
     await participants(2, a.page, b.page);
     await b.page.locator('#leave-room').click();
     await participants(1, a.page);
@@ -197,11 +316,13 @@ async function run() {
     c = await launch(demo[2], false);
     await openChat(c.page, 'Amigos da noite');
     await c.page.locator('#chat-messages').getByText('Agora temos um lugar para conversar sempre.').waitFor();
-    const native = await c.app.browserWindow(c.page);
-    const compact = await native.evaluate((window) => { window.setSize(760, 570); return window.getContentSize(); });
-    await c.page.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, compact);
-    assert(await c.page.locator('#chat-send').evaluate((button) => button.getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth));
+    await compactWindow(c);
     await screenshot(c.page, 'chat-grupo-760');
+    const roomFit = await c.page.locator('#chat-send').evaluate((button) => ({
+      bottom: Math.round(button.getBoundingClientRect().bottom), height: innerHeight,
+      width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
+    }));
+    assert(roomFit.bottom <= roomFit.height && roomFit.scrollWidth <= roomFit.width, JSON.stringify(roomFit));
     await c.page.locator('#chat-call').click();
     await c.page.locator('#in-call').waitFor();
     const nextCall = (await api('conversations/' + group.id, { token: ana.token })).call.id;
@@ -214,6 +335,10 @@ async function run() {
     if (server.listening) {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
+    }
+    if (inviteServer.listening) {
+      inviteServer.closeAllConnections();
+      await new Promise((resolve) => inviteServer.close(resolve));
     }
     if (voice.exitCode === null) voice.kill();
     await voiceExit.catch(() => {});
