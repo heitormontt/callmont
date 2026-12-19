@@ -87,6 +87,7 @@ async function run() {
       navigator.mediaDevices.getUserMedia = async () => context.createMediaStreamDestination().stream;
     });
     if (login) {
+      await page.locator('#auth-enter').click();
       await page.locator('#auth-email').fill(profile.email);
       await page.locator('#auth-password').fill(profile.password);
       await page.locator('#auth-submit').click();

@@ -115,6 +115,31 @@ function showMode(next, focus = false) {
   if (focus) $('auth-title').focus();
 }
 
+const reduceAuthMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+function showAuthView(formOpen, focus = false) {
+  const mark = $('auth-mark');
+  const before = focus && !reduceAuthMotion.matches ? mark.getBoundingClientRect() : null;
+  for (const animation of mark.getAnimations()) animation.cancel();
+
+  if (formOpen) mark.classList.remove('auth-mark-intro');
+  $('auth').classList.toggle('auth-form-open', formOpen);
+  $('auth-welcome').hidden = formOpen;
+  $('auth-panel').hidden = !formOpen;
+  if (focus) $(formOpen ? 'auth-email' : 'auth-enter').focus();
+
+  if (before) {
+    const after = mark.getBoundingClientRect();
+    const x = before.left - after.left;
+    const y = before.top - after.top;
+    const scale = before.width / after.width;
+    mark.animate([
+      { transform: 'translate(' + x + 'px, ' + y + 'px) scale(' + scale + ')' },
+      { transform: 'none' },
+    ], { duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  }
+}
+
 function showAuth({ error, reconnect = false } = {}) {
   if (callVoice.state()?.conversationId) void callVoice.leave();
   chats.reset();
@@ -127,7 +152,11 @@ function showAuth({ error, reconnect = false } = {}) {
   $('workspace').hidden = true;
   delete $('workspace').dataset.guest;
   $('startup').hidden = true;
-  $('auth').hidden = false;
+  const auth = $('auth');
+  const formOpen = !auth.hidden && !$('auth-panel').hidden;
+  if (auth.hidden) $('auth-mark').classList.toggle('auth-mark-intro', !reduceAuthMotion.matches);
+  auth.hidden = false;
+  showAuthView(formOpen);
   $('auth-password').value = '';
   $('retry-session').hidden = !reconnect;
   showMode('login');
@@ -185,6 +214,22 @@ function handleError(error, field) {
   else message(field, error.message);
 }
 
+$('auth-mark').addEventListener('animationend', (event) => {
+  if (event.animationName === 'auth-mark-reveal') event.currentTarget.classList.remove('auth-mark-intro');
+});
+reduceAuthMotion.addEventListener('change', ({ matches }) => {
+  if (!matches) return;
+  const mark = $('auth-mark');
+  mark.classList.remove('auth-mark-intro');
+  for (const animation of mark.getAnimations()) animation.cancel();
+});
+$('auth-enter').addEventListener('click', () => showAuthView(true, true));
+$('auth-back').addEventListener('click', () => {
+  $('auth-password').value = '';
+  if (mode === 'register') showMode('login');
+  else setPasswordVisibility(false);
+  showAuthView(false, true);
+});
 $('show-login').addEventListener('click', () => showMode('login', true));
 $('show-register').addEventListener('click', () => showMode('register', true));
 $('toggle-auth-password').addEventListener('click', () => setPasswordVisibility($('auth-password').type === 'password'));
@@ -204,6 +249,7 @@ $('auth-form').addEventListener('submit', async (event) => {
   const buttonText = button.firstElementChild;
   const previousLabel = buttonText.textContent;
   button.disabled = true;
+  $('auth-back').disabled = true;
   buttonText.textContent = operation === 'register' ? 'Criando conta…' : 'Entrando…';
   $('show-register').disabled = true;
   $('show-login').disabled = true;
@@ -222,6 +268,7 @@ $('auth-form').addEventListener('submit', async (event) => {
     if (/endereço|conectar/i.test(error.message)) $('service-options').open = true;
   } finally {
     button.disabled = false;
+    $('auth-back').disabled = false;
     buttonText.textContent = previousLabel;
     $('show-register').disabled = false;
     $('show-login').disabled = false;

@@ -113,7 +113,9 @@ function startBrandSignal(canvas, {
   resize();
 }
 
-startBrandSignal(document.getElementById('login-signal'));
+startBrandSignal(document.getElementById('login-signal'), {
+  anchorX: .46, anchorY: .47, stretch: 1.18, intensity: .74,
+});
 const ambientSignal = {
   stretch: 1.48,
   intensity: .62,

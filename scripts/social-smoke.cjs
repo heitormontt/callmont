@@ -19,6 +19,7 @@ async function status(page, selector, text) {
 
 async function openAccount(context, user, photo) {
   const page = context.page;
+  if (await page.locator('#auth-enter').isVisible()) await page.locator('#auth-enter').click();
   await page.locator('#show-register').click();
   await page.locator('#auth-name').fill(user.name);
   await page.locator('#auth-handle').fill('@' + user.handle);
@@ -29,7 +30,15 @@ async function openAccount(context, user, photo) {
     await page.locator('#register-avatar img').waitFor();
   }
   await page.locator('#auth-submit').click();
-  await status(page, '#page-title', 'Conversas');
+  try { await status(page, '#page-title', 'Conversas'); }
+  catch (error) {
+    const reason = await page.evaluate(() => {
+      const authError = document.getElementById('auth-error');
+      if (!authError.hidden) return authError.textContent;
+      return [...document.querySelectorAll('#auth-form :invalid')].map((field) => field.id).join(', ');
+    });
+    throw new Error('A conta de teste não abriu a tela de conversas. ' + reason, { cause: error });
+  }
   await status(page, '#account-handle', '@' + user.handle);
   await page.locator('#nav-friends').click();
 }
@@ -40,12 +49,16 @@ async function verifyLogin({ app, page }, screenshot) {
   const frame = () => canvas.evaluate((element) => element.toDataURL());
   const nextPaint = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
-  await status(page, '#auth-title', 'Entrar');
+  await status(page, '#auth-welcome h1', 'Callmont');
   await canvas.waitFor();
   assert.equal(await page.locator('#toggle-login-motion').count(), 0);
   const firstFrame = await frame();
   await page.waitForFunction((initial) => document.getElementById('login-signal').toDataURL() !== initial, firstFrame);
-  await screenshot(page, 'login');
+  const mark = page.locator('#auth-mark');
+  await mark.evaluate((element) => Promise.all(
+    element.getAnimations({ subtree: true }).map((animation) => animation.finished),
+  ));
+  await screenshot(page, 'boas-vindas');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await nextPaint();
@@ -54,10 +67,28 @@ async function verifyLogin({ app, page }, screenshot) {
   assert.equal(await frame(), accessibleFrame, 'O modo de movimento reduzido deve ser estático.');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.waitForFunction((initial) => document.getElementById('login-signal').toDataURL() !== initial, accessibleFrame);
+  assert.equal(await mark.evaluate((element) => element.getAnimations({ subtree: true }).length), 0,
+    'A logo não deve tocar novamente ao reativar o movimento de fundo.');
 
+  const enter = page.locator('#auth-enter');
   const email = page.locator('#auth-email');
   const password = page.locator('#auth-password');
+  await email.waitFor({ state: 'hidden' });
+  await enter.focus();
+  await page.keyboard.press('Enter');
+  await status(page, '#auth-title', 'Entrar');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'auth-email');
+  await screenshot(page, 'login');
+
+  await password.fill('senha-incorreta');
   await email.focus();
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'auth-back');
+  await page.keyboard.press('Enter');
+  await email.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'auth-enter');
+  await page.keyboard.press('Enter');
+  assert.equal(await password.inputValue(), '');
   await page.keyboard.press('Tab');
   assert(await password.evaluate((input) => input === document.activeElement));
   await password.fill('senha-incorreta');
@@ -147,7 +178,7 @@ async function run() {
     await once(server, 'listening');
     let ana = await launch(accounts[0]);
     assert.equal(await ana.page.title(), 'Callmont');
-    await ana.page.locator('#auth-submit').waitFor();
+    await ana.page.locator('#auth-enter').waitFor();
     assert(await ana.page.locator('.brand img').evaluate((image) => image.complete && image.naturalWidth > 0));
     await verifyLogin(ana, screenshot);
     let bia = await launch(accounts[1]);
@@ -222,9 +253,11 @@ async function run() {
     assert(oldSession && !/^[A-Za-z0-9_-]{43}$/.test(oldSession));
     await ana.page.locator('#open-profile').click();
     await ana.page.locator('#logout').click();
-    await status(ana.page, '#auth-title', 'Entrar');
+    await ana.page.locator('#auth-enter').waitFor();
+    await ana.page.locator('#auth-email').waitFor({ state: 'hidden' });
     await close(ana);
     ana = await launch(accounts[0]);
+    await ana.page.locator('#auth-enter').click();
     await status(ana.page, '#auth-title', 'Entrar');
     await ana.page.locator('#auth-email').fill(accounts[0].email);
     await ana.page.locator('#auth-password').fill(accounts[0].password);

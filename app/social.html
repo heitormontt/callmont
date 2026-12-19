@@ -54,73 +54,88 @@
   <main id="startup" class="startup" aria-live="polite">Carregando sua conta…</main>
 
   <main id="auth" class="auth" hidden>
-    <div class="welcome">
-      <div class="welcome-art" aria-hidden="true">
-        <canvas id="login-signal" width="560" height="480"></canvas>
-        <img src="icon.png" alt="" fetchpriority="high">
-      </div>
-      <div class="welcome-copy">
-        <h2>Amigos e salas de voz</h2>
-        <p>Encontre seus amigos pelo @ e convide-os para uma sala.</p>
-      </div>
-    </div>
+    <canvas id="login-signal" class="auth-signal" aria-hidden="true"></canvas>
+    <div class="auth-content">
+      <svg id="auth-mark" class="auth-mark" viewBox="0 0 492 332" aria-hidden="true">
+        <defs>
+          <path id="auth-handset" fill-rule="evenodd"
+            d="M54 148H121C132 148 139 155 139 166V181C139 193 147 201 159 201H333C345 201 352 193 352 181V166C352 155 359 148 370 148H438C451 148 458 157 457 171C455 202 434 228 401 238C385 243 368 245 351 245H141C124 245 107 243 91 238C58 228 37 202 35 171C34 157 41 148 54 148Z
+               M108 189a19 19 0 1 0-38 0 19 19 0 1 0 38 0Z M421 189a19 19 0 1 0-38 0 19 19 0 1 0 38 0Z"/>
+          <mask id="auth-mark-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="492" height="332">
+            <rect width="492" height="332" fill="#fff"/>
+            <use href="#auth-handset" fill="#000"/>
+          </mask>
+        </defs>
+        <path class="auth-mark-body" mask="url(#auth-mark-cutout)"
+          d="M0 75C0 33 29 0 69 0C91 0 110 10 128 27L239 124Q246 131 253 124L364 27C382 10 401 0 423 0C463 0 492 33 492 75V321Q492 332 481 332H411Q400 332 400 321V233H92V321Q92 332 81 332H11Q0 332 0 321Z"/>
+        <use class="auth-mark-handset" href="#auth-handset"/>
+      </svg>
 
-    <section class="auth-panel glass" aria-labelledby="auth-title">
-      <h1 id="auth-title" tabindex="-1">Entrar</h1>
-      <form id="auth-form">
-        <div id="register-fields" class="register-fields" hidden>
-          <div>
-            <label for="auth-name">Nome de exibição</label>
-            <input id="auth-name" class="field" maxlength="48" minlength="2" autocomplete="nickname" disabled required>
-          </div>
-          <div>
-            <label for="auth-handle">Nome de usuário</label>
-            <input id="auth-handle" class="field" placeholder="@seu_usuario" autocomplete="username" maxlength="25" aria-describedby="handle-hint" spellcheck="false" disabled required>
-            <p class="hint" id="handle-hint">3–24 caracteres. Letras sem acento, números ou _.</p>
-          </div>
+      <div id="auth-welcome" class="auth-welcome">
+        <h1>Callmont</h1>
+        <button id="auth-enter" class="button auth-action" type="button" aria-controls="auth-panel">Entrar</button>
+      </div>
+
+      <section id="auth-panel" class="auth-panel glass" aria-labelledby="auth-title" hidden>
+        <div class="auth-panel-heading">
+          <h1 id="auth-title" tabindex="-1">Entrar</h1>
+          <button id="auth-back" class="button quiet auth-back" type="button">Voltar</button>
         </div>
-        <div class="auth-credentials">
-          <div>
-            <label for="auth-email">E-mail</label>
-            <input id="auth-email" class="field" type="email" autocomplete="email" placeholder="nome@exemplo.com" maxlength="254" required>
-          </div>
-          <div>
-            <label for="auth-password">Senha</label>
-            <div class="auth-password-field">
-              <input id="auth-password" class="field" type="password" autocomplete="current-password" maxlength="128" aria-describedby="password-hint" required>
-              <button class="button quiet auth-password-toggle" id="toggle-auth-password" type="button" aria-label="Mostrar senha" aria-controls="auth-password">
-                <svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>
-              </button>
+        <form id="auth-form">
+          <div id="register-fields" class="register-fields" hidden>
+            <div>
+              <label for="auth-name">Nome de exibição</label>
+              <input id="auth-name" class="field" maxlength="48" minlength="2" autocomplete="nickname" disabled required>
             </div>
-            <p class="hint" id="password-hint" hidden>Use pelo menos 8 caracteres.</p>
+            <div>
+              <label for="auth-handle">Nome de usuário</label>
+              <input id="auth-handle" class="field" placeholder="@seu_usuario" autocomplete="username" maxlength="25" aria-describedby="handle-hint" spellcheck="false" disabled required>
+              <p class="hint" id="handle-hint">3–24 caracteres. Letras sem acento, números ou _.</p>
+            </div>
           </div>
-        </div>
-
-        <div id="register-photo" class="photo-row" hidden>
-          <div id="register-avatar" class="avatar large" aria-hidden="true"><svg class="icon"><use href="#i-person"></use></svg></div>
-          <div>
-            <button id="choose-register-photo" type="button" class="button secondary"><svg class="icon"><use href="#i-photo"></use></svg>Adicionar foto</button>
-            <button id="remove-register-photo" type="button" class="button quiet" hidden>Remover</button>
-            <input type="file" id="register-file" accept="image/jpeg,image/png,image/webp" hidden>
+          <div class="auth-credentials">
+            <div>
+              <label for="auth-email">E-mail</label>
+              <input id="auth-email" class="field" type="email" autocomplete="email" placeholder="nome@exemplo.com" maxlength="254" required>
+            </div>
+            <div>
+              <label for="auth-password">Senha</label>
+              <div class="auth-password-field">
+                <input id="auth-password" class="field" type="password" autocomplete="current-password" maxlength="128" aria-describedby="password-hint" required>
+                <button class="button quiet auth-password-toggle" id="toggle-auth-password" type="button" aria-label="Mostrar senha" aria-controls="auth-password">
+                  <svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>
+                </button>
+              </div>
+              <p class="hint" id="password-hint" hidden>Use pelo menos 8 caracteres.</p>
+            </div>
           </div>
-        </div>
 
-        <p id="auth-error" class="message error" role="alert" hidden></p>
-        <button id="auth-submit" class="button primary auth-submit" type="submit"><span>Entrar</span></button>
-        <button type="button" id="retry-session" class="button secondary" hidden>Reconectar sessão</button>
+          <div id="register-photo" class="photo-row" hidden>
+            <div id="register-avatar" class="avatar large" aria-hidden="true"><svg class="icon"><use href="#i-person"></use></svg></div>
+            <div>
+              <button id="choose-register-photo" type="button" class="button secondary"><svg class="icon"><use href="#i-photo"></use></svg>Adicionar foto</button>
+              <button id="remove-register-photo" type="button" class="button quiet" hidden>Remover</button>
+              <input type="file" id="register-file" accept="image/jpeg,image/png,image/webp" hidden>
+            </div>
+          </div>
 
-        <div class="auth-alternate">
-          <p id="auth-to-register">Primeira vez no Callmont? <button id="show-register" class="auth-text-button" type="button">Criar conta</button></p>
-          <p id="auth-to-login" hidden>Já tem uma conta? <button id="show-login" class="auth-text-button" type="button">Entrar</button></p>
-        </div>
+          <p id="auth-error" class="message error" role="alert" hidden></p>
+          <button id="auth-submit" class="button auth-action auth-submit" type="submit"><span>Entrar</span></button>
+          <button type="button" id="retry-session" class="button secondary" hidden>Reconectar sessão</button>
 
-        <details id="service-options" class="service-options">
-          <summary><svg class="icon"><use href="#i-settings"></use></svg>Serviço de contas<svg class="icon service-chevron"><use href="#i-down"></use></svg></summary>
-          <label for="service-url">Endereço do serviço</label>
-          <input id="service-url" class="field" type="url" autocomplete="off" placeholder="https://contas.exemplo.com" spellcheck="false" required>
-        </details>
-      </form>
-    </section>
+          <div class="auth-alternate">
+            <p id="auth-to-register">Primeira vez no Callmont? <button id="show-register" class="auth-text-button" type="button">Criar conta</button></p>
+            <p id="auth-to-login" hidden>Já tem uma conta? <button id="show-login" class="auth-text-button" type="button">Entrar</button></p>
+          </div>
+
+          <details id="service-options" class="service-options">
+            <summary><svg class="icon"><use href="#i-settings"></use></svg>Serviço de contas<svg class="icon service-chevron"><use href="#i-down"></use></svg></summary>
+            <label for="service-url">Endereço do serviço</label>
+            <input id="service-url" class="field" type="url" autocomplete="off" placeholder="https://contas.exemplo.com" spellcheck="false" required>
+          </details>
+        </form>
+      </section>
+    </div>
   </main>
 
   <main id="workspace" class="workspace signal-background" hidden>
