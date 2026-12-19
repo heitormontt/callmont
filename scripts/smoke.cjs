@@ -1,16 +1,19 @@
 const assert = require('node:assert/strict');
 const { _electron: electron } = require('playwright-core');
 const { resolve } = require('node:path');
+const { tmpdir } = require('node:os');
+const fs = require('node:fs/promises');
 const { openMonitorProbe, closeMonitorProbe, verifyMonitorProbe } = require('./monitor-probe.cjs');
 
 const apps = [];
 const windows = [];
 const root = resolve(__dirname, '..');
-const output = resolve(root, '..');
+const output = process.env.CALLMONT_QA_SCREENSHOTS || resolve(root, '..');
+let profiles;
 let host;
 
 async function launch(name, fakeMic = false) {
-  const flags = [root, `--user-data-dir=${resolve(output, 'test-' + name)}`];
+  const flags = [root, `--user-data-dir=${resolve(profiles, name)}`];
   if (fakeMic) flags.push('--use-fake-device-for-media-stream');
   const executablePath = process.env.TELEMONT_TEST_EXE || require('electron');
   if (process.env.TELEMONT_TEST_EXE) flags.shift();
@@ -139,14 +142,33 @@ async function capture(host, guests, probe) {
 }
 
 async function run() {
+  profiles = await fs.mkdtemp(resolve(await fs.realpath(tmpdir()), 'callmont-voz-'));
+  await fs.mkdir(output, { recursive: true });
   const internetInvite = process.env.TELEMONT_TEST_INVITE;
   if (internetInvite) {
     assert.equal(new URL(internetInvite).protocol, 'https:');
     host = await join('Anfitriã', internetInvite);
   } else {
     host = await launch('Anfitriã', process.env.TELEMONT_FAKE_MICS === '1');
+    await host.locator('#tab-create').focus();
+    await host.keyboard.press('ArrowRight');
+    assert.equal(await host.locator('#tab-join').getAttribute('aria-selected'), 'true');
+    await host.screenshot({ path: resolve(output, 'voz-entrar.png') });
+    await host.keyboard.press('ArrowLeft');
+    assert.equal(await host.locator('#tab-create').getAttribute('aria-selected'), 'true');
     await host.locator('#room-name').fill('Sala de teste Callmont');
     await host.screenshot({ path: resolve(output, 'telemont-home.png') });
+    await host.locator('#open-settings').click();
+    await host.locator('#settings').waitFor();
+    await host.screenshot({ path: resolve(output, 'voz-audio.png') });
+    await host.keyboard.press('Escape');
+    await host.locator('#settings').waitFor({ state: 'hidden' });
+    const nativeWindow = await apps[0].browserWindow(host);
+    const content = await nativeWindow.evaluate((window) => { window.setSize(760, 570); return window.getContentSize(); });
+    await host.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, content);
+    assert(await host.locator('#submit-room').evaluate((button) => button.getBoundingClientRect().bottom <= innerHeight));
+    await host.screenshot({ path: resolve(output, 'voz-760.png') });
+    await nativeWindow.evaluate((window) => window.setSize(1180, 790));
     await connect(host);
   }
   const url = internetInvite || await host.evaluate(() => metadata.invite);
@@ -183,6 +205,13 @@ async function run() {
     console.log('Faixas dos microfones recebidas e estado de mudo propagado.');
   }
   await host.screenshot({ path: resolve(output, 'telemont-call.png') });
+  const nativeWindow = await apps[0].browserWindow(host);
+  const content = await nativeWindow.evaluate((window) => { window.setSize(760, 570); return window.getContentSize(); });
+  await host.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, content);
+  assert(await host.locator('#leave-room').evaluate((button) =>
+    button.getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth));
+  await host.screenshot({ path: resolve(output, 'chamada-760.png') });
+  await nativeWindow.evaluate((window) => window.setSize(1180, 790));
   if (internetInvite || process.env.TELEMONT_SKIP_SCREEN !== '1') {
     try {
       let probe;
@@ -221,4 +250,10 @@ run().catch(async (error) => {
     console.error(JSON.stringify(data));
   }
   process.exitCode = 1;
-}).finally(() => Promise.allSettled(apps.reverse().map((app) => app.close())));
+}).finally(async () => {
+  await Promise.allSettled(apps.reverse().map((app) => app.close()));
+  if (profiles) {
+    assert.equal(resolve(profiles, '..'), await fs.realpath(tmpdir()));
+    await fs.rm(profiles, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

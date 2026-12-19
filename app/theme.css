@@ -1,0 +1,133 @@
+@font-face {
+  font-family: Manrope;
+  src: url(Manrope.woff2) format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --canvas: #010101;
+  --header: #111824;
+  --rail: #0b141d;
+  --surface: #10232dd4;
+  --raised: #19303bd9;
+  --line: #2b434f;
+  --text: #f1f6fc;
+  --muted: #a6b5ca;
+  --cyan: #6ef0f6;
+  --cyan-hover: #a9f9fb;
+  --cyan-tint: #12323dda;
+  --ink: #0b2731;
+  --error: #ffb6b6;
+  --field: #07121ed1;
+  --field-edge: #5a7c90;
+  --top-height: 66px;
+  --glass-blur: 12px;
+  --glass-edge: #55818d;
+  --glass-border: #55818d99 #42647180 #38566499;
+  --glass-fill: linear-gradient(125deg, #153641aa, #101d28c9 68%, #0b1822bf);
+  --glass-matte: linear-gradient(163deg, #172732ce, #080e16e8 59%);
+  --glass-reflection: radial-gradient(ellipse 96% 126px at 94% 2%, #3b6d7c70, transparent 100%),
+    linear-gradient(155deg, #111d278e 5%, #0e1d289c 72%, #0a131cbb);
+  --wave-height: 620px;
+  scrollbar-color: #45566f var(--rail);
+  scrollbar-width: thin;
+  font: 550 14px/1.5 Manrope, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-width: 0; color: var(--text); background: var(--canvas); accent-color: var(--cyan); }
+::selection { color: var(--ink); background: var(--cyan); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+h1, h2, h3, p, ul { margin: 0; }
+h1, h2, h3 { line-height: 1.16; letter-spacing: -.025em; font-weight: 800; }
+p { color: var(--muted); }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .58; }
+.sprite { position: absolute; width: 0; height: 0; }
+.icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.knob { fill: var(--header); }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; letter-spacing: -.035em; }
+.brand img { width: 36px; height: 36px; object-fit: contain; border-radius: 8px; }
+
+.button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 780;
+  white-space: nowrap;
+  transition: background-color 140ms, border-color 140ms;
+}
+.button .icon { width: 18px; height: 18px; }
+.primary { background: var(--cyan); color: var(--ink); }
+.primary:hover:not(:disabled) { background: var(--cyan-hover); }
+.secondary { background: var(--raised); border-color: var(--line); }
+.secondary:hover:not(:disabled) { background: #264652; border-color: #567b90; }
+.quiet { color: var(--muted); }
+.quiet:hover:not(:disabled) { background: var(--raised); color: var(--text); }
+
+.field {
+  width: 100%;
+  min-width: 0;
+  min-height: 43px;
+  padding: 9px 12px;
+  border: 1px solid var(--field-edge);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--field);
+  caret-color: var(--cyan);
+}
+input::placeholder { color: #92a8bd; }
+.field:hover:not(:disabled) { border-color: #759aad; }
+.field:focus-visible { border-color: var(--cyan); }
+
+.glass {
+  border: 1px solid;
+  border-color: var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass-fill);
+  box-shadow: inset 0 1px #c1f8ff10;
+  backdrop-filter: blur(var(--glass-blur)) brightness(1.16);
+}
+.glass-dialog {
+  --glass-fill: linear-gradient(146deg, #18313deb, #0b151fee 71%);
+  --glass-border: var(--glass-edge) #426471b3 #385664b3;
+  color: var(--text);
+}
+.glass-dialog::backdrop { background: #050910a8; }
+
+.signal-background {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(transparent 48%, var(--canvas)) top / 100% var(--wave-height) no-repeat,
+    linear-gradient(156deg, #061017, #0a2129 32%, #040d12 62%, transparent 82%)
+      top / 100% var(--wave-height) no-repeat var(--canvas);
+}
+.ambient-signal {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  width: 100%;
+  height: min(100%, var(--wave-height));
+  opacity: var(--signal-opacity, 1);
+  pointer-events: none;
+  mask-image: linear-gradient(#000 15%, #000d 56%, transparent 98%);
+}
+
+@media (max-width: 930px) {
+  :root { --glass-blur: 7px; --wave-height: 475px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button { transition: none; }
+}

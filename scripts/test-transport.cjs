@@ -7,6 +7,7 @@ const { chromium } = require('playwright-core');
 const { createBroker, mediaRoomCreator } = require('../src/server.cjs');
 
 const root = path.resolve(__dirname, '..');
+const screenshotDirectory = process.env.CALLMONT_QA_SCREENSHOTS;
 const key = 'telemont-local';
 const secret = 'local-integration-test-secret-123456789';
 const publicUrl = 'http://127.0.0.1:17979';
@@ -19,6 +20,7 @@ const start = (server, port) => new Promise((resolve, reject) => {
 });
 
 async function run() {
+  if (screenshotDirectory) await fs.mkdir(screenshotDirectory, { recursive: true });
   const temp = await fs.mkdtemp(path.resolve(root, '../transport-'));
   const config = path.join(temp, 'livekit.yaml');
   await fs.writeFile(config, `port: 17980
@@ -42,8 +44,9 @@ logging:
   let browser;
   const broker = createBroker({ ...options, createMediaRoom: mediaRoomCreator(options) });
   const files = new Map([['/', ['index.html', 'text/html']], ['/style.css', ['style.css', 'text/css']],
+    ['/theme.css', ['theme.css', 'text/css']], ['/brand-signal.js', ['brand-signal.js', 'application/javascript']],
     ['/livekit.js', ['livekit.js', 'application/javascript']], ['/renderer.js', ['renderer.js', 'application/javascript']],
-    ['/Manrope.woff2', ['Manrope.woff2', 'font/woff2']]]);
+    ['/icon.png', ['icon.png', 'image/png']], ['/Manrope.woff2', ['Manrope.woff2', 'font/woff2']]]);
   const frontend = createServer(async (req, res) => {
     const file = files.get(req.url);
     if (file) {
@@ -114,7 +117,7 @@ logging:
       await page.goto('http://127.0.0.1:17989/');
       await page.locator('#nickname').fill(name);
       if (pages.length === 1) {
-        await page.screenshot({ path: path.resolve(root, '../telemont-home.png') });
+        if (!screenshotDirectory) await page.screenshot({ path: path.resolve(root, '../telemont-home.png') });
         await page.locator('#room-name').fill('Sala de teste Callmont');
       } else {
         const invite = await pages[0].evaluate(() => metadata.invite);
@@ -130,6 +133,13 @@ logging:
     const invite = await host.evaluate(() => metadata.invite);
     const landing = await fetch(invite);
     assert(landing.ok && (await landing.text()).includes('Abrir sala no Callmont'));
+    if (screenshotDirectory) {
+      const invitePage = await context.newPage();
+      await invitePage.goto(invite);
+      await invitePage.getByRole('link', { name: 'Abrir sala no Callmont' }).waitFor();
+      await invitePage.screenshot({ path: path.join(screenshotDirectory, 'convite-web.png') });
+      await invitePage.close();
+    }
     for (const page of pages) {
       await page.waitForFunction(() => document.querySelector('#participant-count').textContent === '3' &&
         [...audioElements.values()].filter(({ source }) => source === 'microphone').length === 2);
@@ -138,8 +148,12 @@ logging:
     await host.getByRole('listitem').filter({ hasText: 'Convidado A' }).getByRole('img', { name: 'Microfone silenciado' }).waitFor();
     await guests[0].locator('#toggle-mic').click();
     console.log('Três sessões WebRTC receberam faixas de microfone sintéticas. O sinal de mudo chegou aos convidados.');
-    await host.screenshot({ path: path.resolve(root, '../telemont-call.png') });
+    if (!screenshotDirectory) await host.screenshot({ path: path.resolve(root, '../telemont-call.png') });
     await host.locator('#share-screen').click();
+    if (screenshotDirectory) {
+      await host.locator('#start-capture:enabled').waitFor();
+      await host.screenshot({ path: path.join(screenshotDirectory, 'compartilhar-tela.png') });
+    }
     await host.locator('#start-capture').click();
     await host.locator('#capture').waitFor({ state: 'hidden', timeout: 15_000 });
     for (const guest of guests) {

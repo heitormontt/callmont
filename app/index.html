@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src wss: ws: https: http:; media-src 'self' blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
   <title>Callmont</title>
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="style.css">
   <script src="livekit.js" defer></script>
   <script src="renderer.js" defer></script>
+  <script src="brand-signal.js" defer></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -36,30 +38,31 @@
     <button class="button quiet" id="open-settings"><svg class="icon"><use href="#i-settings"></use></svg>Configurações</button></div>
   </header>
 
-  <main id="home" class="home">
+  <main id="home" class="home signal-background">
+    <canvas id="room-access-signal" class="ambient-signal" aria-hidden="true"></canvas>
     <section class="welcome" aria-labelledby="welcome-title">
-      <div class="signal-art" aria-hidden="true"><svg class="signal-lines" viewBox="0 0 510 252" preserveAspectRatio="none"><ellipse cx="138" cy="126" rx="81" ry="63"/><ellipse cx="138" cy="126" rx="123" ry="83"/><ellipse cx="138" cy="126" rx="176" ry="102"/><ellipse cx="138" cy="126" rx="241" ry="121"/></svg><div class="signal-mark"><img src="icon.png" alt=""></div></div>
+      <div class="signal-art" aria-hidden="true"><img src="icon.png" alt=""></div>
       <h1 id="welcome-title">Sua sala de voz</h1>
       <p>Converse em grupo e compartilhe sua tela com áudio.</p>
     </section>
-    <section class="access" aria-label="Acessar sala">
+    <section class="access glass" aria-label="Acessar sala">
       <div class="switch" role="tablist" aria-label="Acesso à sala">
         <button id="tab-create" role="tab" aria-selected="true" aria-controls="room-form" data-mode="create">Criar sala</button>
         <button id="tab-join" role="tab" aria-selected="false" aria-controls="room-form" tabindex="-1" data-mode="join">Entrar com convite</button>
       </div>
       <form id="room-form" role="tabpanel" aria-labelledby="tab-create">
         <label for="nickname">Seu nome</label>
-        <input id="nickname" name="nickname" placeholder="Como você quer aparecer" maxlength="32" required autocomplete="nickname">
+        <input id="nickname" class="field" name="nickname" placeholder="Como você quer aparecer" maxlength="32" required autocomplete="nickname">
         <div id="create-fields">
           <label for="room-name">Nome da sala <span>Opcional</span></label>
-          <input id="room-name" placeholder="Ex. Jogatina de sexta" maxlength="64">
+          <input id="room-name" class="field" placeholder="Ex. Jogatina de sexta" maxlength="64">
           <details id="network-options">
             <summary><svg class="icon"><use href="#i-down"></use></svg> Opções de conexão</summary>
             <label for="server-url">Servidor para chamadas pela internet <span>Opcional</span></label>
-            <input id="server-url" type="url" placeholder="https://seu-servidor.com" spellcheck="false">
+            <input id="server-url" class="field" type="url" placeholder="https://seu-servidor.com" spellcheck="false">
             <div id="adapter-field" hidden>
               <label for="adapter">Rede local</label>
-              <select id="adapter"></select>
+              <select id="adapter" class="field"></select>
             </div>
             <p class="hint">Com o servidor em branco, quem recebe o convite precisa estar na sua rede local.</p>
             <button type="button" id="attach-installer" class="button quiet">Adicionar instalador ao convite</button>
@@ -68,7 +71,7 @@
         </div>
         <div id="join-fields" hidden>
           <label for="invite-url">Link do convite</label>
-          <input id="invite-url" placeholder="Cole aqui o link recebido" spellcheck="false" disabled>
+          <input id="invite-url" class="field" placeholder="Cole aqui o link recebido" spellcheck="false" disabled>
         </div>
         <button id="submit-room" class="button primary submit" type="submit"><span>Criar sala</span><svg class="icon"><use href="#i-arrow"></use></svg></button>
         <p id="home-error" class="message error" role="alert" hidden></p>
@@ -77,7 +80,8 @@
     </section>
   </main>
 
-  <main id="in-call" class="in-call" hidden>
+  <main id="in-call" class="in-call signal-background" hidden>
+    <canvas id="call-signal" class="ambient-signal" aria-hidden="true"></canvas>
     <header class="call-heading">
       <div><p id="call-status" class="scope" role="status"><span></span><b>Na sala</b></p><h1 id="call-title"></h1></div>
       <div class="room-actions">
@@ -86,8 +90,8 @@
       </div>
     </header>
     <div class="call-layout">
-      <section class="stage" id="stage" aria-label="Transmissão">
-        <div id="stage-empty" class="stage-empty"><div class="display-mark"><svg class="icon"><use href="#i-display"></use></svg></div><h2>Nenhuma tela compartilhada</h2><p>Use “Compartilhar tela” para iniciar uma transmissão.</p></div>
+      <section class="stage glass" id="stage" aria-label="Transmissão">
+        <div id="stage-empty" class="stage-empty"><h2><svg class="icon" aria-hidden="true"><use href="#i-display"></use></svg>Nenhuma tela compartilhada</h2><p>Use “Compartilhar tela” para iniciar uma transmissão.</p></div>
         <video id="screen-video" autoplay playsinline muted hidden></video>
         <div id="screen-bar" class="screen-bar" hidden>
           <div><strong id="screen-owner"></strong><span id="screen-details"></span></div>
@@ -97,13 +101,13 @@
           </div>
         </div>
       </section>
-      <aside class="people" aria-labelledby="people-title">
+      <aside class="people glass" aria-labelledby="people-title">
         <header><svg class="icon"><use href="#i-people"></use></svg><h2 id="people-title">Participantes</h2><span id="participant-count"></span></header>
         <ul id="participants"></ul>
-        <div id="stream-list" class="stream-list" hidden><label for="stream-picker">Transmissão em exibição</label><select id="stream-picker"></select></div>
+        <div id="stream-list" class="stream-list" hidden><label for="stream-picker">Transmissão em exibição</label><select id="stream-picker" class="field"></select></div>
       </aside>
     </div>
-    <footer class="call-controls">
+    <footer class="call-controls glass">
       <div class="call-buttons">
         <button id="toggle-mic" class="button secondary"><svg class="icon"><use href="#i-mic"></use></svg><span>Silenciar</span></button>
         <button id="share-screen" class="button primary"><svg class="icon"><use href="#i-screen"></use></svg><span>Compartilhar tela</span></button>
@@ -112,21 +116,21 @@
     </footer>
   </main>
 
-  <dialog id="settings" aria-labelledby="settings-title">
+  <dialog id="settings" class="glass glass-dialog" aria-labelledby="settings-title">
     <div class="dialog-head"><h2 id="settings-title">Configurações de áudio</h2><button class="button icon-only" data-close="settings" title="Fechar" aria-label="Fechar"><svg class="icon"><use href="#i-close"></use></svg></button></div>
-    <label for="microphone">Microfone</label><select id="microphone"></select>
-    <label for="speakers">Saída de áudio</label><select id="speakers"></select>
+    <label for="microphone">Microfone</label><select id="microphone" class="field"></select>
+    <label for="speakers">Saída de áudio</label><select id="speakers" class="field"></select>
     <p id="device-note" class="hint"></p>
     <button id="system-settings" class="button secondary">Permissões do Windows</button>
   </dialog>
 
-  <dialog id="capture" class="capture" aria-labelledby="capture-title">
+  <dialog id="capture" class="capture glass glass-dialog" aria-labelledby="capture-title">
     <div class="dialog-head"><h2 id="capture-title">Compartilhar tela</h2><button class="button icon-only" data-close="capture" title="Fechar" aria-label="Fechar"><svg class="icon"><use href="#i-close"></use></svg></button></div>
     <div id="sources" class="sources" role="group" aria-label="Fontes de transmissão"></div>
     <p id="capture-error" class="message error" role="alert" hidden></p>
     <div class="capture-options">
-      <div><label for="resolution">Resolução máxima</label><select id="resolution"><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K</option><option value="720">720p</option></select></div>
-      <div><label for="profile">Prioridade</label><select id="profile"><option value="motion">Movimento · até 60 fps</option><option value="detail">Nitidez · até 30 fps</option></select></div>
+      <div><label for="resolution">Resolução máxima</label><select id="resolution" class="field"><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K</option><option value="720">720p</option></select></div>
+      <div><label for="profile">Prioridade</label><select id="profile" class="field"><option value="motion">Movimento · até 60 fps</option><option value="detail">Nitidez · até 30 fps</option></select></div>
     </div>
     <label class="checkbox" for="share-audio"><input id="share-audio" type="checkbox" checked> Compartilhar áudio do sistema</label>
     <p id="share-audio-note" class="hint">O áudio do Windows acompanha a captura de um monitor.</p>
@@ -134,14 +138,14 @@
   </dialog>
 
 
-  <dialog id="invite-friend-dialog" aria-labelledby="invite-friend-title">
+  <dialog id="invite-friend-dialog" class="glass glass-dialog" aria-labelledby="invite-friend-title">
     <div class="dialog-heading">
       <h2 id="invite-friend-title">Convidar amigo</h2>
       <button class="button quiet icon-only" id="close-invite-friend" type="button" aria-label="Fechar"><svg class="icon"><use href="#i-close"></use></svg></button>
     </div>
     <form id="invite-friend-form">
       <label for="room-friend">Amigo</label>
-      <select id="room-friend" required></select>
+      <select id="room-friend" class="field" required></select>
       <p class="message error" id="call-invite-error" role="alert" hidden></p>
       <button class="button primary" id="send-call-invite" type="submit">Enviar convite</button>
     </form>

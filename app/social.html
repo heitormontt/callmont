@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Callmont</title>
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="social.css">
   <script src="social.js" defer></script>
   <script src="brand-signal.js" defer></script>
@@ -46,29 +47,29 @@
       </div>
     </div>
 
-    <section class="auth-panel" aria-labelledby="auth-title">
+    <section class="auth-panel glass" aria-labelledby="auth-title">
       <h1 id="auth-title" tabindex="-1">Entrar</h1>
       <form id="auth-form">
         <div id="register-fields" class="register-fields" hidden>
           <div>
             <label for="auth-name">Nome de exibição</label>
-            <input id="auth-name" maxlength="48" minlength="2" autocomplete="nickname" disabled required>
+            <input id="auth-name" class="field" maxlength="48" minlength="2" autocomplete="nickname" disabled required>
           </div>
           <div>
             <label for="auth-handle">Nome de usuário</label>
-            <input id="auth-handle" placeholder="@seu_usuario" autocomplete="username" maxlength="25" aria-describedby="handle-hint" spellcheck="false" disabled required>
+            <input id="auth-handle" class="field" placeholder="@seu_usuario" autocomplete="username" maxlength="25" aria-describedby="handle-hint" spellcheck="false" disabled required>
             <p class="hint" id="handle-hint">3–24 caracteres. Letras sem acento, números ou _.</p>
           </div>
         </div>
         <div class="auth-credentials">
           <div>
             <label for="auth-email">E-mail</label>
-            <input id="auth-email" type="email" autocomplete="email" placeholder="nome@exemplo.com" maxlength="254" required>
+            <input id="auth-email" class="field" type="email" autocomplete="email" placeholder="nome@exemplo.com" maxlength="254" required>
           </div>
           <div>
             <label for="auth-password">Senha</label>
             <div class="auth-password-field">
-              <input id="auth-password" type="password" autocomplete="current-password" maxlength="128" aria-describedby="password-hint" required>
+              <input id="auth-password" class="field" type="password" autocomplete="current-password" maxlength="128" aria-describedby="password-hint" required>
               <button class="button quiet auth-password-toggle" id="toggle-auth-password" type="button" aria-label="Mostrar senha" aria-controls="auth-password">
                 <svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>
               </button>
@@ -98,14 +99,14 @@
         <details id="service-options" class="service-options">
           <summary><svg class="icon"><use href="#i-settings"></use></svg>Serviço de contas<svg class="icon service-chevron"><use href="#i-down"></use></svg></summary>
           <label for="service-url">Endereço do serviço</label>
-          <input id="service-url" type="url" autocomplete="off" placeholder="https://contas.exemplo.com" spellcheck="false" required>
+          <input id="service-url" class="field" type="url" autocomplete="off" placeholder="https://contas.exemplo.com" spellcheck="false" required>
         </details>
       </form>
     </section>
   </main>
 
-  <main id="workspace" class="workspace" hidden>
-    <canvas id="friends-signal" class="friends-signal" aria-hidden="true"></canvas>
+  <main id="workspace" class="workspace signal-background" hidden>
+    <canvas id="workspace-signal" class="ambient-signal" aria-hidden="true"></canvas>
     <aside class="sidebar">
       <nav class="navigation" aria-label="Páginas">
         <button id="nav-friends" class="nav-item" type="button" aria-current="page"><svg class="icon"><use href="#i-friends"></use></svg><span>Amigos</span></button>
@@ -133,11 +134,11 @@
           <p id="social-status" class="message status" role="status" hidden></p>
 
           <section id="friends-view" aria-label="Seus amigos">
-            <div id="friend-search" class="friend-search" hidden>
+            <div id="friend-search" class="friend-search glass" hidden>
               <form id="search-form">
                 <label for="friend-handle">Buscar pelo @</label>
                 <div class="search-fields">
-                  <div class="search-input"><svg class="icon"><use href="#i-search"></use></svg><input id="friend-handle" placeholder="@nome_do_amigo" autocomplete="off" spellcheck="false" maxlength="25" required></div>
+                  <div class="search-input"><svg class="icon"><use href="#i-search"></use></svg><input id="friend-handle" class="field" placeholder="@nome_do_amigo" autocomplete="off" spellcheck="false" maxlength="25" required></div>
                   <button id="search-submit" type="submit" class="button secondary">Buscar</button>
                 </div>
               </form>
@@ -158,12 +159,12 @@
           </section>
 
           <section id="requests-view" aria-label="Solicitações de amizade" hidden>
-            <section class="request-group" aria-labelledby="received-title">
+            <section class="request-group glass" aria-labelledby="received-title">
               <div class="section-heading"><h2 id="received-title">Recebidas</h2><span id="received-count" class="count" hidden></span></div>
               <ul class="people-list" id="received-list"></ul>
               <p id="received-empty" class="empty-line" hidden>Nenhuma solicitação recebida.</p>
             </section>
-            <section class="request-group" aria-labelledby="sent-title">
+            <section class="request-group glass" aria-labelledby="sent-title">
               <div class="section-heading"><h2 id="sent-title">Enviadas</h2><span id="sent-count" class="count" hidden></span></div>
               <ul class="people-list" id="sent-list"></ul>
               <p id="sent-empty" class="empty-line" hidden>Nenhuma solicitação enviada.</p>
@@ -173,29 +174,29 @@
 
           <section id="rooms-view" aria-label="Salas e convites" hidden>
             <p id="rooms-error" class="message error" role="alert" hidden></p>
-            <section aria-labelledby="room-inbox-heading">
+            <section class="room-inbox glass" aria-labelledby="room-inbox-heading">
               <div class="section-heading"><h2 id="room-inbox-heading">Convites de sala</h2></div>
               <p id="room-invites-empty" class="empty-line" hidden>Nenhum convite pendente.</p>
               <ul id="room-invites" class="people-list" aria-label="Convites de sala"></ul>
             </section>
             <div class="room-forms">
-              <form id="room-create-form" class="room-form">
+              <form id="room-create-form" class="room-form glass">
                 <h2>Criar sala</h2>
                 <label for="room-title">Nome da sala <span class="hint">Opcional</span></label>
-                <input id="room-title" placeholder="Ex. Conversa com amigos" maxlength="64" autocomplete="off">
+                <input id="room-title" class="field" placeholder="Ex. Conversa com amigos" maxlength="64" autocomplete="off">
                 <button id="create-managed-room" class="button primary" type="submit">Criar sala</button>
               </form>
-              <form id="room-join-form" class="room-form">
+              <form id="room-join-form" class="room-form glass">
                 <h2>Entrar por link</h2>
                 <label for="room-invite-link">Link do convite</label>
-                <input id="room-invite-link" type="url" placeholder="Cole o link da sala" autocomplete="off" spellcheck="false" required>
+                <input id="room-invite-link" class="field" type="url" placeholder="Cole o link da sala" autocomplete="off" spellcheck="false" required>
                 <button id="join-managed-room" class="button secondary" type="submit">Entrar na sala</button>
               </form>
             </div>
           </section>
         </div>
 
-        <aside id="friend-profile" class="friend-profile" aria-labelledby="friend-profile-title" data-selected="false">
+        <aside id="friend-profile" class="friend-profile glass" aria-labelledby="friend-profile-title" data-selected="false">
           <span id="profile-reflection" aria-hidden="true"></span>
           <div class="profile-heading">
             <h2 id="friend-profile-title">Perfil</h2>
@@ -215,7 +216,7 @@
     </div>
   </main>
 
-  <dialog id="settings" aria-labelledby="settings-title">
+  <dialog id="settings" class="glass glass-dialog" aria-labelledby="settings-title">
     <div class="dialog-heading">
       <h2 id="settings-title">Seu perfil</h2>
       <button id="close-settings" type="button" class="button quiet icon-button" aria-label="Fechar configurações"><svg class="icon"><use href="#i-close"></use></svg></button>
@@ -230,7 +231,7 @@
         </div>
       </div>
       <label for="settings-name">Nome de exibição</label>
-      <input id="settings-name" required minlength="2" maxlength="48" autocomplete="nickname">
+      <input id="settings-name" class="field" required minlength="2" maxlength="48" autocomplete="nickname">
       <p id="settings-handle" class="hint"></p>
       <p id="profile-error" class="message error" role="alert" hidden></p>
       <div class="dialog-actions">

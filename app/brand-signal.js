@@ -11,7 +11,7 @@ function startBrandSignal(canvas, {
   maxScale = 1.5,
   bloom = 0,
 } = {}) {
-  const context = canvas.getContext('2d');
+  const context = canvas?.getContext('2d');
   if (!context) return;
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -114,9 +114,7 @@ function startBrandSignal(canvas, {
 }
 
 startBrandSignal(document.getElementById('login-signal'));
-startBrandSignal(document.getElementById('friends-signal'), {
-  anchorX: .53,
-  anchorY: .02,
+const ambientSignal = {
   stretch: 1.48,
   intensity: .62,
   waveCount: 8,
@@ -124,4 +122,13 @@ startBrandSignal(document.getElementById('friends-signal'), {
   cycle: 16800,
   maxScale: 1,
   bloom: 12,
+};
+startBrandSignal(document.getElementById('workspace-signal'), {
+  ...ambientSignal, anchorX: .53, anchorY: .02,
+});
+startBrandSignal(document.getElementById('room-access-signal'), {
+  ...ambientSignal, anchorX: .31, anchorY: .32,
+});
+startBrandSignal(document.getElementById('call-signal'), {
+  ...ambientSignal, anchorX: .73, anchorY: .04,
 });

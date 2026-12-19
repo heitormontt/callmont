@@ -56,11 +56,30 @@ function page({ base, room, installerUrl, title, expired }) {
       ? 'Abra a sala no Callmont. Se for sua primeira vez, instale o aplicativo e volte a este convite.'
       : 'Baixe o Callmont para conversar em grupo e compartilhar sua tela com áudio.';
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Callmont</title>
-  <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#14191e;color:#f1f6f8;font:16px/1.6 system-ui;padding:26px}
-  main{width:min(100%,560px);background:#1b2229;border:1px solid #3a4651;border-radius:20px;padding:clamp(26px,7vw,52px)}.brand{display:flex;align-items:center;gap:11px;font-weight:750}.brand img{border-radius:8px}
-  h1{font-size:clamp(29px,7vw,48px);line-height:1.13;letter-spacing:-.035em;overflow-wrap:anywhere;margin:32px 0 10px}p{color:#bbc9d3;margin:0 0 27px}
-  a{display:inline-block;color:#10191d;background:#8ee6eb;text-decoration:none;padding:11px 18px;border-radius:8px;font-weight:700;margin:0 8px 8px 0}
-  a.download{background:#25313b;color:#eef7fa}a:focus-visible{outline:2px solid #eef7fa;outline-offset:4px}small{color:#aabcc9;display:block;margin-top:14px}</style>
+  <style>
+  :root { color-scheme: dark; --cyan: #6ef0f6; --text: #f1f6fc; --muted: #a6b5ca; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    background: linear-gradient(153deg, #061017, #102832 36%, #010101 80%);
+    color: var(--text); font: 16px/1.55 system-ui, sans-serif;
+  }
+  main {
+    width: min(100%, 560px); padding: clamp(22px, 6vw, 44px); border: 1px solid #55818d99;
+    border-radius: 14px; background: linear-gradient(125deg, #153641aa, #101d28c9 68%, #0b1822bf);
+    backdrop-filter: blur(12px) brightness(1.16); box-shadow: inset 0 1px #c1f8ff10;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 750; }
+  .brand img { border-radius: 8px; object-fit: contain; }
+  h1 { font-size: clamp(28px, 7vw, 42px); line-height: 1.14; letter-spacing: -.035em; overflow-wrap: anywhere; margin: 29px 0 10px; }
+  p { color: var(--muted); margin: 0 0 23px; }
+  a { display: inline-block; color: #0b2731; background: var(--cyan); text-decoration: none; padding: 10px 15px; border-radius: 8px; font-weight: 750; margin: 0 8px 8px 0; }
+  a:hover { background: #a9f9fb; }
+  a.download { background: #19303b; color: var(--text); border: 1px solid #385664; }
+  a.download:hover { background: #264652; }
+  a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+  small { color: var(--muted); display: block; margin-top: 12px; }
+  </style>
   <main><div class="brand"><img src="/icon.png" width="32" height="32" alt="">Callmont</div>
   <h1>${escapeHtml(title || (expired ? 'Convite expirado' : 'Callmont para Windows'))}</h1>
   <p>${description}</p>

@@ -113,6 +113,21 @@ async function run() {
   const apps = new Set();
   const screenshotDirectory = process.env.CALLMONT_QA_SCREENSHOTS;
   const server = createAccountsServer({ database: path.join(scratch, 'accounts.sqlite') });
+  let roomInvite = { id: 'visual-room', title: 'Conversa de fim de tarde', senderName: 'Ana Lima', senderHandle: 'analima' };
+  const [handleAccounts] = server.listeners('request');
+  server.removeListener('request', handleAccounts);
+  server.on('request', (request, response) => {
+    if (request.method === 'GET' && request.url === '/v1/rooms/invites') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      return response.end(JSON.stringify({ invites: roomInvite ? [roomInvite] : [] }));
+    }
+    if (request.method === 'DELETE' && request.url === '/v1/rooms/invites/visual-room') {
+      roomInvite = null;
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      return response.end('{}');
+    }
+    return handleAccounts(request, response);
+  });
 
   async function screenshot(page, name) {
     if (!screenshotDirectory) return;
@@ -156,10 +171,10 @@ async function run() {
     await ana.page.locator('#account-avatar img').waitFor();
     await status(bia.page, '#account-avatar', 'BS');
     await bia.page.locator('#friends-empty').waitFor();
-    const signal = bia.page.locator('#friends-signal');
+    const signal = bia.page.locator('#workspace-signal');
     await signal.waitFor();
     const initialFrame = await signal.evaluate((canvas) => canvas.toDataURL());
-    await bia.page.waitForFunction((initial) => document.getElementById('friends-signal').toDataURL() !== initial, initialFrame, { timeout: 5000 });
+    await bia.page.waitForFunction((initial) => document.getElementById('workspace-signal').toDataURL() !== initial, initialFrame, { timeout: 5000 });
     await screenshot(bia.page, 'amigos-vazio');
 
     await ana.page.locator('#add-friend').focus();
@@ -177,7 +192,7 @@ async function run() {
     await status(ana.page, '#search-result .selected-status', 'Solicitação enviada');
     await screenshot(ana.page, 'amigos-busca');
     await ana.page.locator('#nav-requests').click();
-    await ana.page.locator('#friends-signal').waitFor({ state: 'hidden' });
+    assert.equal(await ana.page.locator('#workspace-signal').evaluate((canvas) => getComputedStyle(canvas).opacity), '0.52');
     await ana.page.locator('#sent-list').getByText('@biasouza').waitFor();
 
     await bia.page.locator('#nav-requests').click();
@@ -197,10 +212,20 @@ async function run() {
     await screenshot(bia.page, 'amigos-paineis');
 
     await bia.page.locator('#open-profile').click();
+    await screenshot(bia.page, 'perfil');
     await bia.page.locator('#profile-file').setInputFiles(photo);
     await bia.page.locator('#settings-avatar img').waitFor();
     await bia.page.locator('#save-profile').click();
     await bia.page.locator('#account-avatar img').waitFor();
+    await bia.page.locator('#nav-rooms').click();
+    await status(bia.page, '#page-title', 'Salas');
+    await bia.page.locator('#room-invites').getByText('Conversa de fim de tarde').waitFor();
+    await screenshot(bia.page, 'salas');
+    await bia.page.locator('#room-invites').getByRole('button', { name: 'Recusar' }).click();
+    await status(bia.page, '#room-invites-empty', 'Nenhum convite pendente.');
+    await bia.page.locator('#room-invite-link').fill('https://example.test/convite-invalido');
+    await bia.page.locator('#join-managed-room').click();
+    await status(bia.page, '#rooms-error', 'Use o link completo do convite Callmont.');
 
     await close(ana);
     await close(bia);
@@ -241,7 +266,7 @@ async function run() {
     const compactProfile = bia.page.locator('#friend-profile');
     assert.match(await compactProfile.evaluate((panel) => getComputedStyle(panel).backdropFilter), /blur\(7px\)/);
     assert(await bia.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    const reducedFrame = await bia.page.locator('#friends-signal').evaluate(async (canvas) => {
+    const reducedFrame = await bia.page.locator('#workspace-signal').evaluate(async (canvas) => {
       const frame = canvas.toDataURL();
       await new Promise((resolve) => setTimeout(resolve, 220));
       return frame === canvas.toDataURL();
@@ -253,6 +278,19 @@ async function run() {
     await bia.page.keyboard.press('Enter');
     await compactProfile.waitFor({ state: 'hidden' });
     assert(await friend.evaluate((button) => button === document.activeElement));
+    for (const [tag, title] of [['requests', 'Solicitações'], ['rooms', 'Salas']]) {
+      await bia.page.locator('#nav-' + tag).click();
+      await status(bia.page, '#page-title', title);
+      assert(await bia.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await screenshot(bia.page, tag === 'rooms' ? 'salas-760' : 'solicitacoes-760');
+    }
+    await bia.page.locator('#open-profile').focus();
+    await bia.page.keyboard.press('Enter');
+    await status(bia.page, '#settings-title', 'Seu perfil');
+    await screenshot(bia.page, 'perfil-760');
+    await bia.page.keyboard.press('Escape');
+    await bia.page.locator('#settings').waitFor({ state: 'hidden' });
+    assert.equal(await bia.page.evaluate(() => document.activeElement.id), 'open-profile');
     const legacyInvite = 'telemont://join?server=https%3A%2F%2Fexample.test&room=' + 'a'.repeat(32);
     const legacy = await launch({ handle: 'legacy' }, [legacyInvite]);
     await legacy.page.waitForFunction((url) => document.querySelector('#invite-url')?.value === url, legacyInvite);
