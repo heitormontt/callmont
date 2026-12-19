@@ -155,6 +155,12 @@ async function run() {
     await openAccount(bia, accounts[1]);
     await ana.page.locator('#account-avatar img').waitFor();
     await status(bia.page, '#account-avatar', 'BS');
+    await bia.page.locator('#friends-empty').waitFor();
+    const signal = bia.page.locator('#friends-signal');
+    await signal.waitFor();
+    const initialFrame = await signal.evaluate((canvas) => canvas.toDataURL());
+    await bia.page.waitForFunction((initial) => document.getElementById('friends-signal').toDataURL() !== initial, initialFrame, { timeout: 5000 });
+    await screenshot(bia.page, 'amigos-vazio');
 
     await ana.page.locator('#add-friend').click();
     await ana.page.locator('#friend-handle').fill('@analima');
@@ -165,7 +171,9 @@ async function run() {
     await ana.page.locator('#search-result').getByText('Bia Souza').waitFor();
     await ana.page.getByRole('button', { name: 'Enviar solicitação' }).click();
     await status(ana.page, '#search-result .selected-status', 'Solicitação enviada');
+    await screenshot(ana.page, 'amigos-busca');
     await ana.page.locator('#nav-requests').click();
+    await ana.page.locator('#friends-signal').waitFor({ state: 'hidden' });
     await ana.page.locator('#sent-list').getByText('@biasouza').waitFor();
 
     await bia.page.locator('#nav-requests').click();

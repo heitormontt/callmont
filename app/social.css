@@ -9,6 +9,7 @@
   color-scheme: dark;
   scrollbar-color: #45566f #0e131c;
   scrollbar-width: thin;
+  --brand-black: #010101;
   --canvas: #0e131c;
   --rail: #111824;
   --surface: #152030;
@@ -118,7 +119,7 @@ input::placeholder { color: #879bb5; }
   min-height: calc(100vh - var(--top-height));
   display: grid;
   grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-  background: #010101;
+  background: var(--brand-black);
 }
 .welcome {
   position: relative;
@@ -129,7 +130,7 @@ input::placeholder { color: #879bb5; }
   align-items: end;
   overflow: hidden;
   isolation: isolate;
-  background: #010101;
+  background: var(--brand-black);
   border-right: 1px solid #1e2b3b;
 }
 .welcome-art {
@@ -448,3 +449,79 @@ dialog::backdrop { background: #060b14bf; }
 .room-form h2 { font-size: 18px; }
 .room-form .button { margin-top: 12px; }
 @media (max-width: 720px) { .room-forms { grid-template-columns: minmax(0, 1fr); } }
+
+/* The Friends page shares the sign-in surface while retaining the workspace layout. */
+.friends-signal { display: none; }
+.workspace[data-page="friends"] {
+  --canvas: var(--brand-black);
+  --rail: #0b111a;
+  --surface: #101922;
+  --raised: #152330;
+  --line: #263747;
+  --cyan-tint: #0d2730;
+  background: var(--canvas);
+}
+.workspace[data-page="friends"] .page-heading {
+  position: relative;
+  isolation: isolate;
+  min-height: 82px;
+  margin-bottom: 24px;
+  padding-block: 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.workspace[data-page="friends"] .page-heading h1 {
+  font-size: 36px;
+  letter-spacing: -.035em;
+}
+.workspace[data-page="friends"] .friends-signal {
+  display: block;
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -1;
+  height: 100%;
+  width: min(58%, 440px);
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, #000 40%);
+}
+.workspace[data-page="friends"] .friend-search {
+  padding: 14px 16px;
+  border-color: #344c5d;
+}
+.workspace[data-page="friends"] .search-input input { border-color: #55708e; }
+.workspace[data-page="friends"] #friend-list .person-core {
+  min-height: 58px;
+  padding: 8px 12px;
+}
+.workspace[data-page="friends"] #friend-list button.person-core[aria-pressed="true"] {
+  border-color: #378493;
+}
+.workspace[data-page="friends"] .profile-banner {
+  overflow: hidden;
+  background: #0f252f;
+}
+.workspace[data-page="friends"] .profile-banner::before,
+.workspace[data-page="friends"] .profile-banner::after {
+  position: absolute;
+  top: -19px;
+  right: -23px;
+  width: 174px;
+  height: 94px;
+  border: 1px solid #366476;
+  border-radius: 50%;
+  content: "";
+  transform: rotate(-13deg);
+}
+.workspace[data-page="friends"] .profile-banner::after {
+  top: -30px;
+  right: -40px;
+  width: 202px;
+  height: 116px;
+}
+@media (max-width: 930px) {
+  .workspace[data-page="friends"] .page-heading { min-height: 68px; margin-bottom: 17px; }
+  .workspace[data-page="friends"] .page-heading h1 { font-size: 30px; }
+  .workspace[data-page="friends"] .friends-signal { width: min(70%, 330px); }
+}
+@media (max-width: 450px) {
+  .workspace[data-page="friends"] .page-heading h1 { font-size: 24px; }
+}

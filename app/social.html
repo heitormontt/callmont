@@ -7,7 +7,7 @@
   <title>Callmont</title>
   <link rel="stylesheet" href="social.css">
   <script src="social.js" defer></script>
-  <script src="login-signal.js" defer></script>
+  <script src="brand-signal.js" defer></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -120,6 +120,7 @@
 
     <div class="workspace-body">
       <div class="page-heading">
+        <canvas id="friends-signal" class="friends-signal" width="420" height="82" aria-hidden="true"></canvas>
         <h1 id="page-title">Amigos</h1>
         <button id="add-friend" class="button primary" type="button" aria-expanded="false" aria-controls="friend-search">
           <svg class="icon"><use href="#i-add"></use></svg>Adicionar amigo
@@ -150,8 +151,8 @@
             </div>
             <ul class="people-list" id="friend-list" aria-label="Lista de amigos"></ul>
             <div id="friends-empty" class="empty-state" hidden>
-              <h3>Você ainda não tem amigos no Callmont</h3>
-              <p>Use o @ de alguém para enviar sua primeira solicitação.</p>
+              <h3>Adicione seu primeiro amigo</h3>
+              <p>Busque pelo @ para enviar uma solicitação.</p>
               <button id="empty-add" type="button" class="button secondary">Adicionar amigo</button>
             </div>
           </section>

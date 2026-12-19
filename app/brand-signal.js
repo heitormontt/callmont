@@ -1,13 +1,17 @@
 'use strict';
 
-function startLoginSignal() {
-  const canvas = document.getElementById('login-signal');
+function startBrandSignal(canvas, {
+  anchorX = .42,
+  anchorY = .51,
+  stretch = 1,
+  intensity = 1,
+  waveCount = 7,
+  cycle = 8400,
+} = {}) {
   const context = canvas.getContext('2d');
   if (!context) return;
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const waveCount = 7;
-  const cycle = 8400;
   let width = 0;
   let height = 0;
   let ink;
@@ -20,18 +24,18 @@ function startLoginSignal() {
     if (!width || !height) return;
     context.clearRect(0, 0, width, height);
     const extent = Math.min(width, height);
-    const originX = width * .42;
-    const originY = height * .51;
+    const originX = width * anchorX;
+    const originY = height * anchorY;
     context.strokeStyle = ink;
 
     for (let index = 0; index < waveCount; index += 1) {
       const progress = (signalTime / cycle + index / waveCount) % 1;
       const spread = extent * (.12 + progress * .83);
-      const centerX = originX + spread * .27;
+      const centerX = originX + spread * .27 * stretch;
       const centerY = originY - spread * .1;
       const pulse = Math.sin(progress * Math.PI);
       const accent = index % 3 === 1;
-      context.globalAlpha = pulse * (accent ? .67 : .37);
+      context.globalAlpha = pulse * (accent ? .67 : .37) * intensity;
       context.lineWidth = accent ? 1.6 : 1;
       context.beginPath();
 
@@ -39,7 +43,7 @@ function startLoginSignal() {
       for (let sample = 0; sample <= 64; sample += 1) {
         const angle = sample / 64 * Math.PI * 2;
         const lobe = Math.sin(angle * 3 + progress * Math.PI) * spread * .045;
-        const horizontal = Math.cos(angle) * (spread * 1.17 + lobe);
+        const horizontal = Math.cos(angle) * (spread * 1.17 + lobe) * stretch;
         const vertical = Math.sin(angle) * (spread * .78 + lobe);
         const x = centerX + horizontal;
         const y = centerY + vertical - horizontal * .17;
@@ -100,4 +104,12 @@ function startLoginSignal() {
   resize();
 }
 
-startLoginSignal();
+startBrandSignal(document.getElementById('login-signal'));
+startBrandSignal(document.getElementById('friends-signal'), {
+  anchorX: .75,
+  anchorY: .76,
+  stretch: 2.15,
+  intensity: .53,
+  waveCount: 5,
+  cycle: 10800,
+});
