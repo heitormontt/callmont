@@ -80,6 +80,8 @@ Para medir somente a tela cheia com captura real, use `$env:CALLMONT_QA_SHARE='w
 
 O áudio do monitor usa a captura do dispositivo de saída do Windows. Ele pode incluir outras fontes que toquem na mesma saída, inclusive a própria chamada. Se houver retorno de voz, escolha uma saída física separada para as vozes em **Configurações → Saída de áudio** ou desative o áudio da transmissão. Guarde o link da sala para quem você quer convidar.
 
+No Windows 11, selecione uma janela e marque **Compartilhar áudio do aplicativo** para enviar o som do processo escolhido. Janelas que compartilham o mesmo processo podem enviar áudio juntas. No Windows 10, o áudio fica disponível no compartilhamento de monitor.
+
 ## Servidor para chamadas entre redes
 
 O aplicativo aceita um endereço HTTPS em **Criar sala → Opções de conexão**. Nesse endereço, publique o serviço de convites `src/server.cjs` atrás de um proxy HTTPS. O serviço cria salas e assina tokens. A mídia passa por um projeto LiveKit Cloud ou por um LiveKit hospedado com WebRTC, TLS e TURN.

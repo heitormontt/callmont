@@ -9,6 +9,7 @@ const { createBroker, mediaRoomCreator, ROOM_ID, INSTALLER_NAME } = require('./s
 
 const { createAccountsClient } = require('./accounts-client.cjs');
 const { createCallAlert } = require('./call-alert.cjs');
+const { sameWindow, supportsWindowAudio, windowAudioDevice } = require('./window-audio.cjs');
 
 if (process.platform === 'win32') {
   // Let Windows Graphics Capture pass a GPU texture to Chromium when it can.
@@ -286,10 +287,16 @@ function setupHandlers() {
   handle('invite:copy', (invite) => { parseInvite(invite); clipboard.writeText(invite); }, voicePages);
   handle('invite:pending', () => { const invite = pendingInvite; pendingInvite = undefined; return invite; }, voicePages);
   handle('system:audio', () => shell.openExternal('ms-settings:privacy-microphone'), voicePages);
+  const audioModeFor = (source) => {
+    if (source.id.startsWith('screen:')) return 'system';
+    const ownWindow = BrowserWindow.getAllWindows().some((candidate) => sameWindow(candidate.getMediaSourceId(), source.id));
+    return supportsWindowAudio() && !ownWindow ? 'application' : null;
+  };
   handle('display:list', async () => {
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 } });
     return sources.map((source) => ({
       id: source.id, name: source.name, screen: source.id.startsWith('screen:'),
+      audioMode: audioModeFor(source),
       thumbnail: source.thumbnail.isEmpty() ? '' : source.thumbnail.toDataURL(),
     }));
   }, voicePages);
@@ -298,7 +305,7 @@ function setupHandlers() {
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } });
     const source = sources.find((candidate) => candidate.id === id);
     if (!source) throw new Error('A fonte escolhida foi fechada. Selecione outra tela ou janela.');
-    selectedSource = { source, audio: Boolean(audio && id.startsWith('screen:')), expires: Date.now() + 10_000 };
+    selectedSource = { source, audioMode: audio === true ? audioModeFor(source) : null, expires: Date.now() + 10_000 };
   }, voicePages);
 }
 
@@ -349,7 +356,17 @@ if (!isolatedInstance && !app.requestSingleInstanceLock()) {
         callback({});
         return;
       }
-      callback({ video: chosen.source, ...(request.audioRequested && chosen.audio ? { audio: 'loopback' } : {}) });
+      const video = chosen.source;
+      if (!request.audioRequested || !chosen.audioMode) {
+        callback({ video });
+      } else if (chosen.audioMode === 'system') {
+        callback({ video, audio: 'loopback' });
+      } else {
+        void windowAudioDevice(video).catch(() => undefined).then((audio) => {
+          if (request.frame !== window?.webContents.mainFrame) callback({});
+          else callback(audio ? { video, audio } : { video });
+        });
+      }
     });
     setupHandlers();
     createWindow();

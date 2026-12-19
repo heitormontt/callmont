@@ -10,6 +10,7 @@ const { _electron: electron } = require('playwright-core');
 const { createAccountsServer } = require('../src/accounts-server.cjs');
 const { createConversationMedia } = require('../src/conversation-media.cjs');
 const { createBroker } = require('../src/server.cjs');
+const { windowAudioDevice } = require('../src/window-audio.cjs');
 const { shareQuality } = require('./share-quality.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -71,15 +72,20 @@ async function run() {
   }
 
   async function launch(profile, login = true) {
+    const nativeAudio = process.env.CALLMONT_QA_WINDOW_AUDIO === '1';
     const app = await electron.launch({ executablePath: require('electron'),
       args: [root, '--user-data-dir=' + path.join(scratch, profile.handle),
-        '--use-fake-device-for-media-stream', '--disk-cache-size=1048576'],
+        ...(nativeAudio ? [] : ['--use-fake-device-for-media-stream']), '--disk-cache-size=1048576'],
       env: { ...process.env, TELEMONT_TEST_MULTI: '1', CALLMONT_ACCOUNTS_URL: 'http://127.0.0.1:' + server.address().port },
       timeout: 35000,
     });
     windows.add(app);
     const page = await app.firstWindow();
     page.setDefaultTimeout(12000);
+    if (nativeAudio) await page.evaluate(() => {
+      const context = new AudioContext();
+      navigator.mediaDevices.getUserMedia = async () => context.createMediaStreamDestination().stream;
+    });
     if (login) {
       await page.locator('#auth-email').fill(profile.email);
       await page.locator('#auth-password').fill(profile.password);
@@ -121,6 +127,83 @@ async function run() {
   async function participants(num, ...pages) {
     await Promise.all(pages.map((page) => page.waitForFunction((n) =>
       document.getElementById('participant-count')?.textContent === String(n), num, { timeout: 24000 })));
+  }
+
+  async function startTestTone(app, title, frequency) {
+    return app.evaluate(async ({ BrowserWindow }, { title, frequency }) => {
+      const win = new BrowserWindow({ x: frequency === 520 ? 20 : 950, y: 90, width: 640, height: 380,
+        show: false, focusable: frequency === 520, alwaysOnTop: frequency === 520,
+        webPreferences: { autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } });
+      const scene = `<title>${title}</title><style>
+        body{background:#111;color:#fff}h1{animation:move 1s linear infinite alternate}
+        @keyframes move{to{transform:translateX(45px)}}
+      </style><h1>${title}</h1>`;
+      await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(scene));
+      if (frequency === 520) win.show();
+      else win.showInactive();
+      await win.webContents.executeJavaScript(`(async () => {
+        const context = new AudioContext();
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.frequency.value = ${frequency};
+        gain.gain.value = 0.04;
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start();
+        await context.resume();
+        window.testTone = { context, oscillator };
+      })()`);
+      return { id: win.getMediaSourceId(), pid: process.pid, name: title };
+    }, { title, frequency });
+  }
+
+  async function checkNativeWindowAudio(sender, receiver) {
+    const title = 'Callmont QA - janela com áudio';
+    const selected = await startTestTone(receiver.app, title, 520);
+    await startTestTone(sender.app, 'Callmont QA - áudio de outro processo', 1100);
+    const audio = await windowAudioDevice(selected);
+    assert.equal(audio?.id, `applicationLoopback:${selected.pid}`);
+    await sender.page.locator('#share-screen').click();
+    await sender.page.getByRole('button', { name: title, exact: true }).click();
+    await sender.page.locator('#share-audio').check();
+    await sender.page.locator('#start-capture').click();
+    await sender.page.waitForFunction(() => !document.querySelector('#capture').open ||
+      !document.querySelector('#capture-error').hidden, null, { timeout: 20000 });
+    assert.equal(await sender.page.locator('#capture-error').textContent(), '', 'A janela deve ser capturada pelo Windows com áudio.');
+    await receiver.page.waitForFunction(() => [...audioElements.values()].some(({ source }) => source === 'screen_share_audio'));
+    const received = await receiver.page.evaluate(async () => {
+      const { track } = [...audioElements.values()].find(({ source }) => source === 'screen_share_audio');
+      const context = new AudioContext();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 4096;
+      analyser.smoothingTimeConstant = 0.25;
+      const silence = context.createGain();
+      silence.gain.value = 0;
+      context.createMediaStreamSource(new MediaStream([track.mediaStreamTrack])).connect(analyser).connect(silence).connect(context.destination);
+      const readings = new Float32Array(analyser.frequencyBinCount);
+      const peak = (frequency) => {
+        const bin = Math.round(frequency * analyser.fftSize / context.sampleRate);
+        return Math.max(...readings.slice(bin - 2, bin + 3));
+      };
+      try {
+        await context.resume();
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        let expected = -Infinity;
+        let unrelated = -Infinity;
+        for (let sample = 0; sample < 10; sample++) {
+          await new Promise((resolve) => setTimeout(resolve, 160));
+          analyser.getFloatFrequencyData(readings);
+          expected = Math.max(expected, peak(520));
+          unrelated = Math.max(unrelated, peak(1100));
+        }
+        return { expected, unrelated };
+      } finally { await context.close(); }
+    });
+    console.log('Áudio recebido da janela:', received);
+    assert(received.expected > -65, 'O áudio da janela selecionada deve chegar ao receptor.');
+    assert(received.unrelated < -75 && received.expected - received.unrelated > 25,
+      'O áudio de outro processo deve ficar de fora.');
+    await sender.page.locator('#share-screen').click();
+    await receiver.page.waitForFunction(() => ![...audioElements.values()].some(({ source }) => source === 'screen_share_audio'));
   }
 
   async function compactWindow(client) {
@@ -199,14 +282,16 @@ async function run() {
     const a = await launch(demo[0]);
     const b = await launch(demo[1]);
     const benchmark = process.env.CALLMONT_QA_SHARE;
-    if (benchmark) {
-      assert(['baseline', 'synthetic', 'windows'].includes(benchmark));
+    const windowAudio = process.env.CALLMONT_QA_WINDOW_AUDIO === '1';
+    if (benchmark || windowAudio) {
+      if (benchmark) assert(['baseline', 'synthetic', 'windows'].includes(benchmark));
       await openFriend(a.page, 'Bia Souza');
       await openChat(b.page, 'Ana Lima');
       await a.page.locator('#chat-call').click();
       await b.page.locator('#chat-ring-accept').click();
       await participants(2, a.page, b.page);
-      await shareQuality({ sender: a, receiver: b, mode: benchmark });
+      if (windowAudio) await checkNativeWindowAudio(a, b);
+      else await shareQuality({ sender: a, receiver: b, mode: benchmark });
       await a.page.locator('#leave-room').click();
       await a.page.locator('#voice-controls').waitFor({ state: 'hidden' });
       return;

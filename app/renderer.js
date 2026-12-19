@@ -635,10 +635,15 @@ for (const button of document.querySelectorAll('[data-close]')) {
 function chooseSource(source, button) {
   selectedSource = source;
   for (const option of voiceElement('sources').querySelectorAll('button')) option.setAttribute('aria-pressed', String(option === button));
-  voiceElement('share-audio').disabled = !source.screen;
-  voiceElement('share-audio-note').textContent = source.screen
-    ? 'O monitor pode transmitir o áudio que estiver tocando no Windows.'
-    : 'Para transmitir com áudio, selecione um monitor.';
+  voiceElement('share-audio').disabled = !source.audioMode;
+  voiceElement('share-audio-label').textContent = source.screen ? 'Compartilhar áudio do sistema' : 'Compartilhar áudio do aplicativo';
+  if (source.audioMode === 'system') {
+    voiceElement('share-audio-note').textContent = 'Inclui o som que estiver tocando no Windows.';
+  } else if (source.audioMode === 'application') {
+    voiceElement('share-audio-note').textContent = 'Inclui o som do aplicativo selecionado, inclusive de outras janelas dele.';
+  } else {
+    voiceElement('share-audio-note').textContent = 'O áudio isolado não está disponível para esta janela. Você pode transmitir a imagem.';
+  }
   voiceElement('start-capture').disabled = false;
 }
 
@@ -647,7 +652,7 @@ async function openCapture() {
   selectedSource = undefined;
   voiceElement('start-capture').disabled = true;
   voiceElement('share-audio').disabled = true;
-  voiceElement('share-audio-note').textContent = 'O áudio do Windows acompanha a captura de um monitor.';
+  voiceElement('share-audio-note').textContent = 'Escolha uma fonte para ver as opções de áudio.';
   voiceMessage('capture-error', '');
   voiceElement('sources').replaceChildren(element('p', 'Procurando telas e janelas…'));
   voiceElement('capture').showModal();
@@ -780,7 +785,7 @@ async function startShare() {
   const priority = voiceElement('profile').value;
   const { width } = profiles[height];
   const maxFramerate = priority === 'motion' ? 60 : 30;
-  const wantsAudio = source.screen && voiceElement('share-audio').checked;
+  const wantsAudio = Boolean(source.audioMode && voiceElement('share-audio').checked);
   let media;
   try {
     await api.selectSource({ id: source.id, audio: wantsAudio });
@@ -788,13 +793,14 @@ async function startShare() {
       video: { width: { ideal: width, max: width }, height: { ideal: height, max: height },
         frameRate: { ideal: maxFramerate, max: maxFramerate } },
       audio: wantsAudio ? { echoCancellation: false, autoGainControl: false, noiseSuppression: false } : false,
-      systemAudio: wantsAudio ? 'include' : 'exclude',
+      systemAudio: wantsAudio && source.screen ? 'include' : 'exclude',
+      windowAudio: wantsAudio && !source.screen ? 'window' : 'exclude',
     });
     if (room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
     const [video] = media.getVideoTracks();
     const [audio] = media.getAudioTracks();
     if (!video) throw new Error('O Windows não retornou vídeo da fonte selecionada.');
-    if (wantsAudio && !audio) throw new Error('O Windows não disponibilizou o áudio. Selecione outro monitor ou desative o áudio.');
+    if (wantsAudio && !audio) throw new Error('O Windows não disponibilizou o áudio desta fonte. Escolha outra fonte ou desmarque a opção de áudio.');
     await waitForCaptureFrame(video, voiceElement('capture'));
     if (room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
     share = media;
