@@ -115,7 +115,6 @@ input::placeholder { color: #879bb5; }
 
 .startup { padding: 55px 24px; text-align: center; color: var(--muted); }
 .auth {
-  position: relative;
   min-height: calc(100vh - var(--top-height));
   display: grid;
   grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
@@ -156,7 +155,7 @@ input::placeholder { color: #879bb5; }
 }
 .welcome-copy {
   position: relative;
-  padding: 12px 48px 68px;
+  padding: 12px 48px 48px;
 }
 .welcome-copy h2 {
   max-width: 13ch;
@@ -166,15 +165,6 @@ input::placeholder { color: #879bb5; }
   text-wrap: balance;
 }
 .welcome-copy p { max-width: 32ch; margin-top: 11px; font-size: 15px; }
-.login-motion-control {
-  position: absolute;
-  left: 40px;
-  bottom: 19px;
-  min-height: 32px;
-  padding: 0 8px;
-  font-size: 12px;
-}
-.login-motion-control .icon { width: 15px; height: 15px; }
 
 .auth-panel {
   width: min(100% - 72px, 406px);
@@ -246,12 +236,11 @@ input::placeholder { color: #879bb5; }
   .welcome-art img { width: min(45%, 180px); }
   .welcome-copy { padding-inline: 30px; }
   .welcome-copy h2 { font-size: 36px; }
-  .login-motion-control { left: 22px; }
   .auth-panel { width: min(100% - 48px, 406px); }
 }
 @media (max-width: 700px) {
   .auth { grid-template-columns: minmax(0, 1fr); }
-  .welcome, .login-motion-control { display: none; }
+  .welcome { display: none; }
 }
 @media (max-width: 430px) {
   .auth-panel h1 { font-size: 30px; }

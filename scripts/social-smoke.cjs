@@ -36,30 +36,23 @@ async function openAccount(context, user, photo) {
 async function verifyLogin({ app, page }, screenshot) {
   const window = await app.browserWindow(page);
   const canvas = page.locator('#login-signal');
-  const motion = page.locator('#toggle-login-motion');
   const frame = () => canvas.evaluate((element) => element.toDataURL());
-  const sampleAfterDelay = () => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 180)));
+  const nextPaint = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
   await status(page, '#auth-title', 'Entrar');
-  await motion.waitFor();
+  await canvas.waitFor();
+  assert.equal(await page.locator('#toggle-login-motion').count(), 0);
   const firstFrame = await frame();
   await page.waitForFunction((initial) => document.getElementById('login-signal').toDataURL() !== initial, firstFrame);
   await screenshot(page, 'login');
 
-  await motion.click();
-  await status(page, '#toggle-login-motion', 'Retomar animação');
-  const pausedFrame = await frame();
-  await sampleAfterDelay();
-  assert.equal(await frame(), pausedFrame, 'As ondas devem parar com a pausa manual.');
-  await motion.click();
-
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await motion.waitFor({ state: 'hidden' });
+  await nextPaint();
   const accessibleFrame = await frame();
-  await sampleAfterDelay();
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 180)));
   assert.equal(await frame(), accessibleFrame, 'O modo de movimento reduzido deve ser estático.');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await motion.waitFor();
+  await page.waitForFunction((initial) => document.getElementById('login-signal').toDataURL() !== initial, accessibleFrame);
 
   const email = page.locator('#auth-email');
   const password = page.locator('#auth-password');

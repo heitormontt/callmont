@@ -3,7 +3,6 @@
 function startLoginSignal() {
   const canvas = document.getElementById('login-signal');
   const context = canvas.getContext('2d');
-  const toggle = document.getElementById('toggle-login-motion');
   if (!context) return;
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -13,7 +12,6 @@ function startLoginSignal() {
   let height = 0;
   let ink;
   let visible = false;
-  let paused = false;
   let frameId = 0;
   let lastPaint;
   let signalTime = cycle * .29;
@@ -64,8 +62,7 @@ function startLoginSignal() {
   }
 
   function syncMotion() {
-    const shouldAnimate = visible && !document.hidden && !paused && !reducedMotion.matches && width > 0;
-    toggle.hidden = reducedMotion.matches || !width;
+    const shouldAnimate = visible && !document.hidden && !reducedMotion.matches && width > 0;
     if (shouldAnimate && !frameId) {
       lastPaint = undefined;
       frameId = requestAnimationFrame(animate);
@@ -93,12 +90,6 @@ function startLoginSignal() {
     syncMotion();
   }
 
-  toggle.addEventListener('click', () => {
-    paused = !paused;
-    toggle.querySelector('span').textContent = paused ? 'Retomar animação' : 'Pausar animação';
-    toggle.querySelector('use').setAttribute('href', paused ? '#i-motion-play' : '#i-motion-pause');
-    syncMotion();
-  });
   new ResizeObserver(resize).observe(canvas);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
