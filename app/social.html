@@ -105,6 +105,7 @@
   </main>
 
   <main id="workspace" class="workspace" hidden>
+    <canvas id="friends-signal" class="friends-signal" aria-hidden="true"></canvas>
     <aside class="sidebar">
       <nav class="navigation" aria-label="Páginas">
         <button id="nav-friends" class="nav-item" type="button" aria-current="page"><svg class="icon"><use href="#i-friends"></use></svg><span>Amigos</span></button>
@@ -120,7 +121,6 @@
 
     <div class="workspace-body">
       <div class="page-heading">
-        <canvas id="friends-signal" class="friends-signal" width="420" height="82" aria-hidden="true"></canvas>
         <h1 id="page-title">Amigos</h1>
         <button id="add-friend" class="button primary" type="button" aria-expanded="false" aria-controls="friend-search">
           <svg class="icon"><use href="#i-add"></use></svg>Adicionar amigo
@@ -151,7 +151,7 @@
             </div>
             <ul class="people-list" id="friend-list" aria-label="Lista de amigos"></ul>
             <div id="friends-empty" class="empty-state" hidden>
-              <h3>Adicione seu primeiro amigo</h3>
+              <h3><svg class="icon" aria-hidden="true"><use href="#i-friends"></use></svg>Adicione seu primeiro amigo</h3>
               <p>Busque pelo @ para enviar uma solicitação.</p>
               <button id="empty-add" type="button" class="button secondary">Adicionar amigo</button>
             </div>
@@ -196,6 +196,7 @@
         </div>
 
         <aside id="friend-profile" class="friend-profile" aria-labelledby="friend-profile-title" data-selected="false">
+          <span id="profile-reflection" aria-hidden="true"></span>
           <div class="profile-heading">
             <h2 id="friend-profile-title">Perfil</h2>
             <button id="close-friend-profile" type="button" class="button quiet icon-button" aria-label="Fechar perfil" hidden><svg class="icon"><use href="#i-close"></use></svg></button>
@@ -205,7 +206,6 @@
             <p>Selecione um amigo para ver o perfil.</p>
           </div>
           <div id="selected-profile" hidden>
-            <div class="profile-banner"></div>
             <div id="friend-avatar" class="avatar profile-avatar" aria-hidden="true"></div>
             <h3 id="friend-name" tabindex="-1"></h3>
             <p id="friend-tag"></p>

@@ -479,6 +479,7 @@ placeFriendPanel();
 
 function showFriend(id, focus = false) {
   const person = connections.friends.find((friend) => friend.id === id);
+  const changed = selectedFriend !== person?.id;
   selectedFriend = person?.id;
   $('friend-profile').dataset.selected = String(Boolean(person));
   $('profile-placeholder').hidden = Boolean(person);
@@ -491,6 +492,15 @@ function showFriend(id, focus = false) {
   $('friend-name').textContent = person.name;
   $('friend-tag').textContent = '@' + person.handle;
   avatar($('friend-avatar'), person.name, person.photo);
+  if (focus && changed && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const reflection = $('profile-reflection');
+    for (const animation of reflection.getAnimations()) animation.cancel();
+    reflection.animate([
+      { transform: 'translateX(-65%)', opacity: .22 },
+      { opacity: .83, offset: .23 },
+      { transform: 'translateX(65%)', opacity: 0 },
+    ], { duration: 700, easing: 'cubic-bezier(.2, .7, .3, 1)' });
+  }
   if (focus && compactLayout.matches) $('friend-name').focus();
 }
 

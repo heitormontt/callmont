@@ -162,9 +162,13 @@ async function run() {
     await bia.page.waitForFunction((initial) => document.getElementById('friends-signal').toDataURL() !== initial, initialFrame, { timeout: 5000 });
     await screenshot(bia.page, 'amigos-vazio');
 
-    await ana.page.locator('#add-friend').click();
+    await ana.page.locator('#add-friend').focus();
+    await ana.page.keyboard.press('Enter');
+    assert.equal(await ana.page.evaluate(() => document.activeElement.id), 'friend-handle');
     await ana.page.locator('#friend-handle').fill('@analima');
-    await ana.page.locator('#search-submit').click();
+    await ana.page.keyboard.press('Tab');
+    assert.equal(await ana.page.evaluate(() => document.activeElement.id), 'search-submit');
+    await ana.page.keyboard.press('Enter');
     await status(ana.page, '#search-error', 'Esse é o seu próprio @.');
     await ana.page.locator('#friend-handle').fill('@biasouza');
     await ana.page.locator('#search-submit').click();
@@ -185,7 +189,12 @@ async function run() {
     await bia.page.locator('#friend-list').getByText('@analima').click();
     await status(bia.page, '#friend-name', 'Ana Lima');
     await bia.page.locator('#friend-avatar img').waitFor();
+    const profile = bia.page.locator('#friend-profile');
+    assert.match(await profile.evaluate((panel) => getComputedStyle(panel).backdropFilter), /blur\(12px\)/);
     await screenshot(bia.page, 'amigos');
+    await bia.page.locator('#add-friend').click();
+    await bia.page.locator('#friend-handle').blur();
+    await screenshot(bia.page, 'amigos-paineis');
 
     await bia.page.locator('#open-profile').click();
     await bia.page.locator('#profile-file').setInputFiles(photo);
@@ -215,14 +224,35 @@ async function run() {
     await ana.page.locator('#auth-submit').click();
     await ana.page.locator('#friend-list').getByText('@biasouza').waitFor();
 
-    if (screenshotDirectory) {
-      await bia.app.browserWindow(bia.page).then(async (win) => {
-        await win.evaluate((browserWindow) => browserWindow.setSize(760, 570));
-      });
-      await bia.page.locator('#friend-list').getByText('@analima').click();
-      assert(await bia.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await screenshot(bia.page, 'amigos-760');
-    }
+    const window = await bia.app.browserWindow(bia.page);
+    const compact = await window.evaluate((browserWindow) => {
+      browserWindow.setSize(760, 570);
+      return { outer: browserWindow.getSize(), inner: browserWindow.getContentSize() };
+    });
+    assert(Math.abs(compact.outer[0] - 760) <= 2 && Math.abs(compact.outer[1] - 570) <= 2);
+    await bia.page.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, compact.inner);
+    await bia.page.emulateMedia({ reducedMotion: 'reduce' });
+    const friend = bia.page.locator('#friend-list button.person-core').filter({ hasText: '@analima' });
+    await friend.focus();
+    await bia.page.keyboard.press('Enter');
+    await status(bia.page, '#friend-name', 'Ana Lima');
+    assert.equal(await bia.page.evaluate(() => document.activeElement.id), 'friend-name');
+    await bia.page.locator('#profile-reflection').waitFor({ state: 'hidden' });
+    const compactProfile = bia.page.locator('#friend-profile');
+    assert.match(await compactProfile.evaluate((panel) => getComputedStyle(panel).backdropFilter), /blur\(7px\)/);
+    assert(await bia.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const reducedFrame = await bia.page.locator('#friends-signal').evaluate(async (canvas) => {
+      const frame = canvas.toDataURL();
+      await new Promise((resolve) => setTimeout(resolve, 220));
+      return frame === canvas.toDataURL();
+    });
+    assert(reducedFrame, 'As ondas da tela Amigos devem respeitar a preferência por movimento reduzido.');
+    await screenshot(bia.page, 'amigos-760');
+    await bia.page.keyboard.press('Shift+Tab');
+    assert.equal(await bia.page.evaluate(() => document.activeElement.id), 'close-friend-profile');
+    await bia.page.keyboard.press('Enter');
+    await compactProfile.waitFor({ state: 'hidden' });
+    assert(await friend.evaluate((button) => button === document.activeElement));
     const legacyInvite = 'telemont://join?server=https%3A%2F%2Fexample.test&room=' + 'a'.repeat(32);
     const legacy = await launch({ handle: 'legacy' }, [legacyInvite]);
     await legacy.page.waitForFunction((url) => document.querySelector('#invite-url')?.value === url, legacyInvite);
