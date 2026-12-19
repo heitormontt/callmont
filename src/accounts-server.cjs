@@ -4,6 +4,7 @@ const { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } = require
 const { promisify } = require('node:util');
 const { mkdirSync } = require('node:fs');
 const { dirname, resolve } = require('node:path');
+const { createConversations } = require('./conversations.cjs');
 
 const deriveKey = promisify(scrypt);
 const sessionLifetime = 30 * 24 * 60 * 60 * 1000;
@@ -134,6 +135,7 @@ function createAccountsServer({ database, trustProxy = false }) {
     'JOIN users ON users.id = CASE WHEN r.first_id = ? THEN r.second_id ELSE r.first_id END ' +
     'WHERE r.first_id = ? OR r.second_id = ? ORDER BY r.created_at DESC'
   );
+  const conversations = createConversations({ db, fail, readObject, publicProfile, relationship });
 
   const limits = new Map();
   let passwordJobs = 0;
@@ -173,7 +175,7 @@ function createAccountsServer({ database, trustProxy = false }) {
     if (limit.count > (isAuth ? 20 : maxRequestRate)) fail(429, 'Muitas tentativas. Aguarde um minuto.');
   }
 
-  async function route(request) {
+  async function route(request, response) {
     const { pathname, searchParams } = new URL(request.url, 'http://localhost');
     const method = request.method;
     if (method === 'GET' && pathname === '/v1/health') return { service: 'Callmont Accounts', version: 1 };
@@ -272,6 +274,10 @@ function createAccountsServer({ database, trustProxy = false }) {
       if (!result.changes) fail(409, 'Essa solicitação não está mais disponível.');
       return {};
     }
+    if (pathname === '/v1/conversations' || pathname.startsWith('/v1/conversations/')) {
+      return conversations({ method, pathname, searchParams, request, response, user,
+        sessionActive: () => Boolean(userForSession.get(tokenHash, Date.now())) });
+    }
     fail(404, 'Endereço indisponível.');
   }
 
@@ -279,12 +285,13 @@ function createAccountsServer({ database, trustProxy = false }) {
     let status = 200;
     let data;
     try {
-      data = await route(request);
+      data = await route(request, response);
     } catch (error) {
       status = error.status || 500;
       if (!error.status) console.error('Callmont Accounts:', error.message);
       data = { error: error.status ? error.message : 'O serviço de contas está indisponível.' };
     }
+    if (response.destroyed) return;
     response.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',

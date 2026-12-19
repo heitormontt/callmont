@@ -84,6 +84,7 @@ function createAccountsClient(file, configuredServer = hostedServer) {
   }
 
   async function execute(operation, data) {
+    const conversation = '/v1/conversations/' + encodeURIComponent(data.id);
     switch (operation) {
       case 'bootstrap': {
         const { server, token } = await load();
@@ -120,6 +121,18 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         return withSession('/v1/profile', { method: 'PATCH', data: { name: data.name, photo: data.photo } });
       case 'connections':
         return withSession('/v1/connections');
+      case 'openDirectConversation':
+        return withSession('/v1/conversations/direct', { method: 'POST', data: { friendId: data.friendId } });
+      case 'conversation': {
+        const query = new URLSearchParams();
+        if (data.before !== undefined) query.set('before', data.before);
+        if (data.after !== undefined) query.set('after', data.after);
+        return withSession(conversation + '?' + query);
+      }
+      case 'sendMessage':
+        return withSession(conversation + '/messages', { method: 'POST', data: { clientId: data.clientId, text: data.text } });
+      case 'readConversation':
+        return withSession(conversation + '/read', { method: 'POST', data: { seq: data.seq } });
       case 'roomInvites':
         return withSession('/v1/rooms/invites');
       case 'createManagedRoom':
@@ -142,6 +155,17 @@ function createAccountsClient(file, configuredServer = hostedServer) {
   }
 
   return (operation, data = {}) => {
+    if (operation === 'conversations') {
+      return (async () => {
+        const { server, token } = await load();
+        try {
+          if (token) return await request(server, '/v1/conversations?since=' + encodeURIComponent(data.since || ''), { token, timeout: 23000 });
+        } catch (error) {
+          if (error.status !== 401) throw error;
+        }
+        throw Object.assign(new Error('Sua sessão expirou. Entre novamente.'), { code: 'SESSION_EXPIRED' });
+      })();
+    }
     const result = queue.then(() => execute(operation, data));
     queue = result.catch(() => {});
     return result;

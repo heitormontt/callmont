@@ -4,6 +4,7 @@ const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { dirname, join } = require('node:path');
 const { test } = require('node:test');
+const { randomUUID } = require('node:crypto');
 const { createAccountsServer } = require('../src/accounts-server.cjs');
 
 const photo = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQ36JUuv+BiOh/AAA=';
@@ -70,6 +71,19 @@ test('accounts, avatars, sessions and reciprocal friendships persist in SQLite',
     await add(bia, ana, 409);
     await act(ana, bia, 'cancel', 409);
 
+    const open = (from, to) => send('conversations/direct', { method: 'POST', token: from.token, body: { friendId: to.profile.id } });
+    const [{ id: chat }, reciprocal] = await Promise.all([open(ana, bia), open(bia, ana)]);
+    assert.equal(chat, reciprocal.id);
+    const path = 'conversations/' + chat;
+    const initial = await send('conversations', { token: bia.token });
+    const notification = send('conversations?since=' + encodeURIComponent(initial.version), { token: bia.token });
+    const body = { clientId: randomUUID(), text: 'Oi, Bia!' };
+    const { message } = await send(path + '/messages', { method: 'POST', token: ana.token, body });
+    assert.equal((await notification).conversations[0].unread, 1);
+    assert.equal((await send(path + '/messages', { method: 'POST', token: ana.token, body })).message.seq, message.seq);
+    await send(path + '/read', { method: 'POST', token: bia.token, body: { seq: message.seq } });
+    assert.equal((await send('conversations', { token: bia.token })).conversations[0].unread, 0);
+
     await send('profile', { method: 'PATCH', token: ana.token, body: { name: 'Ana Atualizada' } });
     assert.equal((await send('people?handle=analima', { token: bia.token })).profile.photo, photo);
     const change = await send('profile', { method: 'PATCH', token: bia.token, body: { name: 'Bia Souza', photo } });
@@ -77,6 +91,7 @@ test('accounts, avatars, sessions and reciprocal friendships persist in SQLite',
     await new Promise((resolve) => service.server.close(resolve));
     service = await start(database);
     const anaNew = await send('session', { method: 'POST', body: { email: 'ANA@EXAMPLE.TEST', password: author.password } });
+    assert.deepEqual((await send(path, { token: anaNew.token })).messages, [message]);
     assert.deepEqual((await send('connections', { token: anaNew.token })).friends.map(({ id, photo: image }) => [id, image]), [[bia.profile.id, photo]]);
     assert.deepEqual((await send('connections', { token: bia.token })).friends.map(({ name }) => name), ['Ana Atualizada']);
     await send('session', { method: 'DELETE', token: bia.token });
