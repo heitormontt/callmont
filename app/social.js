@@ -116,28 +116,40 @@ function showMode(next, focus = false) {
 }
 
 const reduceAuthMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let authTransition;
 
 function showAuthView(formOpen, focus = false) {
-  const mark = $('auth-mark');
-  const before = focus && !reduceAuthMotion.matches ? mark.getBoundingClientRect() : null;
-  for (const animation of mark.getAnimations()) animation.cancel();
-
-  if (formOpen) mark.classList.remove('auth-mark-intro');
+  if (formOpen) $('auth-mark').classList.remove('auth-mark-intro');
   $('auth').classList.toggle('auth-form-open', formOpen);
   $('auth-welcome').hidden = formOpen;
   $('auth-panel').hidden = !formOpen;
   if (focus) $(formOpen ? 'auth-email' : 'auth-enter').focus();
+}
 
-  if (before) {
-    const after = mark.getBoundingClientRect();
-    const x = before.left - after.left;
-    const y = before.top - after.top;
-    const scale = before.width / after.width;
-    mark.animate([
-      { transform: 'translate(' + x + 'px, ' + y + 'px) scale(' + scale + ')' },
-      { transform: 'none' },
-    ], { duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+function navigateAuth(formOpen) {
+  const update = () => {
+    if ($('auth').hidden) return;
+    if (!formOpen && mode === 'register') showMode('login');
+    showAuthView(formOpen, true);
+  };
+
+  authTransition?.skipTransition();
+  if (reduceAuthMotion.matches || !document.startViewTransition) {
+    authTransition = undefined;
+    update();
+    return;
   }
+
+  const transition = document.startViewTransition({
+    types: ['auth-entry'],
+    update: () => {
+      if (authTransition === transition) update();
+    },
+  });
+  authTransition = transition;
+  void transition.finished.then(() => {
+    if (authTransition === transition) authTransition = undefined;
+  });
 }
 
 function showAuth({ error, reconnect = false } = {}) {
@@ -191,9 +203,7 @@ function showWorkspace(user) {
 
 async function bootstrap() {
   try {
-    const { profile: user, server, error, reconnect } = await account('bootstrap');
-    $('service-url').value = server;
-    $('service-url').defaultValue = server;
+    const { profile: user, error, reconnect } = await account('bootstrap');
     if (user) showWorkspace(user);
     else showAuth({ error, reconnect });
   } catch (error) { showAuth({ error: error.message }); }
@@ -219,24 +229,19 @@ $('auth-mark').addEventListener('animationend', (event) => {
 });
 reduceAuthMotion.addEventListener('change', ({ matches }) => {
   if (!matches) return;
-  const mark = $('auth-mark');
-  mark.classList.remove('auth-mark-intro');
-  for (const animation of mark.getAnimations()) animation.cancel();
+  $('auth-mark').classList.remove('auth-mark-intro');
+  authTransition?.skipTransition();
 });
-$('auth-enter').addEventListener('click', () => showAuthView(true, true));
+$('auth-enter').addEventListener('click', () => navigateAuth(true));
 $('auth-back').addEventListener('click', () => {
   $('auth-password').value = '';
-  if (mode === 'register') showMode('login');
-  else setPasswordVisibility(false);
-  showAuthView(false, true);
+  setPasswordVisibility(false);
+  navigateAuth(false);
 });
 $('show-login').addEventListener('click', () => showMode('login', true));
 $('show-register').addEventListener('click', () => showMode('register', true));
 $('toggle-auth-password').addEventListener('click', () => setPasswordVisibility($('auth-password').type === 'password'));
 $('retry-session').addEventListener('click', bootstrap);
-$('auth-form').addEventListener('invalid', (event) => {
-  if (event.target === $('service-url')) $('service-options').open = true;
-}, true);
 
 $('auth-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -244,7 +249,6 @@ $('auth-form').addEventListener('submit', async (event) => {
   const operation = mode;
   const email = $('auth-email').value;
   const password = $('auth-password').value;
-  const server = $('service-url').value.trim();
   const button = $('auth-submit');
   const buttonText = button.firstElementChild;
   const previousLabel = buttonText.textContent;
@@ -258,14 +262,12 @@ $('auth-form').addEventListener('submit', async (event) => {
   message('auth-error');
   try {
     const user = await account(operation, {
-      email, password, server, name: $('auth-name').value,
+      email, password, name: $('auth-name').value,
       handle: $('auth-handle').value, photo: registerPhoto,
     });
-    $('service-url').defaultValue = server;
     showWorkspace(user);
   } catch (error) {
     message('auth-error', error.message);
-    if (/endereço|conectar/i.test(error.message)) $('service-options').open = true;
   } finally {
     button.disabled = false;
     $('auth-back').disabled = false;

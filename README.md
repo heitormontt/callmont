@@ -19,17 +19,18 @@ npm ci
 npm run accounts
 ```
 
-Em outro terminal, abra o aplicativo.
+Em outro terminal, aponte o aplicativo para o serviço local. Use um perfil do Electron sem endereço de contas salvo.
 
 ```powershell
+$env:CALLMONT_ACCOUNTS_URL = 'http://127.0.0.1:8788'
 npm start
 ```
 
-O serviço de teste escuta em http://127.0.0.1:8788 e grava os dados em `data/accounts.sqlite`. Para usá-lo, informe `http://127.0.0.1:8788` em **Serviço de contas** ou defina `CALLMONT_ACCOUNTS_URL` antes de abrir o desenvolvimento. Se o Electron ainda não estiver disponível após `npm ci`, execute `node node_modules/electron/install.js`.
+O serviço de teste grava os dados em `data/accounts.sqlite`. Se o Electron ainda não estiver disponível após `npm ci`, execute `node node_modules/electron/install.js`.
 
 ## Usar contas em computadores diferentes
 
-Execute `npm run accounts` em um host com Node.js 24, disco persistente e um endereço HTTPS acessível aos participantes. Na tela **Entrar** ou **Criar conta**, abra **Serviço de contas** e informe o mesmo endereço HTTPS em cada computador. Para definir o endereço inicial em uma sessão de desenvolvimento, use `CALLMONT_ACCOUNTS_URL`.
+Execute `npm run accounts` em um host com Node.js 24, disco persistente e um endereço HTTPS acessível aos participantes. Em cada computador, defina `CALLMONT_ACCOUNTS_URL` com o mesmo endereço HTTPS antes de abrir o aplicativo com um perfil novo.
 
 Configure um proxy HTTPS para encaminhar ao serviço Node. Em um proxy Caddy no mesmo host, o bloco do domínio pode encaminhar com `reverse_proxy 127.0.0.1:8788`. Confirme que `/v1/health` retorna `Callmont Accounts` antes de criar contas.
 

@@ -78,6 +78,7 @@ async function verifyLogin({ app, page }, screenshot) {
   await page.keyboard.press('Enter');
   await status(page, '#auth-title', 'Entrar');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'auth-email');
+  await page.waitForFunction(() => !document.documentElement.matches(':active-view-transition-type(auth-entry)'));
   await screenshot(page, 'login');
 
   await password.fill('senha-incorreta');
@@ -88,6 +89,7 @@ async function verifyLogin({ app, page }, screenshot) {
   await email.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.activeElement.id), 'auth-enter');
   await page.keyboard.press('Enter');
+  await email.waitFor();
   assert.equal(await password.inputValue(), '');
   await page.keyboard.press('Tab');
   assert(await password.evaluate((input) => input === document.activeElement));
@@ -101,12 +103,7 @@ async function verifyLogin({ app, page }, screenshot) {
   await email.fill('inexistente@example.test');
   await password.press('Enter');
   await status(page, '#auth-error', 'E-mail ou senha incorretos.');
-  const options = page.locator('#service-options summary');
-  await options.click();
-  const address = page.locator('#service-url');
-  await address.waitFor();
-  assert.match(await address.inputValue(), /^http:\/\/127\.0\.0\.1:\d+$/);
-  await options.click();
+  assert.equal(await page.locator('#service-options, #service-url').count(), 0);
 
   await page.locator('#show-register').click();
   await status(page, '#auth-title', 'Criar conta');

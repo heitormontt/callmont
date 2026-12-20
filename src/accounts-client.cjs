@@ -30,7 +30,7 @@ async function request(server, pathname, { method = 'GET', data, token, timeout 
       body: data === undefined ? undefined : JSON.stringify(data),
     });
   } catch {
-    throw new Error('Não foi possível conectar ao serviço de contas. Confira o endereço e tente novamente.');
+    throw new Error('Não foi possível conectar ao serviço de contas. Verifique sua conexão e tente novamente.');
   }
   const result = await response.json().catch(() => null);
   if (!response.ok || !result || typeof result !== 'object') {
@@ -94,8 +94,8 @@ function createAccountsClient(file, configuredServer = hostedServer) {
       }
       case 'register':
       case 'login': {
-        const server = serverOrigin(data.server);
         const { server: previousServer, token: previousToken } = await load();
+        const server = data.server === undefined ? previousServer : serverOrigin(data.server);
         const endpoint = operation === 'register' ? '/v1/accounts' : '/v1/session';
         const { name, handle, email, password, photo } = data;
         const credentials = operation === 'register' ? { name, handle, email, password, photo } : { email, password };
