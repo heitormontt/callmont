@@ -19,6 +19,7 @@ const chats = (() => {
   let incoming;
   let incomingCaller;
   let incomingDeadline;
+  let incomingExit;
   let answering;
   let groupEditor;
   let watchError = '';
@@ -61,7 +62,7 @@ const chats = (() => {
     drafts.clear();
     legacyInvite = undefined;
     $('chat-input').value = '';
-    $('chat-ring').hidden = true;
+    showIncomingBanner(false, false);
     void window.callmont.showCallAlert(null).catch(() => {});
     $('chats-badge').hidden = true;
     message('chats-error');
@@ -433,6 +434,32 @@ const chats = (() => {
     $('chat-ring-decline').textContent = group ? 'Agora não' : 'Recusar';
   }
 
+  function showIncomingBanner(show, animate = true) {
+    const banner = $('chat-ring');
+    if (show || !animate) {
+      incomingExit?.cancel();
+      incomingExit = undefined;
+      banner.inert = !show;
+      banner.hidden = !show;
+      return;
+    }
+    if (banner.hidden || incomingExit) return;
+
+    banner.inert = true;
+    const exit = animateCallNoticeExit(banner, -6, true);
+    if (!exit) {
+      banner.hidden = true;
+      return;
+    }
+    incomingExit = exit;
+    void exit.finished.then(() => {
+      if (incomingExit !== exit) return;
+      banner.hidden = true;
+      incomingExit = undefined;
+      exit.cancel();
+    }, () => {});
+  }
+
   function renderIncoming() {
     if (!user) return;
     const now = Date.now();
@@ -441,8 +468,7 @@ const chats = (() => {
     const callId = next?.call.id;
     const changed = callId !== incoming?.call.id;
     incoming = next;
-    const banner = $('chat-ring');
-    banner.hidden = !incoming;
+    showIncomingBanner(Boolean(incoming && answering !== callId));
 
     if (changed) {
       clearTimeout(incomingDeadline);
@@ -530,7 +556,6 @@ const chats = (() => {
     if (!entry?.call) return;
     const { id, call } = entry;
     const response = await account('conversationCall', { id, action, callId: call.id });
-    if (incoming?.call.id === call.id) void window.callmont.showCallAlert(null).catch(() => {});
     if (action === 'accept' && response.call) await join(id, call.id);
     if (action === 'cancel') dialing = undefined;
   }
@@ -546,6 +571,10 @@ const chats = (() => {
     const { id, kind, call } = entry;
     answering = call.id;
     updateIncomingButtons();
+    if (incoming?.call.id === call.id) {
+      showIncomingBanner(false);
+      void window.callmont.dismissCallAlert(call.id).catch(() => {});
+    }
     try {
       if (kind === 'group' && action === 'accept') await join(id, call.id);
       else {
@@ -569,8 +598,8 @@ const chats = (() => {
     renderHeader();
     message('chats-error');
     try {
-      if (call?.state === 'active') await join(id, call.id);
-      else if (call?.state === 'ringing') await answerIncoming(thread, 'accept');
+      if (call && (call.state === 'ringing' || incoming?.call.id === call.id)) await answerIncoming(thread, 'accept');
+      else if (call?.state === 'active') await join(id, call.id);
       else {
         const { call: created } = await account('conversationCall', { id, action: 'start' });
         if (current !== session) return;

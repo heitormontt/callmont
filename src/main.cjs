@@ -257,6 +257,7 @@ function setupHandlers() {
   handle('accounts:run', ({ operation, data }) => accounts(operation, data), socialUrl);
   callAlert = createCallAlert({ mainWindow: () => window, accounts });
   handle('rooms:alert', (incoming) => callAlert.show(incoming), socialUrl);
+  handle('rooms:dismiss-alert', (callId) => callAlert.dismissCall(callId), socialUrl);
   handle('rooms:open-chat', openChatCall, socialUrl);
   handle('rooms:chat-connected', startChatPresence, socialUrl);
   handle('rooms:leave-chat', leaveChatCall, socialUrl);

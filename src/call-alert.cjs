@@ -6,19 +6,43 @@ function createCallAlert({ mainWindow, accounts }) {
   let requested;
   let payload;
   let deadline;
+  const fading = new Map();
 
-  function close() {
+  function dismiss(animate = false) {
     requested = undefined;
     payload = undefined;
     clearTimeout(deadline);
     const current = popup;
     popup = undefined;
-    if (current && !current.isDestroyed()) current.destroy();
+    if (!current || current.isDestroyed()) return;
+    if (!animate || !current.isVisible()) {
+      current.destroy();
+      return;
+    }
+
+    const contents = current.webContents;
+    fading.set(contents, current);
+    const timeout = setTimeout(() => current.destroy(), 420);
+    current.once('closed', () => {
+      clearTimeout(timeout);
+      fading.delete(contents);
+    });
+    current.setIgnoreMouseEvents(true);
+    contents.send('call-alert:dismiss');
+  }
+
+  function close() {
+    dismiss();
+    for (const current of fading.values()) current.destroy();
+  }
+
+  function dismissCall(callId) {
+    if (requested && requested.callId === callId) dismiss(true);
   }
 
   async function show(incoming) {
     if (incoming?.callId && requested?.callId === incoming.callId) return payload;
-    close();
+    dismiss(!incoming);
     if (!incoming || !mainWindow()) return;
     requested = incoming;
     try {
@@ -44,24 +68,25 @@ function createCallAlert({ mainWindow, accounts }) {
       popup = current;
       current.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       current.webContents.on('will-navigate', (event) => event.preventDefault());
-      current.once('closed', () => { if (popup === current) close(); });
-      deadline = setTimeout(close, Math.min(35000, thread.call.expiresAt - Date.now()));
+      current.once('closed', () => { if (popup === current) dismiss(); });
+      deadline = setTimeout(() => dismiss(true), Math.min(35000, thread.call.expiresAt - Date.now()));
       await current.loadFile(path.join(__dirname, '..', 'app', 'call-alert.html'));
       if (popup !== current || current.isDestroyed()) return;
       current.showInactive();
       return payload;
     } catch (error) {
-      if (requested === incoming) close();
+      if (requested === incoming) dismiss();
       if (error.code !== 'ERR_ABORTED') throw error;
     }
   }
 
   ipcMain.handle('call-alert:details', (event) => event.sender === popup?.webContents ? payload : undefined);
+  ipcMain.on('call-alert:dismissed', ({ sender }) => fading.get(sender)?.destroy());
   ipcMain.handle('call-alert:answer', (event, action) => {
     if (event.sender !== popup?.webContents || !requested || !['accept', 'decline'].includes(action)) return;
     const incoming = requested;
     const window = mainWindow();
-    close();
+    dismiss(true);
     if (!window || window.isDestroyed()) return;
     if (action === 'accept') {
       if (window.isMinimized()) window.restore();
@@ -70,7 +95,7 @@ function createCallAlert({ mainWindow, accounts }) {
     window.webContents.send('rooms:alert-answer', { ...incoming, action });
   });
 
-  return { show, close };
+  return { show, close, dismissCall };
 }
 
 module.exports = { createCallAlert };

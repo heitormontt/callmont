@@ -3,7 +3,7 @@
 .workspace[data-page="chats"] :is(.workspace-body, .workspace-content, #chats-view) { display: flex; flex-direction: column; }
 .workspace[data-page="chats"] .workspace-grid { grid-template: minmax(0, 1fr) / minmax(0, 1fr); align-items: stretch; }
 .workspace[data-page="chats"] :is(.workspace-grid, .workspace-content, #chats-view) { flex: 1; min-height: 0; }
-.workspace[data-page="chats"] :is(.page-heading, .call-notice) { flex-shrink: 0; }
+.workspace[data-page="chats"] :is(.page-heading, .call-notice-slot) { flex-shrink: 0; }
 .chat-page-actions, .chat-actions { display: flex; gap: 8px; align-items: center; }
 #friend-chat { margin-top: 14px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -77,6 +77,8 @@
   gap: 10px 16px;
   padding: 12px 15px;
 }
+.call-notice-slot { display: grid; }
+.call-notice-slot[inert] { overflow: clip; }
 .call-notice {
   --glass-fill: linear-gradient(105deg, #1d4854eb, #142f3bdc 55%, #122631b0);
   margin-bottom: 13px;

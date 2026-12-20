@@ -59,4 +59,14 @@ async function show() {
   if (!caller.group) ring = setInterval(chime, 2300);
 }
 
+window.callAlert.onDismiss(() => {
+  stop();
+  const alert = document.getElementById('alert');
+  alert.inert = true;
+  const exit = animateCallNoticeExit(alert, 10);
+  const dismissed = () => window.callAlert.dismissed();
+  if (!exit) dismissed();
+  else void exit.finished.then(dismissed, dismissed);
+});
+
 void show().catch(stop);

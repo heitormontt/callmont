@@ -26,5 +26,6 @@ contextBridge.exposeInMainWorld('callmont', {
   accounts: (operation, data) => call('accounts:run', { operation, data }),
   openChatCall: (data) => call('rooms:open-chat', data),
   showCallAlert: (incoming) => call('rooms:alert', incoming),
+  dismissCallAlert: (callId) => call('rooms:dismiss-alert', callId),
   onCallAlertAnswer: (listener) => ipcRenderer.on('rooms:alert-answer', (_event, answer) => listener(answer)),
 });

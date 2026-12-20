@@ -19,6 +19,19 @@ const demo = [
 ].map(([name, handle]) => ({ name, handle, email: handle + '@example.test', password: 'senha-de-teste-local' }));
 demo[0].photo = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQ36JUuv+BiOh/AAA=';
 
+async function observeCallExit(page, selector) {
+  const marker = 'Exit animation ' + selector + ' ' + Date.now();
+  await page.locator(selector).evaluate((element, marker) => {
+    const animate = element.animate;
+    element.animate = function (keyframes, options) {
+      const animation = animate.call(this, keyframes, options);
+      if (keyframes.at(-1)?.opacity === 0) console.debug(marker);
+      return animation;
+    };
+  }, marker);
+  return { started: page.waitForEvent('console', { predicate: (entry) => entry.text() === marker }) };
+}
+
 async function run() {
   const temp = await fs.realpath(tmpdir());
   const scratch = await fs.mkdtemp(path.join(temp, 'callmont-chat-'));
@@ -316,6 +329,13 @@ async function run() {
     await screenshot(b.page, 'chamada-individual-recebida');
     await a.page.locator('#chat-call-cancel').click();
     await b.page.locator('#chat-messages').getByText('Chamada cancelada').waitFor();
+    await b.page.locator('#chat-ring').waitFor({ state: 'hidden' });
+    await a.page.locator('#chat-call').click();
+    await b.page.locator('#chat-ring-decline').waitFor();
+    const directDecline = await observeCallExit(b.page, '#chat-ring');
+    await b.page.locator('#chat-ring-decline').click();
+    await directDecline.started;
+    await a.page.locator('#chat-messages').getByText('Chamada recusada').waitFor();
     const original = await b.app.browserWindow(b.page);
     await original.evaluate((window) => window.minimize());
     await a.page.locator('#chat-input').fill('Rascunho durante a chamada');
@@ -336,7 +356,10 @@ async function run() {
     await popup.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await popup.locator('#alert').evaluate((panel) => getComputedStyle(panel).animationName), 'none');
     await screenshot(popup, 'chamada-recebida');
+    await popup.emulateMedia({ reducedMotion: 'no-preference' });
+    const directPopupExit = await observeCallExit(popup, '#alert');
     await popup.locator('#accept').click();
+    await directPopupExit.started;
     await participants(2, a.page, b.page);
     assert.equal(await original.evaluate((window) => window.isMinimized()), false);
     assert.match(a.page.url(), /social.html$/);
@@ -392,11 +415,16 @@ async function run() {
     await c.page.locator('#chat-ring-detail').getByText(/Amigos da noite/).waitFor();
     await screenshot(groupPopup, 'chamada-grupo-no-windows');
     await screenshot(c.page, 'chamada-grupo-recebida');
+    const groupPopupExit = await observeCallExit(groupPopup, '#alert');
+    const groupBannerExit = await observeCallExit(b.page, '#chat-ring');
     await groupPopup.locator('#decline').click();
+    await Promise.all([groupPopupExit.started, groupBannerExit.started]);
     await b.page.locator('#chat-ring').waitFor({ state: 'hidden' });
     await b.page.getByRole('button', { name: 'Entrar na chamada' }).click();
     await participants(2, a.page, b.page);
+    const groupAccept = await observeCallExit(c.page, '#chat-ring');
     await c.page.locator('#chat-ring-accept').click();
+    await groupAccept.started;
     await participants(3, a.page, b.page, c.page);
     await screenshot(a.page, 'chamada-grupo');
     await compactWindow(c);

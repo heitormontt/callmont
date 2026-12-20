@@ -12,6 +12,7 @@
   <script src="view-motion.js" defer></script>
   <script src="social.js" defer></script>
   <script src="brand-signal.js" defer></script>
+  <script src="call-notice-motion.js" defer></script>
   <script src="conversations.js" defer></script>
   <script src="livekit.js" defer></script>
   <script src="renderer.js" defer></script>
@@ -164,19 +165,21 @@
       </div>
 
       <button id="return-voice" class="button secondary return-voice" type="button" hidden>Voltar à chamada</button>
-      <section id="chat-ring" class="glass call-notice" aria-label="Chamada recebida" hidden>
-        <div class="call-notice-identity">
-          <span class="call-emblem call-pulse" aria-hidden="true"><svg class="icon call-handset"><use href="#i-phone"></use></svg></span>
-          <div class="call-notice-copy" role="status">
-            <strong id="chat-ring-name"></strong>
-            <p id="chat-ring-detail"></p>
+      <div id="chat-ring" class="call-notice-slot" hidden>
+        <section class="glass call-notice" aria-label="Chamada recebida">
+          <div class="call-notice-identity">
+            <span class="call-emblem call-pulse" aria-hidden="true"><svg class="icon call-handset"><use href="#i-phone"></use></svg></span>
+            <div class="call-notice-copy" role="status">
+              <strong id="chat-ring-name"></strong>
+              <p id="chat-ring-detail"></p>
+            </div>
           </div>
-        </div>
-        <div class="chat-actions">
-          <button id="chat-ring-decline" class="button secondary" type="button">Recusar</button>
-          <button id="chat-ring-accept" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg><span>Aceitar</span></button>
-        </div>
-      </section>
+          <div class="chat-actions">
+            <button id="chat-ring-decline" class="button secondary" type="button">Recusar</button>
+            <button id="chat-ring-accept" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg><span>Aceitar</span></button>
+          </div>
+        </section>
+      </div>
 
       <div class="workspace-grid">
         <div class="workspace-content">
