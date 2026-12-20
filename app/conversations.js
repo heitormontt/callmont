@@ -452,7 +452,6 @@ const chats = (() => {
         const members = thread?.id === next.id ? thread.members : connections.friends;
         incomingCaller = next.peer || members.find((member) => member.id === next.call.callerId);
         incomingDeadline = setTimeout(renderIncoming, Math.max(0, next.call.expiresAt - Date.now()));
-        animateView(banner, 4);
       }
       void window.callmont.showCallAlert(next ? { id: next.id, callId } : null).then((person) => {
         if (!person || session !== current || incoming?.call.id !== callId) return;

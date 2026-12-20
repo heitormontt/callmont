@@ -30,24 +30,26 @@ function createCallAlert({ mainWindow, accounts }) {
       if (!person || thread.call.expiresAt <= Date.now()) return;
       payload = { name: person.name, handle: person.handle, photo: person.photo, group: group ? thread.name : undefined };
       const { workArea } = screen.getDisplayMatching(mainWindow().getBounds());
-      const width = Math.min(394, workArea.width);
-      const height = Math.min(group ? 192 : 174, workArea.height);
+      const width = Math.min(414, workArea.width);
+      const height = Math.min(group ? 222 : 204, workArea.height);
       const current = new BrowserWindow({ width, height,
         x: Math.max(workArea.x, workArea.x + workArea.width - width - 18),
         y: Math.max(workArea.y, workArea.y + workArea.height - height - 18),
-        show: false, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true,
-        backgroundColor: '#111b24', title: 'Chamada recebida no Callmont',
+        show: false, frame: false, transparent: true, hasShadow: false, thickFrame: false,
+        paintWhenInitiallyHidden: false, resizable: false, alwaysOnTop: true, skipTaskbar: true,
+        backgroundColor: '#00000000', title: 'Chamada recebida no Callmont',
         webPreferences: { preload: path.join(__dirname, 'call-alert-preload.cjs'), sandbox: true,
           contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' },
       });
       popup = current;
       current.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       current.webContents.on('will-navigate', (event) => event.preventDefault());
-      current.once('ready-to-show', () => { if (popup === current) current.showInactive(); });
       current.once('closed', () => { if (popup === current) close(); });
       deadline = setTimeout(close, Math.min(35000, thread.call.expiresAt - Date.now()));
       await current.loadFile(path.join(__dirname, '..', 'app', 'call-alert.html'));
-      if (requested === incoming) return payload;
+      if (popup !== current || current.isDestroyed()) return;
+      current.showInactive();
+      return payload;
     } catch (error) {
       if (requested === incoming) close();
       if (error.code !== 'ERR_ABORTED') throw error;

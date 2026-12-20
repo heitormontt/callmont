@@ -78,9 +78,22 @@
   padding: 12px 15px;
 }
 .call-notice {
-  --glass-fill: linear-gradient(105deg, #17414beb, #102433ed 74%);
-  --glass-border: #64beca #41929f #326675;
+  --glass-fill: linear-gradient(105deg, #1d4854eb, #142f3bdc 55%, #122631b0);
   margin-bottom: 13px;
+  border: 0;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .call-notice { animation: call-banner-enter 370ms cubic-bezier(.16, 1, .3, 1) both; }
+  .call-notice-copy, .call-notice .chat-actions { animation: call-banner-content 290ms cubic-bezier(.16, 1, .3, 1) 50ms both; }
+  @keyframes call-banner-enter {
+    from { opacity: .15; transform: translateY(-6px) scale(.982); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes call-banner-content {
+    from { opacity: .45; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
 }
 .call-notice-identity { display: flex; flex: 1 1 220px; align-items: center; gap: 13px; min-width: 0; }
 .call-notice-copy { min-width: 0; overflow-wrap: anywhere; }
@@ -89,7 +102,9 @@
 .call-notice .chat-actions { margin-left: auto; }
 .chat-call-notice { background: #102e39e6; border-bottom: 1px solid #3c6b77; }
 .chat-call-notice .call-emblem { width: 34px; }
+.chat-call-notice:not([data-ringing="true"]) .call-pulse::before,
 .chat-call-notice:not([data-ringing="true"]) .call-pulse::after { display: none; }
+.chat-call-notice:not([data-ringing="true"]) .call-handset { animation: none; }
 .chat-call-notice .button { min-height: 36px; }
 .return-voice { align-self: start; margin-bottom: 9px; }
 .voice-panes, .chat-text { flex: 1; display: grid; min-height: 0; min-width: 0; }

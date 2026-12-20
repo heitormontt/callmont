@@ -36,6 +36,7 @@ async function show() {
     });
   }
   window.addEventListener('pagehide', stop, { once: true });
+  if (document.hidden) await new Promise((resolve) => document.addEventListener('visibilitychange', resolve, { once: true }));
   document.getElementById('alert').hidden = false;
   audio = new AudioContext();
   function chime() {

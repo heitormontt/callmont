@@ -328,6 +328,13 @@ async function run() {
     assert(await original.evaluate((window) => window.isMinimized()));
     const floating = await b.app.browserWindow(popup);
     assert(await floating.evaluate((window) => window.isAlwaysOnTop()));
+    assert.deepEqual(await popup.locator('#alert').evaluate((panel) => ({
+      background: getComputedStyle(document.body).backgroundColor,
+      corners: getComputedStyle(panel).borderRadius,
+      border: getComputedStyle(panel).borderTopWidth,
+    })), { background: 'rgba(0, 0, 0, 0)', corners: '16px', border: '0px' });
+    await popup.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await popup.locator('#alert').evaluate((panel) => getComputedStyle(panel).animationName), 'none');
     await screenshot(popup, 'chamada-recebida');
     await popup.locator('#accept').click();
     await participants(2, a.page, b.page);
