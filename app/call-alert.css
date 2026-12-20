@@ -1,10 +1,27 @@
-body { min-height: 100vh; padding: 8px; background: linear-gradient(142deg, #123740, #080f17 76%); }
-main { min-height: calc(100vh - 16px); padding: 11px 13px; display: grid; align-content: center; gap: 8px; }
+body { min-height: 100vh; padding: 8px; background: #0b1721; }
+main {
+  --glass-fill: linear-gradient(142deg, #163540, #10212b 76%);
+  --glass-border: #5fb8c5 #3f818f #30525e;
+  min-height: calc(100vh - 16px);
+  padding: 12px 15px;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+}
+.alert-kind { display: flex; align-items: center; gap: 7px; color: var(--cyan); font-weight: 750; }
+.alert-kind .icon { width: 17px; height: 17px; }
 .caller { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .caller > div { min-width: 0; }
 .caller h1 { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#caller-handle { color: var(--muted); }
-#caller-photo { display: grid; place-items: center; width: 43px; height: 43px; border-radius: 50%; overflow: hidden; background: var(--cyan-tint); color: var(--cyan); font-weight: 800; flex: none; }
+#caller-handle, #caller-group {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#caller-group { color: #d4e8ef; }
+.caller-avatar { flex: none; margin: 3px; }
+#caller-photo { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; overflow: hidden; background: var(--cyan-tint); color: var(--cyan); font-weight: 800; flex: none; }
 #caller-photo img { width: 100%; height: 100%; object-fit: cover; }
 .alert-actions { display: flex; justify-content: end; gap: 8px; }
 .alert-actions .button { min-height: 36px; }

@@ -56,6 +56,7 @@ function toast(value) {
 }
 
 function setMode(next, focusTab = false) {
+  const changed = roomMode !== next;
   roomMode = next;
   for (const key of ['create', 'join']) {
     const active = key === roomMode;
@@ -72,6 +73,7 @@ function setMode(next, focusTab = false) {
   voiceElement('connection-mode').hidden = roomMode !== 'create';
   voiceElement('submit-room').querySelector('span').textContent = roomMode === 'create' ? 'Criar sala' : 'Entrar na sala';
   voiceMessage('home-error', '');
+  if (changed) animateView(voiceElement(roomMode + '-fields'));
   if (focusTab) voiceElement(`tab-${roomMode}`).focus();
 }
 
@@ -451,6 +453,7 @@ async function connectToRoom(loadCall, context) {
       voiceElement('home').hidden = true;
       voiceElement('in-call').hidden = false;
       voiceElement('call-title').textContent = call.title;
+      animateView(voiceElement('in-call'));
       voiceElement('copy-invite').focus();
     }
     setConnectionStatus(false);
@@ -518,8 +521,10 @@ async function leave(reason, { retryInvite = false } = {}) {
     if (context?.invite && !retryInvite) chats.endInvite();
     if (reason) toast(reason);
   } else {
+    const wasInCall = !voiceElement('in-call').hidden;
     voiceElement('in-call').hidden = true;
     voiceElement('home').hidden = false;
+    if (wasInCall) animateView(voiceElement('home'), -7);
     voiceElement('submit-room').focus();
     if (reason) voiceMessage('home-error', reason);
   }

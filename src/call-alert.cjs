@@ -17,19 +17,21 @@ function createCallAlert({ mainWindow, accounts }) {
   }
 
   async function show(incoming) {
-    if (incoming?.callId && requested?.callId === incoming.callId) return;
+    if (incoming?.callId && requested?.callId === incoming.callId) return payload;
     close();
     if (!incoming || !mainWindow()) return;
     requested = incoming;
     try {
       const thread = await accounts('conversation', { id: incoming.id, after: Number.MAX_SAFE_INTEGER });
-      if (requested !== incoming || !mainWindow() || thread.call?.id !== incoming.callId || thread.call.state !== 'ringing') return;
+      const group = thread.kind === 'group';
+      if (requested !== incoming || !mainWindow() || thread.call?.id !== incoming.callId ||
+          thread.call.state !== (group ? 'active' : 'ringing')) return;
       const person = thread.members.find(({ id }) => id === thread.call.callerId);
       if (!person || thread.call.expiresAt <= Date.now()) return;
-      payload = { name: person.name, handle: person.handle, photo: person.photo };
+      payload = { name: person.name, handle: person.handle, photo: person.photo, group: group ? thread.name : undefined };
       const { workArea } = screen.getDisplayMatching(mainWindow().getBounds());
-      const width = Math.min(368, workArea.width);
-      const height = Math.min(174, workArea.height);
+      const width = Math.min(394, workArea.width);
+      const height = Math.min(group ? 192 : 174, workArea.height);
       const current = new BrowserWindow({ width, height,
         x: Math.max(workArea.x, workArea.x + workArea.width - width - 18),
         y: Math.max(workArea.y, workArea.y + workArea.height - height - 18),
@@ -45,6 +47,7 @@ function createCallAlert({ mainWindow, accounts }) {
       current.once('closed', () => { if (popup === current) close(); });
       deadline = setTimeout(close, Math.min(35000, thread.call.expiresAt - Date.now()));
       await current.loadFile(path.join(__dirname, '..', 'app', 'call-alert.html'));
+      if (requested === incoming) return payload;
     } catch (error) {
       if (requested === incoming) close();
       if (error.code !== 'ERR_ABORTED') throw error;

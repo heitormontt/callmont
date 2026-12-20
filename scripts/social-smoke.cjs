@@ -190,6 +190,12 @@ async function run() {
     const initialFrame = await signal.evaluate((canvas) => canvas.toDataURL());
     await bia.page.waitForFunction((initial) => document.getElementById('workspace-signal').toDataURL() !== initial, initialFrame, { timeout: 5000 });
     await screenshot(bia.page, 'amigos-vazio');
+    const navigation = await bia.page.evaluate(() => ['requests', 'chats', 'friends'].map((destination) => {
+      document.getElementById('nav-' + destination).click();
+      const grid = document.querySelector('.workspace-grid');
+      return [document.getElementById('workspace').dataset.page, grid.getAnimations().some(({ id }) => id === 'view-entry')];
+    }));
+    assert.deepEqual(navigation, [['requests', true], ['chats', true], ['friends', true]]);
 
     await ana.page.locator('#add-friend').focus();
     await ana.page.keyboard.press('Enter');
@@ -295,6 +301,7 @@ async function run() {
       await bia.page.locator('#nav-' + tag).click();
       await status(bia.page, '#page-title', title);
       assert(await bia.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert(await bia.page.evaluate(() => document.getAnimations().every(({ id }) => id !== 'view-entry')));
       await screenshot(bia.page, capture);
     }
     await bia.page.locator('#open-profile').focus();

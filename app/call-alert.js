@@ -13,6 +13,14 @@ async function show() {
   if (!caller) return;
   document.getElementById('caller-name').textContent = caller.name;
   document.getElementById('caller-handle').textContent = '@' + caller.handle;
+  if (caller.group) {
+    document.getElementById('call-alert-kind').textContent = 'Chamada em grupo';
+    const group = document.getElementById('caller-group');
+    group.textContent = caller.group;
+    group.hidden = false;
+    document.getElementById('accept').textContent = 'Participar';
+    document.getElementById('decline').textContent = 'Agora não';
+  }
   const photo = document.getElementById('caller-photo');
   photo.textContent = caller.name.trim().split(/\s+/).slice(0, 2).map((part) => [...part][0]).join('').toLocaleUpperCase('pt-BR');
   if (caller.photo) {
@@ -47,7 +55,7 @@ async function show() {
   await audio.resume();
   if (audio.state !== 'running') return;
   chime();
-  ring = setInterval(chime, 2300);
+  if (!caller.group) ring = setInterval(chime, 2300);
 }
 
 void show().catch(stop);

@@ -96,6 +96,7 @@ function setPasswordVisibility(visible) {
 }
 
 function showMode(next, focus = false) {
+  const changed = mode !== next;
   mode = next;
   const register = mode === 'register';
   const title = register ? 'Criar conta' : 'Entrar';
@@ -112,10 +113,12 @@ function showMode(next, focus = false) {
   $('auth-password').minLength = register ? 8 : 1;
   $('password-hint').hidden = !register;
   message('auth-error');
-  if (focus) $('auth-title').focus();
+  if (focus) {
+    if (changed) animateView($('auth-form'));
+    $('auth-title').focus();
+  }
 }
 
-const reduceAuthMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let authTransition;
 
 function showAuthView(formOpen, focus = false) {
@@ -134,7 +137,7 @@ function navigateAuth(formOpen) {
   };
 
   authTransition?.skipTransition();
-  if (reduceAuthMotion.matches || !document.startViewTransition) {
+  if (reducedViewMotion.matches || !document.startViewTransition) {
     authTransition = undefined;
     update();
     return;
@@ -153,6 +156,7 @@ function navigateAuth(formOpen) {
 }
 
 function showAuth({ error, reconnect = false } = {}) {
+  const fromWorkspace = !$('workspace').hidden;
   if (callVoice.state()?.conversationId) void callVoice.leave();
   chats.reset();
   profile = undefined;
@@ -166,13 +170,14 @@ function showAuth({ error, reconnect = false } = {}) {
   $('startup').hidden = true;
   const auth = $('auth');
   const formOpen = !auth.hidden && !$('auth-panel').hidden;
-  if (auth.hidden) $('auth-mark').classList.toggle('auth-mark-intro', !reduceAuthMotion.matches);
+  if (auth.hidden) $('auth-mark').classList.toggle('auth-mark-intro', !reducedViewMotion.matches);
   auth.hidden = false;
   showAuthView(formOpen);
   $('auth-password').value = '';
   $('retry-session').hidden = !reconnect;
   showMode('login');
   message('auth-error', error);
+  if (fromWorkspace) animateView($('auth').querySelector('.auth-content'), -7);
 }
 
 function renderAccount() {
@@ -182,6 +187,7 @@ function renderAccount() {
 }
 
 function showWorkspace(user) {
+  const opening = $('workspace').hidden;
   profile = user;
   $('auth').hidden = true;
   $('startup').hidden = true;
@@ -194,7 +200,8 @@ function showWorkspace(user) {
   message('social-error');
   message('social-status');
   const conversationId = /^#conversa=([0-9a-f-]+)$/.exec(location.hash)?.[1];
-  setPage('chats');
+  setPage('chats', !opening);
+  if (opening) animateView($('workspace').querySelector('.workspace-body'));
   chats.start(user, conversationId);
   showSearch(false);
   renderConnections(false);
@@ -212,11 +219,13 @@ async function bootstrap() {
 }
 
 function showInviteWorkspace() {
+  const opening = $('workspace').hidden;
   $('startup').hidden = true;
   $('auth').hidden = true;
   $('workspace').hidden = false;
   $('workspace').dataset.guest = String(!profile);
-  setPage('chats');
+  setPage('chats', !opening);
+  if (opening) animateView($('workspace').querySelector('.workspace-body'));
 }
 
 function handleError(error, field) {
@@ -227,7 +236,7 @@ function handleError(error, field) {
 $('auth-mark').addEventListener('animationend', (event) => {
   if (event.animationName === 'auth-mark-reveal') event.currentTarget.classList.remove('auth-mark-intro');
 });
-reduceAuthMotion.addEventListener('change', ({ matches }) => {
+reducedViewMotion.addEventListener('change', ({ matches }) => {
   if (!matches) return;
   $('auth-mark').classList.remove('auth-mark-intro');
   authTransition?.skipTransition();
@@ -290,7 +299,8 @@ bindPhoto({
   error: 'auth-error', setPhoto: setRegisterPhoto, removePhoto: () => setRegisterPhoto(null),
 });
 
-function setPage(next) {
+function setPage(next, motion = true) {
+  const changed = page !== next;
   page = next;
   $('workspace').dataset.page = page;
   const friends = page === 'friends';
@@ -308,6 +318,11 @@ function setPage(next) {
   if (!friends) showFriend(undefined);
   $('add-friend').setAttribute('aria-expanded', String(friends && !$('friend-search').hidden));
   chats.voiceChanged();
+  if (changed && motion) {
+    const workspace = $('workspace');
+    animateView(workspace.querySelector('.page-heading'), 4);
+    animateView(workspace.querySelector('.workspace-grid'));
+  }
 }
 
 $('nav-friends').addEventListener('click', () => { setPage('friends'); void refreshConnections(); });
@@ -451,7 +466,8 @@ function showFriend(id, focus = false) {
   $('friend-name').textContent = person.name;
   $('friend-tag').textContent = '@' + person.handle;
   avatar($('friend-avatar'), person.name, person.photo);
-  if (focus && changed && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (focus && changed && !reducedViewMotion.matches) {
+    animateView($('selected-profile'), 4);
     const reflection = $('profile-reflection');
     for (const animation of reflection.getAnimations()) animation.cancel();
     reflection.animate([
@@ -466,13 +482,17 @@ function showFriend(id, focus = false) {
 $('close-friend-profile').addEventListener('click', () => {
   const previous = selectedFriend;
   showFriend(undefined);
+  animateView($(compactLayout.matches ? 'friends-view' : 'profile-placeholder'), -4);
   $('friend-list').querySelector('button[data-friend="' + previous + '"]')?.focus();
 });
 
 function showSearch(show, focus = false) {
   $('friend-search').hidden = !show;
   $('add-friend').setAttribute('aria-expanded', String(show));
-  if (show && focus) $('friend-handle').focus();
+  if (show && focus) {
+    animateView($('friend-search'), 4);
+    $('friend-handle').focus();
+  }
   if (!show) {
     $('friend-handle').value = '';
     searchResult = undefined;

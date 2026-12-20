@@ -36,6 +36,16 @@
 .chat-contact[aria-current="true"] { border-color: #5297a9; background: var(--cyan-tint); }
 .chat-contact .avatar { width: 34px; height: 34px; }
 .chat-contact .identity { gap: 2px; }
+.chat-contact .chat-contact-call {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cyan);
+  font-weight: 750;
+}
+.chat-contact-call .icon { width: 13px; height: 13px; }
+.chat-contact[data-call] { border-color: #356371; }
+.chat-contact[aria-current="true"][data-call] { border-color: #5297a9; }
 .chat-contact .badge { align-self: start; }
 .chat-empty-list { padding: 11px; }
 .chat-idle, .chat-thread-empty { display: grid; place-content: center; padding: 20px; text-align: center; }
@@ -59,9 +69,28 @@
 .chat-compose { display: flex; gap: 9px; align-items: end; margin: 0; padding: 10px 14px 13px; border-top: 1px solid var(--line); }
 .chat-compose textarea { min-height: 42px; max-height: 118px; resize: vertical; font: inherit; }
 .chat-compose textarea::placeholder { color: #92a8bd; }
-.call-notice, .chat-call-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; }
-.call-notice { margin-bottom: 13px; }
-.chat-call-notice { background: #102e39c9; border-bottom: 1px solid var(--line); }
+.call-notice, .chat-call-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 15px;
+}
+.call-notice {
+  --glass-fill: linear-gradient(105deg, #17414beb, #102433ed 74%);
+  --glass-border: #64beca #41929f #326675;
+  margin-bottom: 13px;
+}
+.call-notice-identity { display: flex; flex: 1 1 220px; align-items: center; gap: 13px; min-width: 0; }
+.call-notice-copy { min-width: 0; overflow-wrap: anywhere; }
+.call-notice-copy strong { display: block; color: var(--text); font-size: 16px; }
+.call-notice-copy p { color: #bcdae2; }
+.call-notice .chat-actions { margin-left: auto; }
+.chat-call-notice { background: #102e39e6; border-bottom: 1px solid #3c6b77; }
+.chat-call-notice .call-emblem { width: 34px; }
+.chat-call-notice:not([data-ringing="true"]) .call-pulse::after { display: none; }
+.chat-call-notice .button { min-height: 36px; }
 .return-voice { align-self: start; margin-bottom: 9px; }
 .voice-panes, .chat-text { flex: 1; display: grid; min-height: 0; min-width: 0; }
 .voice-panes { grid-template-rows: auto minmax(0, 1fr); }
