@@ -50,8 +50,9 @@ button:disabled { cursor: default; opacity: .58; }
 .sprite { position: absolute; width: 0; height: 0; }
 .icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .knob { fill: var(--header); }
-.brand { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; letter-spacing: -.035em; }
+.brand { display: inline-flex; align-items: center; gap: 10px; }
 .brand img { width: 36px; height: 36px; object-fit: contain; border-radius: 8px; }
+.brand .brand-wordmark { width: 120px; height: auto; border-radius: 0; }
 
 .button {
   min-height: 42px;

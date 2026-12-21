@@ -148,6 +148,8 @@ async function run() {
       await page.locator('#auth-email').fill(profile.email);
       await page.locator('#auth-password').fill(profile.password);
       await page.locator('#auth-submit').click();
+    } else {
+      await page.getByRole('button', { name: 'Continuar como @' + profile.handle, exact: true }).click();
     }
     try { await page.locator('#nav-chats').waitFor(); }
     catch (error) {

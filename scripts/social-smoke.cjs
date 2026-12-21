@@ -49,7 +49,9 @@ async function verifyLogin({ app, page }, screenshot) {
   const frame = () => canvas.evaluate((element) => element.toDataURL());
   const nextPaint = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
-  await status(page, '#auth-welcome h1', 'Callmont');
+  const wordmark = page.locator('#auth-welcome').getByRole('heading', { name: 'Callmont' }).locator('img');
+  await wordmark.waitFor();
+  await wordmark.evaluate((image) => image.decode());
   await canvas.waitFor();
   assert.equal(await page.locator('#toggle-login-motion').count(), 0);
   const firstFrame = await frame();
@@ -176,7 +178,7 @@ async function run() {
     let ana = await launch(accounts[0]);
     assert.equal(await ana.page.title(), 'Callmont');
     await ana.page.locator('#auth-enter').waitFor();
-    assert(await ana.page.locator('.brand img').evaluate((image) => image.complete && image.naturalWidth > 0));
+    await ana.page.locator('.brand img[src="icon.png"]').evaluate((image) => image.decode());
     await verifyLogin(ana, screenshot);
     let bia = await launch(accounts[1]);
     const photo = path.join(root, 'app', 'icon.png');
@@ -245,6 +247,29 @@ async function run() {
     await close(bia);
     ana = await launch(accounts[0]);
     bia = await launch(accounts[1]);
+    const continueAna = ana.page.getByRole('button', { name: 'Continuar como @analima', exact: true });
+    await continueAna.waitFor();
+    await ana.page.locator('#auth-email').waitFor({ state: 'hidden' });
+    if (screenshotDirectory) await ana.page.waitForFunction(() => !document.querySelector('.auth-mark-intro'));
+    await screenshot(ana.page, 'continuar-como');
+    await ana.page.getByRole('button', { name: 'Usar outra conta' }).click();
+    await ana.page.locator('#auth-email').waitFor();
+    await ana.page.locator('#auth-back').click();
+    await continueAna.waitFor();
+    assert(await continueAna.evaluate((button) => button === document.activeElement));
+    const enteredWithMotion = ana.page.evaluate(() => new Promise((resolve) => {
+      const workspace = document.getElementById('workspace');
+      const observer = new MutationObserver(() => {
+        if (workspace.hidden) return;
+        observer.disconnect();
+        resolve(document.documentElement.matches(':active-view-transition-type(workspace-entry)'));
+      });
+      observer.observe(workspace, { attributeFilter: ['hidden'] });
+    }));
+    await continueAna.press('Enter');
+    assert(await enteredWithMotion);
+    await ana.page.locator('.top').getByRole('img', { name: 'Callmont' }).evaluate((image) => image.decode());
+    await bia.page.getByRole('button', { name: 'Continuar como @biasouza', exact: true }).click();
     await ana.page.locator('#nav-friends').click();
     await bia.page.locator('#nav-friends').click();
     await ana.page.locator('#friend-list').getByText('@biasouza').click();
@@ -257,6 +282,7 @@ async function run() {
     await ana.page.locator('#open-profile').click();
     await ana.page.locator('#logout').click();
     await ana.page.locator('#auth-enter').waitFor();
+    await continueAna.waitFor({ state: 'hidden' });
     await ana.page.locator('#auth-email').waitFor({ state: 'hidden' });
     await close(ana);
     ana = await launch(accounts[0]);

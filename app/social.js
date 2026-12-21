@@ -133,41 +133,52 @@ function showMode(next, focus = false) {
 
 let authTransition;
 
+function focusWelcomeAction() {
+  $('auth-welcome').querySelector('.auth-welcome-actions button:not([hidden]):not(:disabled)')?.focus();
+}
+
 function showAuthView(formOpen, focus = false) {
   if (formOpen) $('auth-mark').classList.remove('auth-mark-intro');
   $('auth').classList.toggle('auth-form-open', formOpen);
   $('auth-welcome').hidden = formOpen;
   $('auth-panel').hidden = !formOpen;
-  if (focus) $(formOpen ? 'auth-email' : 'auth-enter').focus();
+  if (focus) {
+    if (formOpen) $('auth-email').focus();
+    else focusWelcomeAction();
+  }
 }
 
-function navigateAuth(formOpen) {
-  const update = () => {
-    if ($('auth').hidden) return;
-    if (!formOpen && mode === 'register') showMode('login');
-    showAuthView(formOpen, true);
-  };
-
+function transitionAuth(type, update) {
   authTransition?.skipTransition();
-  if (reducedViewMotion.matches || !document.startViewTransition) {
+  if (reducedViewMotion.matches || document.hidden || !document.startViewTransition) {
     authTransition = undefined;
     update();
     return;
   }
 
   const transition = document.startViewTransition({
-    types: ['auth-entry'],
+    types: [type],
     update: () => {
       if (authTransition === transition) update();
     },
   });
   authTransition = transition;
-  void transition.finished.then(() => {
+  const clear = () => {
     if (authTransition === transition) authTransition = undefined;
+  };
+  void transition.finished.then(clear, clear);
+  return transition.updateCallbackDone;
+}
+
+function navigateAuth(formOpen) {
+  void transitionAuth('auth-entry', () => {
+    if ($('auth').hidden) return;
+    if (!formOpen && mode === 'register') showMode('login');
+    showAuthView(formOpen, true);
   });
 }
 
-function showAuth({ error, reconnect = false } = {}) {
+function showAuth({ profile: savedProfile, error, reconnect = false } = {}) {
   const fromWorkspace = !$('workspace').hidden;
   if (callVoice.state()?.conversationId) void callVoice.leave();
   chats.reset();
@@ -187,9 +198,17 @@ function showAuth({ error, reconnect = false } = {}) {
   auth.hidden = false;
   showAuthView(formOpen);
   $('auth-password').value = '';
+  $('auth-continue').hidden = !savedProfile;
+  $('auth-continue-handle').textContent = savedProfile ? '@' + savedProfile.handle : '';
   $('retry-session').hidden = !reconnect;
+  const enter = $('auth-enter');
+  const alternate = Boolean(savedProfile || reconnect);
+  enter.textContent = alternate ? 'Usar outra conta' : 'Entrar';
+  enter.classList.toggle('quiet', alternate);
+  enter.classList.toggle('auth-action', !alternate);
   showMode('login');
-  message('auth-error', error);
+  message('auth-welcome-error', error);
+  if (formOpen) message('auth-error', error);
   if (fromWorkspace) animateView($('auth').querySelector('.auth-content'), -7);
 }
 
@@ -200,7 +219,6 @@ function renderAccount() {
 }
 
 function showWorkspace(user) {
-  const opening = $('workspace').hidden;
   profile = user;
   $('auth').hidden = true;
   $('startup').hidden = true;
@@ -213,20 +231,35 @@ function showWorkspace(user) {
   message('social-error');
   message('social-status');
   const conversationId = /^#conversa=([0-9a-f-]+)$/.exec(location.hash)?.[1];
-  setPage('chats', !opening);
-  if (opening) animateView($('workspace').querySelector('.workspace-body'));
+  setPage('chats', false);
   chats.start(user, conversationId);
   showSearch(false);
   renderConnections(false);
+  $('nav-chats').focus({ preventScroll: true });
   void refreshConnections();
 }
 
-async function bootstrap() {
+async function bootstrap(enterWorkspace = false) {
   try {
-    const { profile: user, error, reconnect } = await account('bootstrap');
-    if (user) showWorkspace(user);
-    else showAuth({ error, reconnect });
+    const session = await account('bootstrap');
+    if (enterWorkspace && session.profile) {
+      await transitionAuth('workspace-entry', () => showWorkspace(session.profile));
+    } else {
+      if (enterWorkspace && !session.error) session.error = 'Sua sessão expirou. Entre novamente.';
+      showAuth(session);
+    }
   } catch (error) { showAuth({ error: error.message }); }
+}
+
+async function recoverSession(enterWorkspace) {
+  const buttons = [$('auth-continue'), $('retry-session'), $('auth-enter')];
+  for (const button of buttons) button.disabled = true;
+  message('auth-welcome-error');
+  try { await bootstrap(enterWorkspace); }
+  finally {
+    for (const button of buttons) button.disabled = false;
+    if (!$('auth').hidden) focusWelcomeAction();
+  }
 }
 
 function handleError(error, field) {
@@ -243,6 +276,8 @@ reducedViewMotion.addEventListener('change', ({ matches }) => {
   authTransition?.skipTransition();
 });
 $('auth-enter').addEventListener('click', () => navigateAuth(true));
+$('auth-continue').addEventListener('click', () => recoverSession(true));
+$('retry-session').addEventListener('click', () => recoverSession(false));
 $('auth-back').addEventListener('click', () => {
   $('auth-password').value = '';
   setPasswordVisibility(false);
@@ -251,7 +286,6 @@ $('auth-back').addEventListener('click', () => {
 $('show-login').addEventListener('click', () => showMode('login', true));
 $('show-register').addEventListener('click', () => showMode('register', true));
 $('toggle-auth-password').addEventListener('click', () => setPasswordVisibility($('auth-password').type === 'password'));
-$('retry-session').addEventListener('click', bootstrap);
 
 $('auth-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -267,7 +301,6 @@ $('auth-form').addEventListener('submit', async (event) => {
   buttonText.textContent = operation === 'register' ? 'Criando conta…' : 'Entrando…';
   $('show-register').disabled = true;
   $('show-login').disabled = true;
-  $('retry-session').disabled = true;
   $('auth-form').setAttribute('aria-busy', 'true');
   message('auth-error');
   try {
@@ -275,7 +308,7 @@ $('auth-form').addEventListener('submit', async (event) => {
       email, password, name: $('auth-name').value,
       handle: $('auth-handle').value, photo: registerPhoto,
     });
-    showWorkspace(user);
+    await transitionAuth('workspace-entry', () => showWorkspace(user));
   } catch (error) {
     message('auth-error', error.message);
   } finally {
@@ -284,7 +317,6 @@ $('auth-form').addEventListener('submit', async (event) => {
     buttonText.textContent = previousLabel;
     $('show-register').disabled = false;
     $('show-login').disabled = false;
-    $('retry-session').disabled = false;
     $('auth-form').removeAttribute('aria-busy');
   }
 });
@@ -619,4 +651,4 @@ function refreshActivity() {
 }
 window.addEventListener('focus', refreshActivity);
 setInterval(refreshActivity, 15_000);
-document.addEventListener('DOMContentLoaded', bootstrap, { once: true });
+document.addEventListener('DOMContentLoaded', () => bootstrap(), { once: true });

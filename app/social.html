@@ -49,7 +49,10 @@
   </svg>
 
   <header class="top">
-    <div class="brand"><img src="icon.png" alt=""><span>Callmont</span></div>
+    <div class="brand">
+      <img src="icon.png" alt="">
+      <img class="brand-wordmark" src="wordmark.png" width="960" height="179" alt="Callmont">
+    </div>
   </header>
 
   <main id="startup" class="startup" aria-live="polite">Carregando sua conta…</main>
@@ -74,10 +77,17 @@
 
       <div id="auth-welcome" class="auth-welcome">
         <div>
-          <h1>Callmont</h1>
+          <h1><img class="auth-wordmark" src="wordmark.png" width="960" height="179" alt="Callmont"></h1>
           <p>Seus amigos, a uma chamada de distância.</p>
         </div>
-        <button id="auth-enter" class="button auth-action" type="button" aria-controls="auth-panel">Entrar</button>
+        <div class="auth-welcome-actions">
+          <button id="auth-continue" class="button auth-action" type="button" hidden>
+            Continuar como <strong id="auth-continue-handle"></strong>
+          </button>
+          <button id="retry-session" class="button auth-action" type="button" hidden>Reconectar sessão</button>
+          <button id="auth-enter" class="button auth-action" type="button" aria-controls="auth-panel">Entrar</button>
+        </div>
+        <p id="auth-welcome-error" class="message error" role="alert" hidden></p>
       </div>
 
       <section id="auth-panel" class="auth-panel glass" aria-labelledby="auth-title" hidden>
@@ -125,7 +135,6 @@
 
           <p id="auth-error" class="message error" role="alert" hidden></p>
           <button id="auth-submit" class="button auth-action auth-submit" type="submit"><span>Entrar</span></button>
-          <button type="button" id="retry-session" class="button secondary" hidden>Reconectar sessão</button>
 
           <div class="auth-alternate">
             <p id="auth-to-register">Primeira vez no Callmont? <button id="show-register" class="auth-text-button" type="button">Criar conta</button></p>
