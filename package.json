@@ -2,7 +2,7 @@
   "name": "callmont",
   "productName": "Callmont",
   "version": "1.2.0",
-  "description": "Amigos, convites e salas no Callmont para Windows",
+  "description": "Amigos, conversas e chamadas de voz no Callmont para Windows",
   "author": "Callmont",
   "private": true,
   "main": "src/main.cjs",
@@ -11,7 +11,6 @@
     "bundle": "node scripts/bundle.cjs",
     "media": "node scripts/fetch-livekit.cjs",
     "start": "npm run bundle && electron .",
-    "server": "node src/server.cjs",
     "accounts": "node src/accounts-server.cjs",
     "test": "node --test scripts/accounts.test.cjs",
     "test:desktop": "node scripts/social-smoke.cjs",
@@ -32,7 +31,6 @@
     "directories": { "output": "dist", "buildResources": "assets" },
     "electronDist": "node_modules/electron/dist",
     "files": ["app/**", "src/*.cjs", "package.json", "!node_modules/**"],
-    "extraResources": [{ "from": "vendor", "to": "media", "filter": ["livekit-server.exe", "*.txt"] }],
     "win": { "icon": "assets/icon.ico", "signExecutable": false },
     "nsis": {
       "oneClick": false,
@@ -44,7 +42,6 @@
       "shortcutName": "Callmont",
       "installerIcon": "assets/icon.ico",
       "uninstallerIcon": "assets/icon.ico"
-    },
-    "protocols": [{ "name": "Convite Callmont", "schemes": ["telemont"] }]
+    }
   }
 }

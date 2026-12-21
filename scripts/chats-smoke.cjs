@@ -9,7 +9,6 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { _electron: electron } = require('playwright-core');
 const { createAccountsServer } = require('../src/accounts-server.cjs');
 const { createConversationMedia } = require('../src/conversation-media.cjs');
-const { createBroker } = require('../src/server.cjs');
 const { windowAudioDevice } = require('../src/window-audio.cjs');
 const { shareQuality } = require('./share-quality.cjs');
 
@@ -98,8 +97,6 @@ async function run() {
   void voiceExit.catch(() => {});
   const media = createConversationMedia({ LIVEKIT_URL: 'ws://' + local, LIVEKIT_API_KEY: mediaKey, LIVEKIT_API_SECRET: mediaSecret });
   const server = createAccountsServer({ database: path.join(scratch, 'accounts.sqlite'), media });
-  const inviteUrl = 'http://127.0.0.1:' + (port + 3);
-  const inviteServer = createBroker({ key: mediaKey, secret: mediaSecret, livekitUrl: 'ws://' + local, publicUrl: inviteUrl });
   const windows = new Set();
   let failSend = false;
   const [handle] = server.listeners('request');
@@ -193,10 +190,10 @@ async function run() {
   async function waitForNoiseSuppression(page, enabled) {
     await page.waitForFunction((expected) => {
       const button = document.getElementById('toggle-noise-suppression');
-      const microphone = room.localParticipant.getTrackPublication('microphone')?.audioTrack;
+      const microphone = room?.localParticipant.getTrackPublication('microphone')?.audioTrack;
       const settings = microphone?.mediaStreamTrack.getSettings();
       return !button.disabled && button.getAttribute('aria-checked') === String(expected) &&
-        room.localParticipant.isMicrophoneEnabled && settings?.noiseSuppression === expected &&
+        room?.localParticipant.isMicrophoneEnabled && settings?.noiseSuppression === expected &&
         settings.autoGainControl === true && settings.echoCancellation === true;
     }, enabled);
   }
@@ -578,16 +575,6 @@ async function run() {
     await c.page.locator('#voice-controls').waitFor({ state: 'hidden' });
     await a.page.locator('#share-screen').click();
     await b.page.locator('#screen-video').waitFor({ state: 'hidden' });
-    inviteServer.listen(port + 3, '127.0.0.1');
-    await once(inviteServer, 'listening');
-    const legacy = await fetch(inviteUrl + '/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Teste', title: 'Conversa por convite' }) }).then((response) => response.json());
-    const deepLink = `telemont://join?server=${encodeURIComponent(inviteUrl)}&room=${legacy.id}`;
-    await c.app.evaluate(({ app }, url) => app.emit('second-instance', {}, [url]), deepLink);
-    await c.page.locator('#legacy-enter').click();
-    await participants(1, c.page);
-    assert.match(c.page.url(), /social.html$/);
-    await c.page.locator('#leave-room').click();
-    await c.page.locator('#legacy-join').waitFor({ state: 'hidden' });
     await participants(2, a.page, b.page);
     await b.page.locator('#leave-room').click();
     await participants(1, a.page);
@@ -606,8 +593,8 @@ async function run() {
       width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
     }));
     assert(roomFit.bottom <= roomFit.height && roomFit.scrollWidth <= roomFit.width, JSON.stringify(roomFit));
-    await c.page.locator('#chat-call').click();
-    await c.page.locator('#in-call').waitFor();
+    await c.page.locator('#chat-call').filter({ hasText: 'Iniciar chamada' }).click();
+    await participants(1, c.page);
     const nextCall = (await api('conversations/' + group.id, { token: ana.token })).call.id;
     assert.notEqual(nextCall, activeCall);
     await c.page.locator('#leave-room').click();
@@ -618,10 +605,6 @@ async function run() {
     if (server.listening) {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
-    }
-    if (inviteServer.listening) {
-      inviteServer.closeAllConnections();
-      await new Promise((resolve) => inviteServer.close(resolve));
     }
     if (voice.exitCode === null) voice.kill();
     await voiceExit.catch(() => {});

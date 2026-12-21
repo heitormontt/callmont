@@ -128,9 +128,3 @@ const ambientSignal = {
 startBrandSignal(document.getElementById('workspace-signal'), {
   ...ambientSignal, anchorX: .53, anchorY: .02,
 });
-startBrandSignal(document.getElementById('room-access-signal'), {
-  ...ambientSignal, anchorX: .31, anchorY: .32,
-});
-startBrandSignal(document.getElementById('call-signal'), {
-  ...ambientSignal, anchorX: .73, anchorY: .04,
-});

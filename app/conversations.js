@@ -23,7 +23,6 @@ const chats = (() => {
   let answering;
   let groupEditor;
   let watchError = '';
-  let legacyInvite;
   let sharing = false;
   let viewingVoice = false;
   const dismissedCalls = new Set();
@@ -60,7 +59,6 @@ const chats = (() => {
     watchError = '';
     outbox.clear();
     drafts.clear();
-    legacyInvite = undefined;
     $('chat-input').value = '';
     showIncomingBanner(false, false);
     void window.callmont.showCallAlert(null).catch(() => {});
@@ -228,7 +226,7 @@ const chats = (() => {
 
   function voiceChanged() {
     const state = callVoice.state();
-    const viewing = Boolean(state && page === 'chats' && (state.invite ? legacyInvite : state.conversationId === selected));
+    const viewing = Boolean(state && page === 'chats' && state.conversationId === selected);
     const receivingScreen = Boolean(viewing && state.sharing);
     const openedScreen = receivingScreen && !sharing;
     const closedScreen = !receivingScreen && sharing;
@@ -249,7 +247,7 @@ const chats = (() => {
     $('voice-controls').hidden = !viewing;
     $('call-status').hidden = !viewing;
     $('leave-room').hidden = !viewing;
-    $('voice-switch').hidden = !receivingScreen || Boolean(legacyInvite);
+    $('voice-switch').hidden = !receivingScreen;
     $('voice-switch').textContent = panes.dataset.view === 'screen' ? 'Ver chat' : 'Ver transmissão';
     $('return-voice').hidden = !state || viewing;
     const transitioning = document.documentElement.matches(':active-view-transition-type(call-view)');
@@ -262,49 +260,8 @@ const chats = (() => {
     renderHeader();
   }
 
-  function showInvite(invite) {
-    const state = callVoice.state();
-    if (state && state.invite !== invite) {
-      toast('Saia da chamada atual para abrir outro convite.');
-      return;
-    }
-    unselect();
-    legacyInvite = invite;
-    showInviteWorkspace();
-    $('chat-name').textContent = 'Convite de chamada';
-    $('chat-subtitle').textContent = '';
-    $('chat-avatar').replaceChildren(icon('room'));
-    $('chat-group').hidden = true;
-    $('chat-call').hidden = true;
-    $('chat-back').hidden = true;
-    $('chat-call-notice').hidden = true;
-    $('legacy-back').hidden = false;
-    $('legacy-join').hidden = Boolean(state);
-    $('legacy-name').value = user?.name || '';
-    $('chat-thread').dataset.invite = 'true';
-    setThreadVisible(true);
-    voiceChanged();
-    if (!state) $('legacy-name').focus();
-  }
-
-  function endInvite() {
-    if (!legacyInvite) return;
-    clearInvite();
-    if (!profile) showAuth();
-    else unselect();
-  }
-
-  function clearInvite() {
-    legacyInvite = undefined;
-    $('legacy-back').hidden = true;
-    $('legacy-join').hidden = true;
-    $('chat-back').hidden = false;
-    delete $('chat-thread').dataset.invite;
-  }
-
   function unselect() {
     rememberDraft();
-    clearInvite();
     selecting += 1;
     selected = thread = undefined;
     history = [];
@@ -317,7 +274,6 @@ const chats = (() => {
 
   function selectThread(id) {
     rememberDraft();
-    clearInvite();
     selecting += 1;
     selected = id;
     thread = undefined;
@@ -731,8 +687,7 @@ const chats = (() => {
     const state = callVoice.state();
     if (!state) return;
     setPage('chats');
-    if (state.conversationId) void open(state.conversationId, true);
-    else showInvite(state.invite);
+    void open(state.conversationId, true);
   });
   $('voice-switch').addEventListener('click', () => {
     const pane = $('voice-panes');
@@ -748,23 +703,6 @@ const chats = (() => {
     event.currentTarget.setAttribute('aria-pressed', String(expanded));
     event.currentTarget.textContent = expanded ? 'Ver chat' : 'Ampliar';
     animateView($(expanded ? 'stage' : 'chat-text'), 0);
-  });
-  $('legacy-back').addEventListener('click', () => {
-    if (callVoice.state()?.invite) void callVoice.leave();
-    else endInvite();
-  });
-  $('legacy-join').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const name = $('legacy-name').value.trim();
-    if (!legacyInvite || !name) return;
-    const button = $('legacy-enter');
-    button.disabled = true;
-    message('chats-error');
-    try {
-      await callVoice.joinInvite(legacyInvite, name);
-      $('legacy-join').hidden = true;
-    } catch (error) { problem(error); }
-    finally { button.disabled = false; }
   });
   $('chat-back').addEventListener('click', () => { unselect(); $('chat-list').querySelector('button')?.focus(); });
   $('chat-call').addEventListener('click', primaryCall);
@@ -793,8 +731,6 @@ const chats = (() => {
 
   return {
     reset,
-    showInvite,
-    endInvite,
     transitionCallView,
     voiceChanged,
     start(profile, id) {

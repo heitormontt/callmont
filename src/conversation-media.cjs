@@ -1,5 +1,16 @@
-const { createHmac } = require('node:crypto');
-const { tokenFor } = require('./server.cjs');
+const { createHmac, randomUUID } = require('node:crypto');
+
+function tokenFor({ key, secret, room, name, identity = randomUUID(), lifetime = 3600 }) {
+  const encode = (data) => Buffer.from(JSON.stringify(data)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const header = encode({ alg: 'HS256', typ: 'JWT' });
+  const payload = encode({
+    iss: key, sub: identity, name, nbf: now - 5, exp: now + lifetime,
+    video: { room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false },
+  });
+  const signature = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
+  return `${header}.${payload}.${signature}`;
+}
 
 function createConversationMedia({ LIVEKIT_URL: livekitUrl, LIVEKIT_API_KEY: key, LIVEKIT_API_SECRET: secret } = process.env) {
   if (!livekitUrl || !key || !secret) return null;

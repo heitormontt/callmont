@@ -312,14 +312,16 @@ async function run() {
     await bia.page.locator('#settings').waitFor({ state: 'hidden' });
     assert.equal(await bia.page.evaluate(() => document.activeElement.id), 'open-profile');
     const legacyInvite = 'telemont://join?server=https%3A%2F%2Fexample.test&room=' + 'a'.repeat(32);
-    const legacy = await launch({ handle: 'legacy' }, [legacyInvite]);
-    await status(legacy.page, '#chat-name', 'Convite de chamada');
-    assert(await legacy.page.locator('#legacy-join').isVisible());
-    assert.equal(await legacy.page.locator('#auth').isVisible(), false);
-    await bia.app.evaluate(({ app }, url) => app.emit('second-instance', {}, [url]), legacyInvite);
-    await status(bia.page, '#chat-name', 'Convite de chamada');
-    await bia.page.locator('#legacy-back').click();
+    const legacy = await launch({ handle: 'legacy' }, ['--salas', legacyInvite]);
+    await legacy.page.locator('#auth-enter').waitFor();
+    assert.match(legacy.page.url(), /social\.html$/);
+    assert.equal(await legacy.page.locator('#legacy-join, #tab-join').count(), 0);
+    assert(await legacy.page.evaluate(() => ['createRoom', 'joinRoom', 'copyInvite', 'pendingInvite']
+      .every((method) => !(method in window.telemont))));
+    await bia.app.evaluate(({ app }, url) => app.emit('second-instance', {}, [url, '--salas']), legacyInvite);
     await status(bia.page, '#page-title', 'Conversas');
+    assert.match(bia.page.url(), /social\.html$/);
+    assert.equal(await bia.page.locator('#legacy-join, #tab-join').count(), 0);
     console.log('Duas contas validadas no Electron: cadastro, fotos, solicitações, amizade recíproca, reabertura e logout.');
   } finally {
     await Promise.allSettled([...apps].map((app) => app.close()));

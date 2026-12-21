@@ -2,8 +2,7 @@
 
 const { AudioPresets, Room, RoomEvent, Track, VideoPreset, VideoQuality, supportsH265 } = window.LivekitClient;
 
-const integratedVoice = Boolean(document.getElementById('chats-view'));
-const voiceElement = (id) => document.getElementById(integratedVoice && id === 'settings' ? 'voice-settings' : id);
+const voiceElement = (id) => document.getElementById(id);
 const api = window.telemont;
 const element = (tag, text, className) => {
   const node = document.createElement(tag);
@@ -22,14 +21,11 @@ function voiceIcon(name) {
   return node;
 }
 
-let roomMode = 'create';
 let room;
-let metadata;
 let selectedSource;
 let share;
 let busyShare = false;
 let toastTimer;
-let copyTimer;
 let stageTrack;
 let stageIdentity;
 let videoSample;
@@ -56,78 +52,6 @@ function toast(value) {
   voiceMessage('toast', value);
   toastTimer = setTimeout(() => voiceMessage('toast', ''), 4900);
 }
-
-function setMode(next, focusTab = false) {
-  const changed = roomMode !== next;
-  roomMode = next;
-  for (const key of ['create', 'join']) {
-    const active = key === roomMode;
-    const button = voiceElement(`tab-${key}`);
-    button.setAttribute('aria-selected', String(active));
-    button.tabIndex = active ? 0 : -1;
-  }
-  voiceElement('room-form').setAttribute('aria-labelledby', `tab-${roomMode}`);
-  voiceElement('create-fields').hidden = roomMode !== 'create';
-  voiceElement('join-fields').hidden = roomMode !== 'join';
-  voiceElement('invite-url').disabled = roomMode !== 'join';
-  voiceElement('invite-url').required = roomMode === 'join';
-  voiceElement('server-url').disabled = roomMode !== 'create';
-  voiceElement('connection-mode').hidden = roomMode !== 'create';
-  voiceElement('submit-room').querySelector('span').textContent = roomMode === 'create' ? 'Criar sala' : 'Entrar na sala';
-  voiceMessage('home-error', '');
-  if (changed) animateView(voiceElement(roomMode + '-fields'));
-  if (focusTab) voiceElement(`tab-${roomMode}`).focus();
-}
-
-function showInvite(value) {
-  if (!value) return;
-  if (integratedVoice) { chats.showInvite(value); return; }
-  voiceElement('invite-url').value = value;
-  if (room) {
-    toast('Convite recebido. Saia da sala atual para usá-lo.');
-    return;
-  }
-  setMode('join');
-  (voiceElement('nickname').value ? voiceElement('submit-room') : voiceElement('nickname')).focus();
-}
-
-if (!integratedVoice) {
-  for (const tab of document.querySelectorAll('[data-mode]')) {
-    tab.addEventListener('click', () => setMode(tab.dataset.mode));
-    tab.addEventListener('keydown', (event) => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      const next = event.key === 'Home' ? 'create' : event.key === 'End' ? 'join' : roomMode === 'create' ? 'join' : 'create';
-      setMode(next, true);
-    });
-  }
-
-  voiceElement('nickname').value = saved('name');
-  voiceElement('server-url').value = saved('server');
-  function updateNetworkLabel() {
-    const status = voiceElement('connection-mode');
-    const remote = Boolean(voiceElement('server-url').value.trim());
-    status.replaceChildren(element('span'), remote ? 'Servidor pela internet' : 'Rede local');
-    voiceElement('attach-installer').disabled = remote;
-    voiceElement('adapter').disabled = remote;
-  }
-  updateNetworkLabel();
-  voiceElement('server-url').addEventListener('input', updateNetworkLabel);
-  voiceElement('attach-installer').addEventListener('click', async () => {
-    try {
-      const name = await api.chooseInstaller();
-      if (name) voiceMessage('installer-status', `Disponível para download no convite: ${name}`);
-    } catch (error) { voiceMessage('installer-status', error.message); }
-  });
-  void api.addresses().then((adapters) => {
-    const options = [new Option('Automática', ''), ...adapters.map(({ address, name }) => new Option(`${name} · ${address}`, address))];
-    voiceElement('adapter').replaceChildren(...options);
-    voiceElement('adapter-field').hidden = adapters.length < 2;
-    if (adapters.some(({ address }) => address === saved('adapter'))) voiceElement('adapter').value = saved('adapter');
-  }).catch(() => {});
-  void api.pendingInvite().then(showInvite);
-}
-api.onInvite(showInvite);
 
 function renderSpeaking() {
   for (const [identity, row] of avatarRows) row.toggleAttribute('data-speaking', loudSpeakers.has(identity));
@@ -179,24 +103,15 @@ function renderAudioControls() {
   const busy = !room || connectingToRoom || Boolean(leavingRoom) || audioUpdateRoom === room;
   const isMuted = !room?.localParticipant.isMicrophoneEnabled;
   const mic = voiceElement('toggle-mic');
-  if (integratedVoice) {
-    mic.setAttribute('aria-pressed', String(isMuted));
-    mic.title = isMuted ? 'Ativar microfone' : 'Silenciar microfone';
-  } else {
-    mic.replaceChildren(voiceIcon(isMuted ? 'mic-off' : 'mic'), element('span', isMuted ? 'Ativar microfone' : 'Silenciar'));
-    mic.classList.toggle('danger', isMuted);
-  }
+  mic.setAttribute('aria-pressed', String(isMuted));
+  mic.title = isMuted ? 'Ativar microfone' : 'Silenciar microfone';
   mic.disabled = busy || Boolean(callSilence);
   voiceElement('microphone').disabled = Boolean(room) && busy;
 
   const noiseSuppression = voiceElement('toggle-noise-suppression');
   const suppressNoise = supportsNoiseSuppression && noiseSuppressionEnabled();
   noiseSuppression.disabled = busy || !supportsNoiseSuppression;
-  if (integratedVoice) noiseSuppression.setAttribute('aria-checked', String(suppressNoise));
-  else {
-    noiseSuppression.setAttribute('aria-pressed', String(suppressNoise));
-    noiseSuppression.querySelector('use').setAttribute('href', suppressNoise ? '#i-check' : '#i-waveform');
-  }
+  noiseSuppression.setAttribute('aria-checked', String(suppressNoise));
   noiseSuppression.title = supportsNoiseSuppression
     ? (suppressNoise ? 'Supressão de ruído ativada' : 'Supressão de ruído desativada')
     : 'Supressão de ruído indisponível neste ambiente';
@@ -204,10 +119,6 @@ function renderAudioControls() {
   const silence = voiceElement('toggle-call-silence');
   silence.disabled = busy;
   silence.setAttribute('aria-pressed', String(Boolean(callSilence)));
-  if (!integratedVoice) {
-    silence.classList.toggle('danger', Boolean(callSilence));
-    silence.querySelector('use').setAttribute('href', callSilence ? '#i-volume-off' : '#i-volume');
-  }
   silence.title = callSilence ? 'Restaurar o áudio da chamada' : 'Silenciar o microfone e o áudio da chamada';
 }
 
@@ -340,11 +251,11 @@ function renderStage() {
   updateScreenPlayback();
   if (selected) {
     const name = selected.participant.name || 'Participante';
-    voiceElement('screen-owner').textContent = integratedVoice ? name : 'Tela de ' + name;
+    voiceElement('screen-owner').textContent = name;
   }
   updateVideoDetails();
   setScreenAudio();
-  if (integratedVoice) chats.voiceChanged();
+  chats.voiceChanged();
   updateScreenSubscriptions();
 }
 
@@ -373,7 +284,7 @@ function setConnectionStatus(connecting) {
   const status = voiceElement('call-status');
   status.removeAttribute('data-connecting');
   status.toggleAttribute('data-reconnecting', connecting);
-  status.querySelector('b').textContent = connecting ? 'Reconectando…' : integratedVoice ? 'Em chamada' : 'Na sala';
+  status.querySelector('b').textContent = connecting ? 'Reconectando…' : 'Em chamada';
 }
 
 function attachRoomEvents(instance) {
@@ -466,14 +377,9 @@ let connectGeneration = 0;
 
 function renderVoiceWorkspace() {
   renderAudioControls();
-  if (!integratedVoice) return;
   const active = Boolean(voiceContext);
-  const audioControls = voiceElement('call-audio-controls');
-  const audioHost = active && voiceElement('workspace').dataset.guest === 'true'
-    ? voiceElement('guest-call-audio') : voiceElement('account-dock');
-  if (!active || audioControls.parentElement !== audioHost) voiceElement('microphone-options').hidePopover();
-  if (audioControls.parentElement !== audioHost) audioHost.append(audioControls);
-  audioControls.hidden = !active;
+  if (!active) voiceElement('microphone-options').hidePopover();
+  voiceElement('call-audio-controls').hidden = !active;
   voiceElement('share-screen').disabled = connectingToRoom || Boolean(leavingRoom) || busyShare;
   voiceElement('leave-room').disabled = connectingToRoom || Boolean(leavingRoom);
   chats.voiceChanged();
@@ -483,17 +389,8 @@ async function connectToRoom(loadCall, context, reveal) {
   if (connectingToRoom || leavingRoom || room) throw new Error('Já existe uma chamada em andamento.');
   connectingToRoom = true;
   const generation = ++connectGeneration;
-  const button = voiceElement('submit-room');
-  if (button) {
-    button.disabled = true;
-    voiceElement('tab-create').disabled = true;
-    voiceElement('tab-join').disabled = true;
-    button.querySelector('span').textContent = 'Conectando…';
-    voiceMessage('home-error', '');
-  }
   function showConnecting() {
     voiceContext = context;
-    if (!integratedVoice) return;
     const status = voiceElement('call-status');
     status.setAttribute('data-connecting', '');
     status.removeAttribute('data-reconnecting');
@@ -508,86 +405,51 @@ async function connectToRoom(loadCall, context, reveal) {
     const transition = reveal?.(showConnecting);
     if (!reveal) showConnecting();
     if (transition) await transition.updateCallbackDone;
-    if (generation !== connectGeneration || (context && voiceContext !== context)) return;
+    if (generation !== connectGeneration || voiceContext !== context) return;
     const [call] = await Promise.all([loadCall(), transition?.finished]);
     if (generation !== connectGeneration) {
-      if (context?.conversationId) await api.leaveChatCall();
+      await api.leaveChatCall();
       return;
     }
     // The SFU still lowers quality for congestion. DOM dimensions would cap a visible
     // screen share even on a good connection, so pause offscreen video explicitly.
     instance = new Room({ adaptiveStream: false, dynacast: true });
     room = instance;
-    metadata = call;
     attachRoomEvents(instance);
     await instance.connect(call.url, call.token, { autoSubscribe: true, websocketTimeout: 8000 });
     if (generation !== connectGeneration) return;
-    if (context?.conversationId) await api.chatConnected();
+    await api.chatConnected();
     if (generation !== connectGeneration) return;
-    if (!integratedVoice) {
-      voiceElement('home').hidden = true;
-      voiceElement('in-call').hidden = false;
-      voiceElement('call-title').textContent = call.title;
-      animateView(voiceElement('in-call'));
-      voiceElement('copy-invite').focus();
-    }
     setConnectionStatus(false);
     renderParticipants();
     renderStage();
-    if (integratedVoice) chats.voiceChanged();
     void updateCallAudio(turnOnMicrophone);
   } catch (error) {
-    if (generation === connectGeneration) await leave(undefined, { retryInvite: Boolean(context?.invite) });
-    if (integratedVoice) throw error;
-    voiceMessage('home-error', error.message || 'Não foi possível entrar na sala.');
+    if (generation === connectGeneration) await leave();
+    throw error;
   } finally {
     connectingToRoom = false;
     renderVoiceWorkspace();
-    if (button) {
-      button.disabled = false;
-      voiceElement('tab-create').disabled = false;
-      voiceElement('tab-join').disabled = false;
-      button.querySelector('span').textContent = roomMode === 'create' ? 'Criar sala' : 'Entrar na sala';
-    }
   }
 }
 
-if (!integratedVoice) {
-  voiceElement('room-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    const name = voiceElement('nickname').value.trim();
-    if (!name) { voiceMessage('home-error', 'Informe seu nome para entrar.'); voiceElement('nickname').focus(); return; }
-    const server = voiceElement('server-url').value.trim();
-    const address = voiceElement('adapter').value;
-    store('name', name);
-    if (roomMode === 'create') {
-      store('server', server);
-      store('adapter', address);
-    }
-    void connectToRoom(() => roomMode === 'create'
-      ? api.createRoom({ name, title: voiceElement('room-name').value, server, address })
-      : api.joinRoom({ name, invite: voiceElement('invite-url').value }));
-  });
-}
-
-api.onChatEnded?.(() => {
+api.onChatEnded(() => {
   if (voiceContext?.conversationId) void leave('A chamada foi encerrada.');
 });
 
-async function leave(reason, { retryInvite = false, transitionToChat = false } = {}) {
+async function leave(reason, { transitionToChat = false } = {}) {
   if (leavingRoom) return;
   connectGeneration += 1;
   const current = room;
   const context = voiceContext;
   leavingRoom = { conversationId: context?.conversationId };
-  const returnToChat = transitionToChat && integratedVoice && context?.conversationId &&
+  const returnToChat = transitionToChat && context?.conversationId &&
     !voiceElement('voice-controls').hidden && !document.fullscreenElement;
   const focusChat = returnToChat && document.activeElement === voiceElement('leave-room');
 
   function clearCall() {
     room = undefined;
     voiceContext = undefined;
-    metadata = undefined;
     callSilence = undefined;
   }
 
@@ -618,17 +480,7 @@ async function leave(reason, { retryInvite = false, transitionToChat = false } =
     stageIdentity = undefined;
     renderStage();
     voiceElement('capture').close();
-    if (integratedVoice) {
-      if (context?.invite && !retryInvite) chats.endInvite();
-      if (reason) toast(reason);
-    } else {
-      const wasInCall = !voiceElement('in-call').hidden;
-      voiceElement('in-call').hidden = true;
-      voiceElement('home').hidden = false;
-      if (wasInCall) animateView(voiceElement('home'), -7);
-      voiceElement('submit-room').focus();
-      if (reason) voiceMessage('home-error', reason);
-    }
+    if (reason) toast(reason);
   } finally {
     leavingRoom = undefined;
     renderVoiceWorkspace();
@@ -639,7 +491,6 @@ const callVoice = {
   state: () => voiceContext && { ...voiceContext, sharing: Boolean(stageIdentity) },
   leaving: (id) => Boolean(leavingRoom && (id === undefined || leavingRoom.conversationId === id)),
   join: (id, callId, kind, reveal) => connectToRoom(() => window.callmont.openChatCall({ id, callId }), { conversationId: id, kind }, reveal),
-  joinInvite: (invite, name) => connectToRoom(() => api.joinRoom({ invite, name }), { invite }),
   leave,
 };
 
@@ -695,17 +546,6 @@ voiceElement('toggle-call-silence').addEventListener('click', () => {
   });
 });
 
-voiceElement('copy-invite')?.addEventListener('click', async () => {
-  if (!metadata) return;
-  const button = voiceElement('copy-invite');
-  try {
-    await api.copyInvite(metadata.invite);
-    button.replaceChildren(voiceIcon('check'), element('span', 'Convite copiado'));
-    clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => button.replaceChildren(voiceIcon('link'), element('span', 'Copiar convite')), 2000);
-  } catch { toast('Não foi possível copiar o convite.'); }
-});
-
 async function loadDevices() {
   try {
     const devices = await navigator.mediaDevices.enumerateDevices();
@@ -722,9 +562,9 @@ async function loadDevices() {
   }
 }
 
-voiceElement(integratedVoice ? 'open-voice-settings' : 'open-settings').addEventListener('click', () => {
-  voiceElement('microphone-options')?.hidePopover();
-  voiceElement('settings').showModal();
+voiceElement('open-voice-settings').addEventListener('click', () => {
+  voiceElement('microphone-options').hidePopover();
+  voiceElement('voice-settings').showModal();
   void loadDevices();
 });
 voiceElement('system-settings').addEventListener('click', () => void api.microphoneSettings().catch(() => toast('Não foi possível abrir as configurações do Windows.')));
@@ -757,7 +597,7 @@ voiceElement('speakers').addEventListener('change', async () => {
     voiceElement('device-note').textContent = 'A saída de áudio escolhida não está disponível.';
   }
 });
-navigator.mediaDevices.addEventListener('devicechange', () => { if (voiceElement('settings').open) void loadDevices(); });
+navigator.mediaDevices.addEventListener('devicechange', () => { if (voiceElement('voice-settings').open) void loadDevices(); });
 for (const button of document.querySelectorAll('[data-close]')) {
   button.addEventListener('click', () => voiceElement(button.dataset.close).close());
 }
@@ -999,8 +839,7 @@ document.addEventListener('fullscreenchange', () => {
   updateScreenPlayout();
   const silence = voiceElement('toggle-call-silence');
   if (document.fullscreenElement === voiceElement('stage')) voiceElement('expand').before(silence);
-  else if (integratedVoice) voiceElement('call-silence-slot').append(silence);
-  else voiceElement('toggle-mic').after(silence);
+  else voiceElement('call-silence-slot').append(silence);
 });
 setInterval(sampleVideo, 1500);
 voiceElement('expand').addEventListener('click', async () => {

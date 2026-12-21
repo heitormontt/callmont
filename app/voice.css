@@ -1,9 +1,6 @@
 :root { --success: #93e3be; --warning: #ffd395; }
 .danger{background:#392628;color:var(--error);border-color:#6a4548}
 .danger:hover:not(:disabled){background:#513236}
-#toggle-noise-suppression[aria-pressed="true"] { border-color: var(--glass-edge); background: var(--cyan-tint); color: var(--cyan); }
-#toggle-noise-suppression[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--cyan); }
-
 .profile-audio { display: flex; align-items: center; }
 .audio-control { width: 30px; min-height: 36px; padding: 0; color: var(--muted); }
 .audio-control:hover:not(:disabled) { background: var(--raised); color: var(--text); }
@@ -29,7 +26,6 @@
   padding: 5px;
   color: var(--text);
 }
-#guest-call-audio .microphone-options { position-area: top span-left; justify-self: end; }
 .microphone-options .button { width: 100%; min-height: 42px; justify-content: flex-start; padding-inline: 9px; font-size: 13px; }
 .microphone-settings { border-radius: 7px; }
 .noise-switch:hover:not(:disabled) { background: var(--raised); }

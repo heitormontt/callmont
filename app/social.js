@@ -166,7 +166,6 @@ function showAuth({ error, reconnect = false } = {}) {
   selectedFriend = undefined;
   if ($('settings').open) $('settings').close();
   $('workspace').hidden = true;
-  delete $('workspace').dataset.guest;
   $('startup').hidden = true;
   const auth = $('auth');
   const formOpen = !auth.hidden && !$('auth-panel').hidden;
@@ -214,18 +213,6 @@ async function bootstrap() {
     if (user) showWorkspace(user);
     else showAuth({ error, reconnect });
   } catch (error) { showAuth({ error: error.message }); }
-  const invite = await window.telemont.pendingInvite();
-  if (invite) chats.showInvite(invite);
-}
-
-function showInviteWorkspace() {
-  const opening = $('workspace').hidden;
-  $('startup').hidden = true;
-  $('auth').hidden = true;
-  $('workspace').hidden = false;
-  $('workspace').dataset.guest = String(!profile);
-  setPage('chats', !opening);
-  if (opening) animateView($('workspace').querySelector('.workspace-body'));
 }
 
 function handleError(error, field) {
