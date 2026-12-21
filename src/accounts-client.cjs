@@ -2,6 +2,7 @@ const { safeStorage } = require('electron');
 const { readFile, writeFile, rename, mkdir } = require('node:fs/promises');
 const { dirname } = require('node:path');
 
+const reads = new Set(['connections', 'conversation', 'search']);
 const hostedServer = 'https://callmont-convites.workspace-de-2878.chatgpt.site';
 
 function serverOrigin(value) {
@@ -41,10 +42,11 @@ async function request(server, pathname, { method = 'GET', data, token, timeout 
 
 function createAccountsClient(file, configuredServer = hostedServer) {
   let state;
+  let loading;
   let queue = Promise.resolve();
+  let writes = Promise.resolve();
 
-  async function load() {
-    if (state) return state;
+  async function readState() {
     let server;
     try { server = serverOrigin(configuredServer); } catch { server = hostedServer; }
     let token;
@@ -62,22 +64,37 @@ function createAccountsClient(file, configuredServer = hostedServer) {
     return state;
   }
 
-  async function save(server, token) {
-    if (token && !safeStorage.isEncryptionAvailable()) throw new Error('O Windows não conseguiu proteger sua sessão.');
-    const session = token ? safeStorage.encryptString(token).toString('base64') : undefined;
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file + '.tmp', JSON.stringify({ server, session }), { mode: 0o600 });
-    await rename(file + '.tmp', file);
-    state = { server, token };
+  function load() {
+    return state || (loading ??= readState().finally(() => { loading = undefined; }));
+  }
+
+  function save(server, token, expected) {
+    const result = writes.then(async () => {
+      if (expected && state !== expected) return;
+      if (token && !safeStorage.isEncryptionAvailable()) throw new Error('O Windows não conseguiu proteger sua sessão.');
+      const session = token ? safeStorage.encryptString(token).toString('base64') : undefined;
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file + '.tmp', JSON.stringify({ server, session }), { mode: 0o600 });
+      await rename(file + '.tmp', file);
+      state = { server, token };
+    });
+    writes = result.catch(() => {});
+    return result;
   }
 
   async function withSession(pathname, options) {
-    const { server, token } = await load();
+    const current = await load();
+    const { server, token } = current;
     if (token) {
-      try { return await request(server, pathname, { ...options, token }); }
-      catch (error) {
-        if (error.status !== 401) throw error;
-        await save(server);
+      try {
+        const result = await request(server, pathname, { ...options, token });
+        if (state === current) return result;
+      } catch (error) {
+        if (error.status === 401) await save(server, undefined, current);
+        else if (state === current) throw error;
+      }
+      if (state.token) {
+        throw Object.assign(new Error('A conta mudou durante esta ação. Tente novamente.'), { code: 'SESSION_CHANGED' });
       }
     }
     throw Object.assign(new Error('Sua sessão expirou. Entre novamente.'), { code: 'SESSION_EXPIRED' });
@@ -156,18 +173,12 @@ function createAccountsClient(file, configuredServer = hostedServer) {
 
   return (operation, data = {}) => {
     if (operation === 'conversations') {
-      return (async () => {
-        const { server, token } = await load();
-        try {
-          if (token) return await request(server, '/v1/conversations?since=' + encodeURIComponent(data.since || ''), { token, timeout: 23000 });
-        } catch (error) {
-          if (error.status !== 401) throw error;
-        }
-        throw Object.assign(new Error('Sua sessão expirou. Entre novamente.'), { code: 'SESSION_EXPIRED' });
-      })();
+      const since = encodeURIComponent(data.since || '');
+      return withSession('/v1/conversations?since=' + since, { timeout: 23000 });
     }
     const result = queue.then(() => execute(operation, data));
-    queue = result.catch(() => {});
+    // Reads respect writes already queued and do not delay other requests.
+    if (!reads.has(operation)) queue = result.catch(() => {});
     return result;
   };
 }
