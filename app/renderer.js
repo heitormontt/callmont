@@ -61,21 +61,35 @@ function renderSpeaking() {
 function renderParticipants() {
   const previous = document.activeElement?.dataset.voice;
   const entries = room ? [room.localParticipant, ...room.remoteParticipants.values()] : [];
+  const previousRows = avatarRows;
   avatarRows = new Map();
   voiceElement('participant-count').textContent = entries.length;
   const nodes = entries.map((participant) => {
     const local = participant === room.localParticipant;
-    const name = participant.name || 'Participante';
-    const row = element('li', undefined, 'person');
-    const initials = Array.from(name.trim()).slice(0, 2).join('').toLocaleUpperCase('pt-BR');
-    row.append(element('span', initials, 'avatar'), element('span', local ? `${name} (você)` : name));
+    const person = voiceContext?.profiles.get(participant.identity);
+    const name = person?.name || participant.name || 'Participante';
+    const row = element('li', undefined, 'call-participant');
+    row.dataset.participant = participant.identity;
+    const portrait = element('span', undefined, 'call-portrait');
+    const picture = element('span', undefined, 'avatar');
+    picture.setAttribute('aria-hidden', 'true');
+    avatar(picture, name, person?.photo);
+    const label = element('span', undefined, 'call-participant-label');
+    const nameText = element('span', name, 'call-participant-name');
+    nameText.title = name;
+    label.append(nameText);
+    if (participant.identity === voiceContext?.creatorId) label.append(creatorCrown());
     const isMuted = !participant.isMicrophoneEnabled;
     const indicator = voiceIcon(isMuted ? 'mic-off' : 'mic');
     indicator.setAttribute('role', 'img');
     indicator.setAttribute('aria-hidden', 'false');
     indicator.setAttribute('aria-label', isMuted ? 'Microfone silenciado' : 'Microfone ativo');
-    row.append(indicator);
-    if (!local) {
+    indicator.classList.add('call-microphone-status');
+    portrait.append(picture, indicator);
+    row.append(portrait, label);
+    if (local) {
+      row.append(element('span', 'Você', 'call-participant-self'));
+    } else {
       const volume = element('input', undefined, 'voice-volume');
       volume.type = 'range';
       volume.min = '0';
@@ -95,6 +109,9 @@ function renderParticipants() {
     return row;
   });
   voiceElement('participants').replaceChildren(...nodes);
+  for (const [identity, row] of avatarRows) {
+    if (!previousRows.has(identity)) animateView(row, 4);
+  }
   if (previous) voiceElement('participants').querySelector(`[data-voice="${CSS.escape(previous)}"]`)?.focus();
   renderSpeaking();
   renderAudioControls();
@@ -487,7 +504,21 @@ async function leave(reason, { transitionToChat = false } = {}) {
 const callVoice = {
   state: () => voiceContext && { ...voiceContext, sharing: Boolean(stageIdentity) },
   leaving: (id) => Boolean(leavingRoom && (id === undefined || leavingRoom.conversationId === id)),
-  join: (id, callId, kind, reveal) => connectToRoom(() => window.callmont.openChatCall({ id, callId }), { conversationId: id, kind }, reveal),
+  join(conversation, callId, reveal) {
+    const { id, kind, members, creatorId } = conversation;
+    return connectToRoom(() => window.callmont.openChatCall({ id, callId }), {
+      conversationId: id, kind, creatorId, profiles: new Map(members.map((member) => [member.id, member])),
+    }, reveal);
+  },
+  updateParticipants(conversation) {
+    if (voiceContext?.conversationId !== conversation.id) return;
+    const { profiles, creatorId } = voiceContext;
+    if (creatorId === conversation.creatorId && profiles.size === conversation.members.length &&
+        conversation.members.every(({ id, name, photo }) => profiles.get(id)?.name === name && profiles.get(id)?.photo === photo)) return;
+    voiceContext.profiles = new Map(conversation.members.map((member) => [member.id, member]));
+    voiceContext.creatorId = conversation.creatorId;
+    renderParticipants();
+  },
   leave,
 };
 

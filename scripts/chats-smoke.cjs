@@ -431,6 +431,11 @@ async function run() {
     await directPopupExit.started;
     assertCallEntry(await directEntry.state, 'Ana Lima');
     await participants(2, a.page, b.page);
+    const anaPortrait = '#participants [data-participant="' + ana.profile.id + '"]';
+    await b.page.locator(anaPortrait + ' .avatar img').waitFor();
+    assert.equal(await b.page.locator(anaPortrait + ' .avatar img').getAttribute('src'), ana.profile.photo);
+    await b.page.locator('#chat-list .chat-contact[aria-current="true"] .avatar img').waitFor();
+    assert.equal(await b.page.locator('#participants .creator-crown').count(), 0);
     for (const page of [a.page, b.page]) {
       await page.waitForFunction(() => room?.state === 'connected' &&
         !document.getElementById('toggle-call-silence').disabled);
@@ -491,13 +496,39 @@ async function run() {
     assert.equal(await mic.getAttribute('aria-pressed'), 'false');
 
     await a.page.locator('#new-group').click();
-    await a.page.locator('#group-name').fill('Amigos da noite');
+    await a.page.locator('#group-name').fill('Amigos');
     await a.page.getByRole('checkbox', { name: /Bia Souza/ }).check();
     await a.page.getByRole('checkbox', { name: /Cris Santos/ }).check();
+    const imageFile = path.join(root, 'app', 'icon.png');
+    await a.page.locator('#group-image-file').setInputFiles(imageFile);
+    await a.page.locator('#group-image-preview img').waitFor();
     await a.page.locator('#group-save').click();
-    await a.page.locator('#chat-name').getByText('Amigos da noite').waitFor();
+    await a.page.locator('#chat-avatar img').waitFor();
+    await openChat(b.page, 'Amigos');
+    await a.page.locator('#chat-group').click();
+    await a.page.locator('#group-members .creator-crown').waitFor();
+    await a.page.locator('#group-name').fill('Amigos da noite');
+    await a.page.getByRole('checkbox', { name: 'Admin do grupo para @biasouza' }).check();
+    await a.page.locator('#group-save').click();
+    await b.page.locator('#chat-name').getByText('Amigos da noite').waitFor();
+    await b.page.locator('#chat-group').click();
+    await b.page.getByRole('button', { name: 'Alterar imagem do grupo' }).waitFor();
+    await b.page.getByRole('button', { name: 'Remover imagem' }).click();
+    await b.page.getByRole('button', { name: 'Salvar imagem' }).click();
+    await a.page.locator('#chat-avatar img').waitFor({ state: 'hidden' });
+    await b.page.locator('#group-dialog').waitFor({ state: 'hidden' });
+    await b.page.locator('#chat-group').click();
+    await b.page.locator('#group-image-file').setInputFiles(imageFile);
+    await b.page.locator('#group-image-preview img').waitFor();
+    await b.page.getByRole('button', { name: 'Salvar imagem' }).click();
+    await a.page.locator('#chat-avatar img').waitFor();
+    await a.page.locator('#chat-list .chat-contact[aria-current="true"] .avatar img').waitFor();
+    await openChat(c.page, 'Amigos da noite');
+    await c.page.locator('#chat-group').click();
+    assert.equal(await c.page.locator('#group-image-field').isVisible(), false);
+    await c.page.locator('#group-members .creator-crown').waitFor();
+    await c.page.locator('#group-close').click();
     await send(a.page, 'Agora temos um lugar para conversar sempre.');
-    await openChat(b.page, 'Amigos da noite');
     await c.page.locator('#chat-list').getByRole('button', { name: /Amigos da noite/ })
       .getByText('Agora temos um lugar para conversar sempre.').waitFor();
     const listing = await api('conversations', { token: ana.token });
@@ -529,6 +560,11 @@ async function run() {
     await groupAccept.started;
     assertCallEntry(await groupEntry.state, 'Amigos da noite');
     await participants(3, a.page, b.page, c.page);
+    await c.page.locator(anaPortrait + ' .creator-crown').waitFor();
+    assert.equal(await c.page.locator('#participants .creator-crown').count(), 1);
+    const groupPhoto = await a.page.locator('#chat-avatar img').getAttribute('src');
+    await api('profile', { method: 'PATCH', token: cris.token, data: { name: 'Cris Santos', photo: groupPhoto } });
+    await a.page.locator('#participants [data-participant="' + cris.profile.id + '"] .avatar img').waitFor();
     await c.page.locator('#chat-messages').getByText('Agora temos um lugar para conversar sempre.').waitFor();
     await screenshot(a.page, 'chamada-grupo');
     await compactWindow(c);

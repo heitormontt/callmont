@@ -33,13 +33,15 @@ function message(id, text = '') {
   element.hidden = !text;
 }
 
-function avatar(element, name = '', photo) {
+function avatar(element, name = '', photo, fallback = 'person') {
   element.replaceChildren();
   if (photo) {
     const picture = document.createElement('img');
     picture.alt = '';
     picture.src = photo;
-    picture.addEventListener('error', () => avatar(element, name), { once: true });
+    picture.addEventListener('error', () => {
+      if (picture.parentElement === element) avatar(element, name, null, fallback);
+    }, { once: true });
     element.append(picture);
     return;
   }
@@ -47,7 +49,17 @@ function avatar(element, name = '', photo) {
   const initials = [words[0], words.length > 1 && words.at(-1)]
     .filter(Boolean).map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR');
   if (initials) element.textContent = initials;
-  else element.append(icon('person'));
+  else element.append(icon(fallback));
+}
+
+function creatorCrown() {
+  const badge = document.createElement('span');
+  badge.className = 'creator-crown';
+  badge.title = 'Criador do grupo';
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', badge.title);
+  badge.append(icon('crown'));
+  return badge;
 }
 
 async function resizePhoto(file) {

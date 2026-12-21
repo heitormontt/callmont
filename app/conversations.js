@@ -82,8 +82,8 @@ const chats = (() => {
       const mark = document.createElement('span');
       mark.className = 'avatar';
       mark.setAttribute('aria-hidden', 'true');
-      if (entry.kind === 'group') mark.append(icon('friends'));
-      else avatar(mark, entry.name);
+      if (entry.kind === 'group') avatar(mark, '', entry.photo, 'friends');
+      else avatar(mark, entry.name, entry.peer?.photo);
       const identity = document.createElement('span');
       identity.className = 'identity';
       const title = document.createElement('strong');
@@ -125,8 +125,9 @@ const chats = (() => {
     $('chat-name').textContent = group ? thread.name : peer?.name || 'Conversa';
     const size = thread.members.length;
     $('chat-subtitle').textContent = group ? `${size} ${size === 1 ? 'participante' : 'participantes'}` : peer ? '@' + peer.handle : '';
-    if (group) $('chat-avatar').replaceChildren(icon('friends'));
+    if (group) avatar($('chat-avatar'), '', thread.photo, 'friends');
     else avatar($('chat-avatar'), peer?.name, peer?.photo);
+    callVoice.updateParticipants(thread);
     $('chat-group').hidden = !group;
     const call = thread.call;
     const waiting = call?.state === 'ringing';
@@ -526,8 +527,8 @@ const chats = (() => {
         noticeExit?.finished.catch(() => {}),
       ]);
       if (current !== session || selection !== selecting) return;
-      const kind = (next || thread).kind;
-      await callVoice.join(id, callId, kind, (showConnecting) => transitionCallView('call-entry', () => {
+      const conversation = next || thread;
+      await callVoice.join(conversation, callId, (showConnecting) => transitionCallView('call-entry', () => {
         if (current !== session || selection !== selecting) return;
         setPage('chats', false);
         if (next) {
@@ -537,7 +538,7 @@ const chats = (() => {
         }
         showConnecting();
       }));
-      if (current === session && callVoice.state()?.conversationId === id && kind === 'group') dismissedCalls.add(callId);
+      if (current === session && callVoice.state()?.conversationId === id && conversation.kind === 'group') dismissedCalls.add(callId);
       voiceChanged();
     }
     catch (error) { if (current === session) problem(error); }
@@ -620,35 +621,81 @@ const chats = (() => {
     }
   }
 
+  function renderGroupImage(editor) {
+    const { group, photo, loading, saving } = editor;
+    const image = photo === undefined ? group?.photo : photo;
+    avatar($('group-image-preview'), '', image, 'friends');
+    $('choose-group-image').textContent = image ? 'Alterar imagem do grupo' : 'Adicionar imagem';
+    $('remove-group-image').hidden = !image;
+    for (const id of ['choose-group-image', 'remove-group-image', 'group-save']) $(id).disabled = Boolean(loading || saving);
+  }
+
+  function groupMemberRow(person, group, canEditMembers) {
+    const li = document.createElement('li');
+    const selectable = canEditMembers && person.id !== user.id;
+    const label = document.createElement(selectable ? 'label' : 'div');
+    label.className = 'group-member-main';
+    const identity = document.createElement('span');
+    identity.className = 'identity';
+    const name = document.createElement('strong');
+    name.textContent = person.name;
+    const info = document.createElement('span');
+    const role = person.id === group?.ownerId ? ' · Admin principal' : person.role === 'admin' && !selectable ? ' · Admin' : '';
+    info.textContent = '@' + person.handle + role;
+    identity.append(name, info);
+
+    let membership;
+    if (selectable) {
+      membership = document.createElement('input');
+      membership.type = 'checkbox';
+      membership.name = 'member';
+      membership.value = person.id;
+      membership.checked = Boolean(group?.members.some((member) => member.id === person.id));
+      label.append(membership);
+    }
+    label.append(identity);
+    if (person.id === group?.creatorId) label.append(creatorCrown());
+    li.append(label);
+
+    if (group && membership) {
+      const adminLabel = document.createElement('label');
+      adminLabel.className = 'group-role';
+      const admin = document.createElement('input');
+      admin.type = 'checkbox';
+      admin.name = 'admin';
+      admin.value = person.id;
+      admin.checked = person.role === 'admin';
+      admin.disabled = !membership.checked;
+      admin.setAttribute('aria-label', 'Admin do grupo para @' + person.handle);
+      membership.addEventListener('change', () => { admin.disabled = !membership.checked; });
+      adminLabel.append(admin, 'Admin');
+      li.append(adminLabel);
+    }
+    return li;
+  }
+
   function showGroup(editing) {
-    groupEditor = editing ? thread : undefined;
-    const canEdit = !editing || groupEditor.ownerId === user.id;
-    const current = groupEditor?.members || [];
-    const candidates = new Map(current.map((person) => [person.id, person]));
-    if (canEdit) for (const friend of connections.friends) candidates.set(friend.id, friend);
-    $('group-dialog-title').textContent = editing ? 'Membros do grupo' : 'Novo grupo';
-    $('group-name').value = groupEditor?.name || '';
-    $('group-name').disabled = !canEdit;
-    $('group-name-field').hidden = !canEdit;
-    $('group-save').hidden = !canEdit;
-    $('group-save').textContent = editing ? 'Salvar grupo' : 'Criar grupo';
-    $('group-leave').hidden = !editing;
-    $('group-members').replaceChildren(...[...candidates.values()].map((person) => {
-      const li = document.createElement('li');
-      const label = document.createElement('label');
-      const text = document.createElement('span');
-      text.textContent = person.name + ' · @' + person.handle + (person.id === groupEditor?.ownerId ? ' · Administrador' : '');
-      if (canEdit && person.id !== user.id) {
-        const input = document.createElement('input');
-        input.type = 'checkbox';
-        input.name = 'member';
-        input.value = person.id;
-        input.checked = current.some(({ id }) => id === person.id);
-        label.append(input, text);
-      } else label.append(text);
-      li.append(label);
-      return li;
-    }));
+    const group = editing ? thread : undefined;
+    const canEditMembers = !group || group.ownerId === user.id;
+    const canEditPhoto = canEditMembers || group.members.some((member) => member.id === user.id && member.role === 'admin');
+    const editor = { group, canEditMembers, canEditPhoto };
+    groupEditor = editor;
+    const candidates = new Map((group?.members || []).map((person) => [person.id, person]));
+    if (canEditMembers) {
+      for (const friend of connections.friends) {
+        if (!candidates.has(friend.id)) candidates.set(friend.id, friend);
+      }
+    }
+    $('group-dialog-title').textContent = group ? 'Membros do grupo' : 'Novo grupo';
+    $('group-name').value = group?.name || '';
+    $('group-name').disabled = !canEditMembers;
+    $('group-name-field').hidden = !canEditMembers;
+    $('group-image-field').hidden = !canEditPhoto;
+    $('group-save').hidden = !canEditPhoto;
+    $('group-save').textContent = group ? (canEditMembers ? 'Salvar grupo' : 'Salvar imagem') : 'Criar grupo';
+    $('group-leave').hidden = !group;
+    renderGroupImage(editor);
+    $('group-members').replaceChildren(...[...candidates.values()].map((person) => groupMemberRow(person, group, canEditMembers)));
     if (!candidates.size) {
       const empty = document.createElement('li');
       empty.textContent = 'Adicione amigos para convidá-los ao grupo.';
@@ -658,22 +705,60 @@ const chats = (() => {
     $('group-dialog').showModal();
   }
 
+  $('choose-group-image').addEventListener('click', () => $('group-image-file').click());
+  $('remove-group-image').addEventListener('click', () => {
+    groupEditor.photo = null;
+    renderGroupImage(groupEditor);
+  });
+  $('group-image-file').addEventListener('change', async (event) => {
+    const input = event.currentTarget;
+    const file = input.files[0];
+    input.value = '';
+    const editor = groupEditor;
+    if (!file || !editor?.canEditPhoto || editor.loading || editor.saving) return;
+    editor.loading = true;
+    renderGroupImage(editor);
+    message('group-error');
+    try { editor.photo = await resizePhoto(file); }
+    catch (error) {
+      if (editor === groupEditor && $('group-dialog').open) message('group-error', error.message);
+    } finally {
+      editor.loading = false;
+      if (editor === groupEditor && $('group-dialog').open) renderGroupImage(editor);
+    }
+  });
+
   $('group-form').addEventListener('submit', async (event) => {
     event.preventDefault();
-    const id = groupEditor?.id;
-    const data = { id, name: $('group-name').value, memberIds: new FormData(event.currentTarget).getAll('member') };
-    $('group-save').disabled = true;
+    const editor = groupEditor;
+    if (!editor?.canEditPhoto || editor.loading || editor.saving) return;
+    const id = editor.group?.id;
+    const data = { id, photo: editor.photo };
+    if (editor.canEditMembers) {
+      const values = new FormData(event.currentTarget);
+      data.name = $('group-name').value;
+      data.memberIds = values.getAll('member');
+      if (id) data.adminIds = values.getAll('admin');
+    }
+    editor.saving = true;
+    renderGroupImage(editor);
     try {
       const result = await account(id ? 'updateGroup' : 'createGroup', data);
+      if (editor !== groupEditor || !$('group-dialog').open) return;
       $('group-dialog').close();
       if (id) await updateThread();
       else await open(result.id, true);
-    } catch (error) { if (error.code === 'SESSION_EXPIRED') problem(error); else message('group-error', error.message); }
-    finally { $('group-save').disabled = false; }
+    } catch (error) {
+      if (error.code === 'SESSION_EXPIRED') problem(error);
+      else if (editor === groupEditor && $('group-dialog').open) message('group-error', error.message);
+    } finally {
+      editor.saving = false;
+      if (editor === groupEditor && $('group-dialog').open) renderGroupImage(editor);
+    }
   });
   $('group-leave').addEventListener('click', async () => {
-    const id = groupEditor?.id;
-    if (!id) return;
+    const id = groupEditor?.group?.id;
+    if (!id || groupEditor.saving) return;
     $('group-leave').disabled = true;
     try { await account('leaveGroup', { id }); $('group-dialog').close(); if (selected === id) unselect(); }
     catch (error) { if (error.code === 'SESSION_EXPIRED') problem(error); else message('group-error', error.message); }

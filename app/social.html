@@ -34,6 +34,7 @@
     <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18M10 6.2c.7-.1 1.3-.2 2-.2 6 0 10 6 10 6a17 17 0 0 1-3 3.3m-3.4 2.1c-1.1.4-2.3.6-3.6.6-6 0-10-6-10-6a18 18 0 0 1 4.2-4.2"/></symbol>
     <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 4-4 3 3 4-5 5 6"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M11 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5m2-7h8m-3-3 3 3-3 3"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="m3 7 4 4 5-6 5 6 4-4-2 11H5L3 7Zm2 8h14"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7.5 3.5H4.8c-.9 0-1.6.7-1.6 1.6 0 8.7 7 15.7 15.7 15.7.9 0 1.6-.7 1.6-1.6v-2.7c0-.7-.4-1.3-1.1-1.5l-3.2-1.1c-.6-.2-1.2 0-1.6.4l-1.3 1.4a12.7 12.7 0 0 1-5-5l1.4-1.3c.4-.4.6-1 .4-1.6L9 4.6c-.2-.7-.8-1.1-1.5-1.1Z"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-3 0h6"/></symbol>
     <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="m3 3 18 18M9 9v3a3 3 0 0 0 5 2m1-3V6a3 3 0 0 0-5-2M5 11a7 7 0 0 0 12 5m2-5a7 7 0 0 1-.3 2M12 18v3m-3 0h6"/></symbol>
@@ -265,10 +266,10 @@
                 </div>
                 <div id="voice-panes" class="voice-panes" data-view="chat">
                   <section id="in-call" class="voice-panel" aria-label="Transmissão e participantes" hidden>
-                    <details class="voice-participants">
-                      <summary>Participantes <span id="participant-count"></span></summary>
-                      <ul id="participants"></ul>
-                    </details>
+                    <div class="voice-participants">
+                      <span id="participant-count" class="sr-only"></span>
+                      <ul id="participants" aria-label="Pessoas na chamada"></ul>
+                    </div>
                     <div id="stream-list" class="stream-list" hidden><label for="stream-picker">Tela em exibição</label><select id="stream-picker" class="field"></select></div>
                       <section class="stage" id="stage" aria-label="Transmissão">
                         <div id="stage-empty" class="stage-empty"><h2><svg class="icon" aria-hidden="true"><use href="#i-display"></use></svg>Nenhuma tela compartilhada</h2><p>Use “Compartilhar tela” para iniciar uma transmissão.</p></div>
@@ -349,6 +350,14 @@
       <div id="group-name-field">
         <label for="group-name">Nome do grupo</label>
         <input id="group-name" class="field" maxlength="64" required>
+      </div>
+      <div id="group-image-field" class="group-image-field" hidden>
+        <span id="group-image-preview" class="avatar" aria-hidden="true"><svg class="icon"><use href="#i-friends"></use></svg></span>
+        <div class="group-image-actions">
+          <input id="group-image-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <button id="choose-group-image" class="button secondary" type="button">Adicionar imagem</button>
+          <button id="remove-group-image" class="button quiet" type="button" hidden>Remover imagem</button>
+        </div>
       </div>
       <fieldset id="group-member-field" class="group-members">
         <legend id="group-member-label">Participantes</legend>
