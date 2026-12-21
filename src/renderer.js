@@ -349,6 +349,7 @@ function removeAudio(track) {
 
 function setConnectionStatus(connecting) {
   const status = voiceElement('call-status');
+  status.removeAttribute('data-connecting');
   status.toggleAttribute('data-reconnecting', connecting);
   status.querySelector('b').textContent = connecting ? 'Reconectando…' : integratedVoice ? 'Em chamada' : 'Na sala';
 }
@@ -413,11 +414,10 @@ function renderVoiceWorkspace() {
   chats.voiceChanged();
 }
 
-async function connectToRoom(loadCall, context) {
+async function connectToRoom(loadCall, context, reveal) {
   if (connectingToRoom || room) throw new Error('Já existe uma chamada em andamento.');
   connectingToRoom = true;
   const generation = ++connectGeneration;
-  voiceContext = context;
   const button = voiceElement('submit-room');
   if (button) {
     button.disabled = true;
@@ -426,15 +426,25 @@ async function connectToRoom(loadCall, context) {
     button.querySelector('span').textContent = 'Conectando…';
     voiceMessage('home-error', '');
   }
-  if (integratedVoice) {
-    voiceElement('call-status').querySelector('b').textContent = 'Conectando…';
+  function showConnecting() {
+    voiceContext = context;
+    if (!integratedVoice) return;
+    const status = voiceElement('call-status');
+    status.setAttribute('data-connecting', '');
+    status.removeAttribute('data-reconnecting');
+    status.querySelector('b').textContent = 'Conectando…';
     renderParticipants();
     renderStage();
     renderVoiceWorkspace();
   }
+
   let instance;
   try {
-    const call = await loadCall();
+    const transition = reveal?.(showConnecting);
+    if (!reveal) showConnecting();
+    if (transition) await transition.updateCallbackDone;
+    if (generation !== connectGeneration || (context && voiceContext !== context)) return;
+    const [call] = await Promise.all([loadCall(), transition?.finished]);
     if (generation !== connectGeneration) {
       if (context?.conversationId) await api.leaveChatCall();
       return;
@@ -532,7 +542,7 @@ async function leave(reason, { retryInvite = false } = {}) {
 
 const callVoice = {
   state: () => voiceContext && { ...voiceContext, sharing: Boolean(stageIdentity) },
-  join: (id, callId, kind) => connectToRoom(() => window.callmont.openChatCall({ id, callId }), { conversationId: id, kind }),
+  join: (id, callId, kind, reveal) => connectToRoom(() => window.callmont.openChatCall({ id, callId }), { conversationId: id, kind }, reveal),
   joinInvite: (invite, name) => connectToRoom(() => api.joinRoom({ invite, name }), { invite }),
   leave,
 };

@@ -32,6 +32,34 @@ async function observeCallExit(page, selector) {
   return { started: page.waitForEvent('console', { predicate: (entry) => entry.text() === marker }) };
 }
 
+async function observeCallEntry(page) {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => {
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = (options) => {
+      const transition = start(options);
+      if (!options.types?.includes('call-entry')) return transition;
+      void transition.ready.then(() => {
+        const root = document.documentElement;
+        console.debug('Call entry ' + JSON.stringify({
+          title: document.getElementById('chat-name').textContent,
+          idleHidden: document.getElementById('chat-idle').hidden,
+          controlsHidden: document.getElementById('voice-controls').hidden,
+          connecting: document.getElementById('call-status').hasAttribute('data-connecting'),
+          animation: getComputedStyle(root, '::view-transition-new(call-workspace)').animationName,
+        }));
+      }, () => {});
+      return transition;
+    };
+  });
+  const entry = page.waitForEvent('console', { predicate: (message) => message.text().startsWith('Call entry ') });
+  return { state: entry.then((message) => JSON.parse(message.text().slice('Call entry '.length))) };
+}
+
+function assertCallEntry(state, title) {
+  assert.deepEqual(state, { title, idleHidden: true, controlsHidden: false, connecting: true, animation: 'call-workspace-in' });
+}
+
 async function run() {
   const temp = await fs.realpath(tmpdir());
   const scratch = await fs.mkdtemp(path.join(temp, 'callmont-chat-'));
@@ -358,8 +386,10 @@ async function run() {
     await screenshot(popup, 'chamada-recebida');
     await popup.emulateMedia({ reducedMotion: 'no-preference' });
     const directPopupExit = await observeCallExit(popup, '#alert');
+    const directEntry = await observeCallEntry(b.page);
     await popup.locator('#accept').click();
     await directPopupExit.started;
+    assertCallEntry(await directEntry.state, 'Ana Lima');
     await participants(2, a.page, b.page);
     assert.equal(await original.evaluate((window) => window.isMinimized()), false);
     assert.match(a.page.url(), /social.html$/);
@@ -397,8 +427,8 @@ async function run() {
     await a.page.locator('#chat-name').getByText('Amigos da noite').waitFor();
     await send(a.page, 'Agora temos um lugar para conversar sempre.');
     await openChat(b.page, 'Amigos da noite');
-    await openChat(c.page, 'Amigos da noite');
-    await c.page.locator('#chat-messages').getByText('Agora temos um lugar para conversar sempre.').waitFor();
+    await c.page.locator('#chat-list').getByRole('button', { name: /Amigos da noite/ })
+      .getByText('Agora temos um lugar para conversar sempre.').waitFor();
     const listing = await api('conversations', { token: ana.token });
     const group = listing.conversations.find((entry) => entry.kind === 'group');
     await api('conversations/' + group.id, { token: outsider.token, expected: 404 });
@@ -423,9 +453,12 @@ async function run() {
     await b.page.getByRole('button', { name: 'Entrar na chamada' }).click();
     await participants(2, a.page, b.page);
     const groupAccept = await observeCallExit(c.page, '#chat-ring');
+    const groupEntry = await observeCallEntry(c.page);
     await c.page.locator('#chat-ring-accept').click();
     await groupAccept.started;
+    assertCallEntry(await groupEntry.state, 'Amigos da noite');
     await participants(3, a.page, b.page, c.page);
+    await c.page.locator('#chat-messages').getByText('Agora temos um lugar para conversar sempre.').waitFor();
     await screenshot(a.page, 'chamada-grupo');
     await compactWindow(c);
     await b.page.locator('#toggle-call-silence').click();

@@ -249,7 +249,9 @@ const chats = (() => {
     $('voice-switch').hidden = !receivingScreen || Boolean(legacyInvite);
     $('voice-switch').textContent = panes.dataset.view === 'screen' ? 'Ver chat' : 'Ver transmissão';
     $('return-voice').hidden = !state || viewing;
-    if (openedControls) animateView($('voice-controls'), 4);
+    if (openedControls && !document.documentElement.matches(':active-view-transition-type(call-entry)')) {
+      animateView($('voice-controls'), 4);
+    }
     if (openedScreen) animateView($('stage'), 0);
     if (closedScreen && page === 'chats') animateView($('chat-text'), 0);
     updateIncomingButtons();
@@ -309,33 +311,41 @@ const chats = (() => {
     voiceChanged();
   }
 
-  async function open(id, focus = false) {
-    if (selected === id && thread) { setThreadVisible(true); voiceChanged(); return; }
+  function selectThread(id) {
     rememberDraft();
     clearInvite();
-    const current = ++selecting;
+    selecting += 1;
     selected = id;
     thread = undefined;
     history = [];
     readThrough = 0;
     $('chat-input').value = drafts.get(id) || '';
     message('chats-error');
+  }
+
+  function displayThread(next, focus, motion = true) {
+    thread = next;
+    more = next.hasMore;
+    $('chat-messages').replaceChildren();
+    $('chat-older').hidden = !more;
+    renderHeader();
+    appendMessages(next.messages);
+    setThreadVisible(true, motion);
+    voiceChanged();
+    bottom();
+    if (focus) $('chat-name').focus({ preventScroll: true });
+    markRead();
+  }
+
+  async function open(id, focus = false) {
+    if (selected === id && thread) { setThreadVisible(true); voiceChanged(); return; }
+    selectThread(id);
+    const current = selecting;
     setThreadVisible(false, false);
     renderList();
     try {
       const next = await account('conversation', { id });
-      if (current !== selecting) return;
-      thread = next;
-      more = next.hasMore;
-      $('chat-messages').replaceChildren();
-      $('chat-older').hidden = !more;
-      renderHeader();
-      appendMessages(next.messages);
-      setThreadVisible(true);
-      voiceChanged();
-      bottom();
-      if (focus) $('chat-name').focus({ preventScroll: true });
-      markRead();
+      if (current === selecting) displayThread(next, focus);
     } catch (error) {
       if (current === selecting) { unselect(); problem(error); }
     }
@@ -528,25 +538,49 @@ const chats = (() => {
     }
   }
 
+  function transitionIntoCall(update) {
+    if (reducedViewMotion.matches || document.hidden || !document.startViewTransition) {
+      update();
+      return;
+    }
+
+    const transition = document.startViewTransition({ types: ['call-entry'], update });
+    const onMotionChange = ({ matches }) => { if (matches) transition.skipTransition(); };
+    reducedViewMotion.addEventListener('change', onMotionChange);
+    const cleanup = () => reducedViewMotion.removeEventListener('change', onMotionChange);
+    void transition.finished.then(cleanup, cleanup);
+    return transition;
+  }
+
   async function join(id, callId, noticeExit) {
     if (joining) return;
     if (callVoice.state()) { problem(new Error('Saia da chamada atual primeiro.')); return; }
     const current = session;
+    const selection = selecting;
     joining = true;
     updateIncomingButtons();
     renderHeader();
     try {
-      if (noticeExit) await noticeExit.finished.catch(() => {});
-      if (current !== session) return;
-      setPage('chats');
-      if (selected !== id || !thread) await open(id, true);
-      if (selected !== id || !thread) return;
-      const kind = thread.kind;
-      await callVoice.join(id, callId, kind);
-      if (current === session && kind === 'group') dismissedCalls.add(callId);
+      const [next] = await Promise.all([
+        selected === id && thread ? undefined : account('conversation', { id }),
+        noticeExit?.finished.catch(() => {}),
+      ]);
+      if (current !== session || selection !== selecting) return;
+      const kind = (next || thread).kind;
+      await callVoice.join(id, callId, kind, (showConnecting) => transitionIntoCall(() => {
+        if (current !== session || selection !== selecting) return;
+        setPage('chats', false);
+        if (next) {
+          selectThread(id);
+          renderList();
+          displayThread(next, true, false);
+        }
+        showConnecting();
+      }));
+      if (current === session && callVoice.state()?.conversationId === id && kind === 'group') dismissedCalls.add(callId);
       voiceChanged();
     }
-    catch (error) { problem(error); }
+    catch (error) { if (current === session) problem(error); }
     finally {
       if (current === session) {
         joining = false;
