@@ -14,6 +14,7 @@ const chats = (() => {
   let updating = false;
   let updateAgain = false;
   let dialing;
+  let dialingDeadline;
   let starting;
   let joining = false;
   let incoming;
@@ -26,6 +27,7 @@ const chats = (() => {
   let sharing = false;
   let viewingVoice = false;
   const dismissedCalls = new Set();
+  const leftGroupCalls = new Set();
   const drafts = new Map();
   const outbox = new Map();
   const timestamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
@@ -51,8 +53,11 @@ const chats = (() => {
     session += 1;
     selecting += 1;
     user = revision = selected = thread = dialing = starting = incoming = incomingCaller = answering = undefined;
+    clearTimeout(dialingDeadline);
     clearTimeout(incomingDeadline);
+    callSounds.ring();
     dismissedCalls.clear();
+    leftGroupCalls.clear();
     history = [];
     list = [];
     joining = false;
@@ -147,7 +152,8 @@ const chats = (() => {
     const outgoing = waiting && caller;
     $('chat-call').hidden = incomingShown || inThisCall || leavingThisCall || outgoing || startingHere;
     $('chat-call').disabled = joining || callVoice.leaving() || Boolean(activeVoice) || Boolean(starting);
-    $('chat-call').textContent = call?.state === 'active' ? 'Entrar na chamada' : waiting ? 'Aceitar chamada' : group ? 'Iniciar chamada' : 'Ligar';
+    const joinLabel = group && leftGroupCalls.has(call?.id) ? 'Voltar à chamada' : 'Entrar na chamada';
+    $('chat-call').textContent = call?.state === 'active' ? joinLabel : waiting ? 'Aceitar chamada' : group ? 'Iniciar chamada' : 'Ligar';
     const notice = $('chat-call-notice');
     notice.hidden = (!call && !startingHere) || incomingShown || inThisCall || leavingThisCall;
     notice.dataset.ringing = String(Boolean(waiting || startingHere));
@@ -266,6 +272,7 @@ const chats = (() => {
       if (closedScreen && page === 'chats') animateView($('chat-text'), 0);
     }
     updateIncomingButtons();
+    updateCallRing();
     renderHeader();
   }
 
@@ -329,16 +336,14 @@ const chats = (() => {
     try {
       let next;
       do {
+        const observedDialing = dialing;
         next = await account('conversation', { id, after: history.at(-1)?.seq || 0 });
         if (current !== selecting) return;
         const scroll = $('chat-scroll');
         const nearBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 55;
         thread = next;
         renderHeader();
-        if (dialing?.id === id && next.call?.id === dialing.callId && next.call.state === 'active') {
-          dialing = undefined;
-          void join(id, next.call.id);
-        }
+        updateOutgoing(id, next.call, observedDialing);
         appendMessages(next.messages);
         if (nearBottom) bottom();
       } while (next.hasMore && next.messages.length);
@@ -401,6 +406,13 @@ const chats = (() => {
     const pending = incoming && answering === incoming.call.id;
     $('chat-ring-accept').disabled = Boolean(pending || joining || callVoice.leaving() || callVoice.state());
     $('chat-ring-decline').disabled = Boolean(pending);
+  }
+
+  function updateCallRing() {
+    if (dialing) callSounds.ring('ringback', dialing.callId, true);
+    else if (incoming && answering !== incoming.call.id && !joining && !callVoice.state()) {
+      callSounds.ring('incoming', incoming.call.id, incoming.kind === 'direct');
+    } else callSounds.ring();
   }
 
   function renderIncomingCopy() {
@@ -467,21 +479,29 @@ const chats = (() => {
     }
     renderIncomingCopy();
     updateIncomingButtons();
+    updateCallRing();
     renderHeader();
   }
 
-  function connectAnsweredCall() {
-    const outgoing = list.find((entry) => entry.id === dialing?.id)?.call;
-    if (outgoing?.id === dialing?.callId && outgoing?.state === 'active') {
-      const { id, callId } = dialing;
-      dialing = undefined;
-      void join(id, callId);
-    }
+  function stopDialing() {
+    dialing = undefined;
+    clearTimeout(dialingDeadline);
+    updateCallRing();
+  }
+
+  function updateOutgoing(id, call, observedDialing) {
+    if (!dialing || dialing.id !== id) return;
+    if (call?.id === dialing.callId) {
+      if (call.state !== 'active') return;
+      stopDialing();
+      void join(id, call.id);
+    } else if (dialing === observedDialing) stopDialing();
   }
 
   async function watch(current) {
     while (current === session && user) {
       try {
+        const observedDialing = dialing;
         const next = await account('conversations', { since: revision });
         if (current !== session) return;
         revision = next.version;
@@ -490,9 +510,12 @@ const chats = (() => {
           for (const callId of dismissedCalls) {
             if (!list.some((entry) => entry.call?.id === callId)) dismissedCalls.delete(callId);
           }
+          for (const callId of leftGroupCalls) {
+            if (!list.some((entry) => entry.call?.id === callId)) leftGroupCalls.delete(callId);
+          }
           renderList();
           renderIncoming();
-          connectAnsweredCall();
+          updateOutgoing(dialing?.id, list.find((entry) => entry.id === dialing?.id)?.call, observedDialing);
           if (thread) void updateThread();
         }
         if (watchError && $('chats-error').textContent === watchError) message('chats-error');
@@ -507,13 +530,24 @@ const chats = (() => {
     }
   }
 
-  function transitionCallView(type, update) {
-    if (reducedViewMotion.matches || document.hidden || !document.startViewTransition) {
+  function transitionCallView(type, update, sameThread = false) {
+    const scroll = $('chat-scroll');
+    const scrollTop = scroll.scrollTop;
+    const wasVisible = sameThread && scroll.clientHeight > 0;
+    const pinned = wasVisible && scroll.scrollHeight - scrollTop - scroll.clientHeight < 6;
+    const inline = wasVisible && $('voice-panes').dataset.sharing !== 'true';
+    const apply = () => {
       update();
+      if (wasVisible && scroll.clientHeight > 0) scroll.scrollTop = pinned ? scroll.scrollHeight : scrollTop;
+    };
+    if (reducedViewMotion.matches || document.hidden || !document.startViewTransition) {
+      apply();
       return;
     }
 
-    const transition = document.startViewTransition({ types: ['call-view', type], update });
+    const types = ['call-view', type, inline ? 'call-inline' : 'call-switch'];
+    if (inline && pinned) types.push('call-history-bottom');
+    const transition = document.startViewTransition({ types, update: apply });
     const onMotionChange = ({ matches }) => { if (matches) transition.skipTransition(); };
     reducedViewMotion.addEventListener('change', onMotionChange);
     const cleanup = () => reducedViewMotion.removeEventListener('change', onMotionChange);
@@ -528,6 +562,7 @@ const chats = (() => {
     const selection = selecting;
     joining = true;
     updateIncomingButtons();
+    updateCallRing();
     renderHeader();
     try {
       const [next] = await Promise.all([
@@ -544,7 +579,7 @@ const chats = (() => {
           displayThread(next, true, false);
         }
         showConnecting();
-      }));
+      }, !next && page === 'chats'));
       if (current === session && callVoice.state()?.conversationId === id && conversation.kind === 'group') dismissedCalls.add(callId);
       voiceChanged();
     }
@@ -564,7 +599,7 @@ const chats = (() => {
     const response = await account('conversationCall', { id, action, callId: call.id });
     if (current !== session) return;
     if (action === 'accept' && response.call) await join(id, call.id, noticeExit);
-    if (action === 'cancel') dialing = undefined;
+    if (action === 'cancel' && dialing?.callId === call.id) stopDialing();
   }
 
   async function answerIncoming(entry, action) {
@@ -578,6 +613,7 @@ const chats = (() => {
     const { id, kind, call } = entry;
     answering = call.id;
     updateIncomingButtons();
+    updateCallRing();
     let noticeExit;
     if (incoming?.call.id === call.id) {
       noticeExit = showIncomingBanner(false);
@@ -603,9 +639,13 @@ const chats = (() => {
     const current = session;
     const { id, kind, call } = thread;
     if (!call) starting = id;
-    renderHeader();
     message('chats-error');
     try {
+      if (!call && kind === 'direct') {
+        const preview = transitionCallView('call-preview', renderHeader, true);
+        if (preview) await preview.updateCallbackDone;
+      } else renderHeader();
+      if (current !== session) return;
       if (call && (call.state === 'ringing' || incoming?.call.id === call.id)) await answerIncoming(thread, 'accept');
       else if (call?.state === 'active') await join(id, call.id);
       else {
@@ -615,7 +655,10 @@ const chats = (() => {
         if (kind === 'group') await join(id, created.id);
         else {
           dialing = { id, callId: created.id };
-          connectAnsweredCall();
+          clearTimeout(dialingDeadline);
+          dialingDeadline = setTimeout(stopDialing, Math.max(0, created.expiresAt - Date.now()));
+          updateOutgoing(id, list.find((entry) => entry.id === id)?.call);
+          updateCallRing();
         }
       }
       if (current === session) await updateThread();
@@ -825,6 +868,7 @@ const chats = (() => {
     reset,
     transitionCallView,
     voiceChanged,
+    markGroupCallLeft: (id) => leftGroupCalls.add(id),
     start(profile, id) {
       reset();
       user = profile;

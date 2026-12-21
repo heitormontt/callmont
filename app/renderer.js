@@ -100,6 +100,12 @@ voiceElement('participant-mute').addEventListener('click', () => {
 function renderParticipants() {
   const entries = room ? [room.localParticipant, ...room.remoteParticipants.values()] : [];
   const previousRows = avatarRows;
+  const list = voiceElement('participants');
+  const changed = entries.length !== previousRows.size || entries.some(({ identity }) => !previousRows.has(identity));
+  const positions = new Map();
+  if (changed && !reducedViewMotion.matches && list.getClientRects().length) {
+    for (const [identity, row] of previousRows) positions.set(identity, row.getBoundingClientRect());
+  }
   avatarRows = new Map();
   voiceElement('participant-count').textContent = entries.length;
   const nodes = entries.map((participant) => {
@@ -156,7 +162,6 @@ function renderParticipants() {
     avatarRows.set(participant.identity, row);
     return row;
   });
-  const list = voiceElement('participants');
   for (const [identity, row] of previousRows) {
     if (!avatarRows.has(identity)) row.remove();
   }
@@ -164,6 +169,20 @@ function renderParticipants() {
     const current = list.children[index];
     if (current !== row) list.insertBefore(row, current || null);
     if (!previousRows.has(row.dataset.participant)) animateView(row, 4);
+  }
+  for (const [identity, before] of positions) {
+    const row = avatarRows.get(identity);
+    if (!row) continue;
+    for (const animation of row.getAnimations()) {
+      if (animation.id === 'view-entry') animation.cancel();
+    }
+    const after = row.getBoundingClientRect();
+    const x = before.left - after.left;
+    const y = before.top - after.top;
+    if (Math.abs(x) < 1 && Math.abs(y) < 1) continue;
+    row.animate([{ translate: `${x}px ${y}px` }, { translate: 'none' }], {
+      duration: 210, easing: 'cubic-bezier(.18, .75, .24, 1)',
+    }).id = 'view-entry';
   }
   if (participantAudioIdentity) renderParticipantAudio();
   renderSpeaking();
@@ -366,8 +385,15 @@ function attachRoomEvents(instance) {
     renderParticipants();
     renderStage();
   };
-  for (const event of [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected,
-    RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,
+  for (const [event, sound] of [[RoomEvent.ParticipantConnected, 'connect'], [RoomEvent.ParticipantDisconnected, 'disconnect']]) {
+    instance.on(event, () => {
+      if (room === instance && voiceContext?.connected && voiceContext.kind === 'group' && !leavingRoom) {
+        callSounds.cue(sound, true);
+      }
+      refresh();
+    });
+  }
+  for (const event of [RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,
     RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished]) instance.on(event, refresh);
   instance.on(RoomEvent.ActiveSpeakersChanged, (participants) => {
     loudSpeakers = new Set(participants.map(({ identity }) => identity));
@@ -386,7 +412,7 @@ function attachRoomEvents(instance) {
   instance.on(RoomEvent.Reconnected, () => { setConnectionStatus(false); refresh(); });
   instance.on(RoomEvent.Disconnected, () => {
     if (room === instance && !connectingToRoom) {
-      void leave('A conexão com a chamada foi encerrada.');
+      void leave('A conexão com a chamada foi encerrada.', { transitionToChat: true });
     }
   });
 }
@@ -490,7 +516,9 @@ async function connectToRoom(loadCall, context, reveal) {
     if (generation !== connectGeneration) return;
     await api.chatConnected();
     if (generation !== connectGeneration) return;
+    context.connected = true;
     setConnectionStatus(false);
+    callSounds.cue('connect');
     renderParticipants();
     renderStage();
     if (!microphoneMuted && !callSilence) void updateCallAudio(turnOnMicrophone);
@@ -504,7 +532,7 @@ async function connectToRoom(loadCall, context, reveal) {
 }
 
 api.onChatEnded(() => {
-  if (voiceContext?.conversationId) void leave('A chamada foi encerrada.');
+  if (voiceContext?.conversationId) void leave('A chamada foi encerrada.', { transitionToChat: true });
 });
 
 async function leave(reason, { transitionToChat = false } = {}) {
@@ -513,6 +541,7 @@ async function leave(reason, { transitionToChat = false } = {}) {
   const current = room;
   const context = voiceContext;
   leavingRoom = { conversationId: context?.conversationId };
+  if (context?.connected && context.kind === 'group') chats.markGroupCallLeft(context.callId);
   const returnToChat = transitionToChat && context?.conversationId &&
     !voiceElement('voice-controls').hidden && !document.fullscreenElement;
   const focusChat = returnToChat && document.activeElement === voiceElement('leave-room');
@@ -534,7 +563,7 @@ async function leave(reason, { transitionToChat = false } = {}) {
         if (focusChat && !voiceElement('chat-thread').hidden) {
           voiceElement('chat-name').focus({ preventScroll: true });
         }
-      });
+      }, true);
       if (transition) await transition.finished.catch(() => {});
     } else {
       clearCall();
@@ -542,6 +571,7 @@ async function leave(reason, { transitionToChat = false } = {}) {
 
     await stopShare(current);
     await current?.disconnect().catch(() => {});
+    if (context?.connected) callSounds.cue('disconnect');
     if (context?.conversationId) await api.leaveChatCall();
     for (const { track } of audioElements.values()) removeAudio(track);
     loudSpeakers.clear();
@@ -563,7 +593,7 @@ const callVoice = {
   join(conversation, callId, reveal) {
     const { id, kind, members, creatorId } = conversation;
     return connectToRoom(() => window.callmont.openChatCall({ id, callId }), {
-      conversationId: id, kind, creatorId, profiles: new Map(members.map((member) => [member.id, member])),
+      conversationId: id, callId, kind, creatorId, profiles: new Map(members.map((member) => [member.id, member])),
     }, reveal);
   },
   updateParticipants(conversation) {

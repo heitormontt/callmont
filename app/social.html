@@ -13,6 +13,7 @@
   <script src="social.js" defer></script>
   <script src="brand-signal.js" defer></script>
   <script src="call-notice-motion.js" defer></script>
+  <script src="call-sounds.js" defer></script>
   <script src="conversations.js" defer></script>
   <script src="livekit.js" defer></script>
   <script src="renderer.js" defer></script>
@@ -270,36 +271,45 @@
                   <div class="chat-actions">
                     <button id="chat-group" class="button secondary" type="button" hidden>Membros</button>
                     <button id="chat-call" class="button primary" type="button">Ligar</button>
-                    <p id="call-status" class="scope" role="status" hidden><span></span><b>Conectando…</b></p>
-                    <button id="leave-room" class="button danger" type="button" aria-label="Sair da chamada" hidden>Sair<span class="voice-room-label">&nbsp;da chamada</span></button>
                   </div>
                 </header>
-                <div id="chat-call-notice" class="chat-call-notice" hidden>
-                  <div class="call-notice-identity">
-                    <span class="call-emblem call-pulse" aria-hidden="true"><svg class="icon call-handset"><use href="#i-phone"></use></svg></span>
-                    <div class="call-notice-copy" role="status">
-                      <strong id="chat-call-state"></strong>
-                      <p id="chat-call-detail"></p>
-                    </div>
-                  </div>
-                  <button id="chat-call-cancel" class="button secondary" type="button" hidden>Cancelar chamada</button>
-                </div>
                 <div id="voice-panes" class="voice-panes" data-view="chat">
-                  <section id="in-call" class="voice-panel" aria-label="Transmissão e participantes" hidden>
-                    <div class="voice-participants">
-                      <span id="participant-count" class="sr-only"></span>
-                      <ul id="participants" aria-label="Pessoas na chamada"></ul>
-                      <div id="participant-audio" class="glass participant-audio" popover="auto" role="group" aria-labelledby="participant-audio-name">
-                        <p id="participant-audio-name"></p>
-                        <div class="participant-volume">
-                          <label for="participant-volume">Volume da voz</label>
-                          <output id="participant-volume-value" for="participant-volume">100%</output>
-                          <input id="participant-volume" type="range" min="0" max="100" value="100" autofocus>
+                  <div id="call-area" class="call-area">
+                    <div id="chat-call-notice" class="chat-call-notice" hidden>
+                      <div class="call-notice-identity">
+                        <span class="call-emblem call-pulse" aria-hidden="true"><svg class="icon call-handset"><use href="#i-phone"></use></svg></span>
+                        <div class="call-notice-copy" role="status">
+                          <strong id="chat-call-state"></strong>
+                          <p id="chat-call-detail"></p>
                         </div>
-                        <button id="participant-mute" class="button secondary" type="button" aria-label="Silenciar voz" aria-pressed="false">Silenciar voz</button>
                       </div>
+                      <button id="chat-call-cancel" class="button secondary" type="button" hidden>Cancelar chamada</button>
                     </div>
-                    <div id="stream-list" class="stream-list" hidden><label for="stream-picker">Tela em exibição</label><select id="stream-picker" class="field"></select></div>
+                    <section id="in-call" class="voice-panel" aria-label="Transmissão e participantes" hidden>
+                      <div class="voice-participants">
+                        <span id="participant-count" class="sr-only"></span>
+                        <ul id="participants" aria-label="Pessoas na chamada"></ul>
+                        <div id="participant-audio" class="glass participant-audio" popover="auto" role="group" aria-labelledby="participant-audio-name">
+                          <p id="participant-audio-name"></p>
+                          <div class="participant-volume">
+                            <label for="participant-volume">Volume da voz</label>
+                            <output id="participant-volume-value" for="participant-volume">100%</output>
+                            <input id="participant-volume" type="range" min="0" max="100" value="100" autofocus>
+                          </div>
+                          <button id="participant-mute" class="button secondary" type="button" aria-label="Silenciar voz" aria-pressed="false">Silenciar voz</button>
+                        </div>
+                      </div>
+                      <div class="call-panel-actions">
+                        <p id="call-status" class="scope" role="status" hidden><span></span><b>Conectando…</b></p>
+                        <div id="voice-controls" class="voice-controls" aria-label="Controles da chamada" hidden>
+                          <button id="voice-switch" class="button secondary" type="button" hidden>Ver transmissão</button>
+                          <button id="share-screen" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-screen"></use></svg><span>Compartilhar tela</span></button>
+                        </div>
+                        <button id="leave-room" class="button danger" type="button" aria-label="Sair da chamada" hidden>
+                          <svg class="icon call-hangup-icon" aria-hidden="true"><use href="#i-phone"></use></svg><span>Sair</span>
+                        </button>
+                      </div>
+                      <div id="stream-list" class="stream-list" hidden><label for="stream-picker">Tela em exibição</label><select id="stream-picker" class="field"></select></div>
                       <section class="stage" id="stage" aria-label="Transmissão">
                         <div id="stage-empty" class="stage-empty"><h2><svg class="icon" aria-hidden="true"><use href="#i-display"></use></svg>Nenhuma tela compartilhada</h2><p>Use “Compartilhar tela” para iniciar uma transmissão.</p></div>
                         <video id="screen-video" autoplay playsinline muted hidden></video>
@@ -307,12 +317,13 @@
                           <div><strong id="screen-owner"></strong><span id="screen-details"></span></div>
                           <div class="screen-actions">
                             <label id="screen-volume-label" class="screen-volume" hidden title="Volume da transmissão"><svg class="icon"><use href="#i-volume"></use></svg><input type="range" id="screen-volume" min="0" max="100" value="100" aria-label="Volume da transmissão"></label>
-            <button id="focus-transmission" class="button quiet" type="button" aria-pressed="false">Ampliar</button>
+                            <button id="focus-transmission" class="button quiet" type="button" aria-pressed="false">Ampliar</button>
                             <button id="expand" class="button icon-only" title="Alternar tela cheia" aria-label="Alternar tela cheia"><svg class="icon"><use href="#i-expand"></use></svg></button>
                           </div>
                         </div>
                       </section>
-                  </section>
+                    </section>
+                  </div>
                   <div id="chat-text" class="chat-text">
                     <div id="chat-scroll" class="chat-scroll" tabindex="0" aria-label="Histórico da conversa">
                       <button id="chat-older" class="button quiet" type="button" hidden>Carregar mensagens anteriores</button>
@@ -327,10 +338,6 @@
                     </form>
                   </div>
                 </div>
-                <footer id="voice-controls" class="voice-controls" aria-label="Controles da chamada" hidden>
-                  <button id="voice-switch" class="button secondary" type="button" hidden>Ver transmissão</button>
-                  <button id="share-screen" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-screen"></use></svg><span>Compartilhar tela</span></button>
-                </footer>
               </section>
             </div>
           </section>
@@ -429,6 +436,7 @@
     <label for="microphone">Microfone</label><select id="microphone" class="field"></select>
     <label for="speakers">Saída de áudio</label><select id="speakers" class="field"></select>
     <p id="device-note" class="hint"></p>
+    <label class="checkbox" for="call-sounds-enabled"><input id="call-sounds-enabled" type="checkbox" checked> Sons de chamada</label>
     <button id="system-settings" class="button secondary">Permissões do Windows</button>
   </dialog>
 
