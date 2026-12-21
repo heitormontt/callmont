@@ -518,6 +518,7 @@ async function connectToRoom(loadCall, context, reveal) {
     if (generation !== connectGeneration) return;
     context.connected = true;
     setConnectionStatus(false);
+    callSounds.ring();
     callSounds.cue('connect');
     renderParticipants();
     renderStage();

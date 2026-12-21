@@ -29,7 +29,7 @@ const callSounds = (() => {
   }
 
   function playRing() {
-    if (ringing) play(ringing.name, ringing.name === 'incoming' ? .42 : .34, ringing.repeat);
+    if (ringing) play('ring', ringing.name === 'incoming' ? .42 : .34, ringing.repeat);
   }
 
   const setting = document.getElementById('call-sounds-enabled');
@@ -48,7 +48,7 @@ const callSounds = (() => {
   return {
     ring(name, id, repeat = false) {
       if (ringing?.id === id && ringing?.name === name) return;
-      if (ringing) stop(ringing.name);
+      if (ringing) stop('ring');
       ringing = id ? { name, id, repeat } : undefined;
       playRing();
     },

@@ -142,6 +142,7 @@ async function run() {
     windows.add(app);
     const page = await app.firstWindow();
     page.setDefaultTimeout(12000);
+    await page.waitForURL(/social\.html(?:$|#)/);
     await page.evaluate(() => {
       window.qaCallSounds = new Map();
       const play = HTMLMediaElement.prototype.play;
@@ -413,22 +414,22 @@ async function run() {
     await a.page.locator('#chat-call-state').getByText(/Ligando para Bia Souza/).waitFor();
     await screenshot(a.page, 'ligando-individual');
     await screenshot(b.page, 'chamada-individual-recebida');
-    await sound(a.page, 'ringback');
-    await sound(b.page, 'incoming');
+    await sound(a.page, 'ring');
+    await sound(b.page, 'ring');
     await a.page.locator('#chat-call-cancel').click();
     await b.page.locator('#chat-messages').getByText('Chamada cancelada').waitFor();
     await b.page.locator('#chat-ring').waitFor({ state: 'hidden' });
-    await soundStopped(a.page, 'ringback');
-    await soundStopped(b.page, 'incoming');
+    await soundStopped(a.page, 'ring');
+    await soundStopped(b.page, 'ring');
     await a.page.locator('#chat-call').click();
     await b.page.locator('#chat-ring-decline').waitFor();
-    await sound(a.page, 'ringback', 2);
-    await sound(b.page, 'incoming', 2);
+    await sound(a.page, 'ring', 2);
+    await sound(b.page, 'ring', 2);
     const directDecline = await observeCallExit(b.page, '#chat-ring');
     await b.page.locator('#chat-ring-decline').click();
     await directDecline.started;
     await a.page.locator('#chat-messages').getByText('Chamada recusada').waitFor();
-    await soundStopped(a.page, 'ringback');
+    await soundStopped(a.page, 'ring');
     assert.equal(await a.page.evaluate(() => window.qaCallSounds.has('connect')), false);
     const directId = await directContact.getAttribute('data-chat');
     for (let n = 1; n <= 10; n++) {
@@ -467,7 +468,7 @@ async function run() {
     assert.equal(await popup.locator('#caller-handle').innerText(), '@analima');
     assert(await popup.locator('#caller-photo img').count());
     assert(await original.evaluate((window) => window.isMinimized()));
-    await sound(b.page, 'incoming', 3);
+    await sound(b.page, 'ring', 3);
     const floating = await b.app.browserWindow(popup);
     assert(await floating.evaluate((window) => window.isAlwaysOnTop()));
     assert.deepEqual(await popup.locator('#alert').evaluate((panel) => ({
@@ -485,7 +486,7 @@ async function run() {
     await directPopupExit.started;
     assertCallEntry(await directEntry.state, 'Ana Lima', 'call-panel-in');
     await participants(2, a.page, b.page);
-    await Promise.all([sound(a.page, 'connect'), sound(b.page, 'connect'), soundStopped(b.page, 'incoming')]);
+    await Promise.all([sound(a.page, 'connect'), sound(b.page, 'connect'), soundStopped(a.page, 'ring'), soundStopped(b.page, 'ring')]);
     assert.equal(await scroll.evaluate((history) => history.scrollTop), readingPosition);
     await screenshot(a.page, 'chamada-p2p-ativa');
     const anaPortrait = '#participants [data-participant="' + ana.profile.id + '"]';
@@ -619,16 +620,19 @@ async function run() {
     await api('conversations/' + group.id + '/calls', { token: outsider.token, method: 'POST', data: { action: 'start' }, expected: 404 });
     await screenshot(a.page, 'chat-grupo');
     await c.page.locator('#nav-friends').click();
+    const p2pRings = await a.page.evaluate(() => window.qaCallSounds.get('ring').count);
     const groupPopupEvent = b.app.waitForEvent('window', { predicate: (window) => window !== b.page });
     await a.page.locator('#chat-call').click();
     await a.page.locator('#in-call').waitFor();
+    await sound(a.page, 'ring', p2pRings + 1);
+    await soundStopped(a.page, 'ring');
     const groupPopup = await groupPopupEvent;
     await groupPopup.locator('#caller-name').getByText('Ana Lima', { exact: true }).waitFor();
     await groupPopup.locator('#caller-group').getByText('Amigos da noite', { exact: true }).waitFor();
     await c.page.locator('#chat-ring-name').getByText('Ana Lima', { exact: true }).waitFor();
     await c.page.locator('#chat-ring-detail').getByText(/Amigos da noite/).waitFor();
-    await sound(c.page, 'incoming');
-    assert.equal(await c.page.evaluate(() => window.qaCallSounds.get('incoming').element.loop), false);
+    await sound(c.page, 'ring');
+    assert.equal(await c.page.evaluate(() => window.qaCallSounds.get('ring').element.loop), false);
     await screenshot(groupPopup, 'chamada-grupo-no-windows');
     await screenshot(c.page, 'chamada-grupo-recebida');
     const groupPopupExit = await observeCallExit(groupPopup, '#alert');

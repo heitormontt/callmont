@@ -144,7 +144,7 @@ const chats = (() => {
     const call = thread.call;
     const waiting = call?.state === 'ringing';
     const caller = call?.callerId === user.id;
-    const startingHere = starting === thread.id && !call;
+    const startingHere = starting?.id === thread.id && !call;
     const incomingShown = waiting && !caller && incoming?.id === thread.id;
     const activeVoice = callVoice.state();
     const inThisCall = activeVoice?.conversationId === thread.id;
@@ -409,8 +409,11 @@ const chats = (() => {
   }
 
   function updateCallRing() {
+    const voice = callVoice.state();
     if (dialing) callSounds.ring('ringback', dialing.callId, true);
-    else if (incoming && answering !== incoming.call.id && !joining && !callVoice.state()) {
+    else if (starting?.kind === 'group' && !voice?.connected && !callVoice.leaving()) {
+      callSounds.ring('ringback', starting.id, true);
+    } else if (incoming && answering !== incoming.call.id && !joining && !voice) {
       callSounds.ring('incoming', incoming.call.id, incoming.kind === 'direct');
     } else callSounds.ring();
   }
@@ -638,7 +641,10 @@ const chats = (() => {
     if (!thread || joining || starting || callVoice.leaving() || callVoice.state()) return;
     const current = session;
     const { id, kind, call } = thread;
-    if (!call) starting = id;
+    if (!call) {
+      starting = { id, kind };
+      updateCallRing();
+    }
     message('chats-error');
     try {
       if (!call && kind === 'direct') {
@@ -666,6 +672,7 @@ const chats = (() => {
     finally {
       if (current === session) {
         starting = undefined;
+        updateCallRing();
         renderHeader();
       }
     }
