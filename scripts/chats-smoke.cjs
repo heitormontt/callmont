@@ -32,23 +32,24 @@ async function observeCallExit(page, selector) {
   return { started: page.waitForEvent('console', { predicate: (entry) => entry.text() === marker }) };
 }
 
-async function observeCallEntry(page) {
+async function observeCallTransition(page, type = 'call-entry') {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.evaluate(() => {
+  await page.evaluate((type) => {
     const start = document.startViewTransition.bind(document);
     document.startViewTransition = (options) => {
       const transition = start(options);
-      if (!options.types?.includes('call-entry')) return transition;
+      if (!options.types?.includes(type)) return transition;
       void transition.ready.then(() => {
         const root = document.documentElement;
         const animations = document.getAnimations();
         const timing = (name) => animations.find((animation) => animation.animationName === name)?.effect.getTiming();
         const outgoing = timing('call-workspace-out');
         const incoming = timing('call-workspace-in');
-        console.debug('Call entry ' + JSON.stringify({
+        console.debug(type + ' ' + JSON.stringify({
           title: document.getElementById('chat-name').textContent,
           idleHidden: document.getElementById('chat-idle').hidden,
           controlsHidden: document.getElementById('voice-controls').hidden,
+          noticeHidden: document.getElementById('chat-call-notice').hidden,
           connecting: document.getElementById('call-status').hasAttribute('data-connecting'),
           animation: getComputedStyle(root, '::view-transition-new(call-workspace)').animationName,
           sequential: Boolean(outgoing && incoming &&
@@ -58,14 +59,22 @@ async function observeCallEntry(page) {
       }, () => {});
       return transition;
     };
-  });
-  const entry = page.waitForEvent('console', { predicate: (message) => message.text().startsWith('Call entry ') });
-  return { state: entry.then((message) => JSON.parse(message.text().slice('Call entry '.length))) };
+  }, type);
+  const prefix = type + ' ';
+  const started = page.waitForEvent('console', { predicate: (message) => message.text().startsWith(prefix) });
+  return { state: started.then((message) => JSON.parse(message.text().slice(prefix.length))) };
 }
 
 function assertCallEntry(state, title) {
   assert.deepEqual(state, {
-    title, idleHidden: true, controlsHidden: false, connecting: true,
+    title, idleHidden: true, controlsHidden: false, noticeHidden: true, connecting: true,
+    animation: 'call-workspace-in', sequential: true,
+  });
+}
+
+function assertCallReturn(state, title) {
+  assert.deepEqual(state, {
+    title, idleHidden: true, controlsHidden: true, noticeHidden: true, connecting: false,
     animation: 'call-workspace-in', sequential: true,
   });
 }
@@ -396,7 +405,7 @@ async function run() {
     await screenshot(popup, 'chamada-recebida');
     await popup.emulateMedia({ reducedMotion: 'no-preference' });
     const directPopupExit = await observeCallExit(popup, '#alert');
-    const directEntry = await observeCallEntry(b.page);
+    const directEntry = await observeCallTransition(b.page);
     await popup.locator('#accept').click();
     await directPopupExit.started;
     assertCallEntry(await directEntry.state, 'Ana Lima');
@@ -424,7 +433,9 @@ async function run() {
     await muteAll.click();
     await muteAll.click();
     assert.equal(await a.page.evaluate(() => room.localParticipant.isMicrophoneEnabled), false);
+    const directReturn = await observeCallTransition(a.page, 'call-exit');
     await a.page.locator('#leave-room').click();
+    assertCallReturn(await directReturn.state, 'Bia Souza');
     await a.page.locator('#chat-messages').getByText('Chamada encerrada').waitFor();
     await b.page.locator('#voice-controls').waitFor({ state: 'hidden', timeout: 18000 });
     assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
@@ -463,7 +474,7 @@ async function run() {
     await b.page.getByRole('button', { name: 'Entrar na chamada' }).click();
     await participants(2, a.page, b.page);
     const groupAccept = await observeCallExit(c.page, '#chat-ring');
-    const groupEntry = await observeCallEntry(c.page);
+    const groupEntry = await observeCallTransition(c.page);
     await c.page.locator('#chat-ring-accept').click();
     await groupAccept.started;
     assertCallEntry(await groupEntry.state, 'Amigos da noite');
@@ -512,11 +523,13 @@ async function run() {
     await b.page.locator('#chat-messages').getByText('Também funciona na janela menor.').waitFor();
     await c.page.getByRole('button', { name: 'Ver transmissão' }).click();
     await screenEnabled(true);
-    await a.page.locator('#share-screen').click();
-    await c.page.locator('#screen-video').waitFor({ state: 'hidden' });
     const activeCall = (await api('conversations/' + group.id, { token: ana.token })).call.id;
+    const groupReturn = await observeCallTransition(c.page, 'call-exit');
     await c.page.locator('#leave-room').click();
+    assertCallReturn(await groupReturn.state, 'Amigos da noite');
     await c.page.locator('#voice-controls').waitFor({ state: 'hidden' });
+    await a.page.locator('#share-screen').click();
+    await b.page.locator('#screen-video').waitFor({ state: 'hidden' });
     inviteServer.listen(port + 3, '127.0.0.1');
     await once(inviteServer, 'listening');
     const legacy = await fetch(inviteUrl + '/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Teste', title: 'Conversa por convite' }) }).then((response) => response.json());

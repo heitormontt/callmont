@@ -4,9 +4,9 @@
 .workspace[data-page="chats"] .workspace-grid { grid-template: minmax(0, 1fr) / minmax(0, 1fr); align-items: stretch; }
 .workspace[data-page="chats"] :is(.workspace-grid, .workspace-content, #chats-view) { flex: 1; min-height: 0; }
 .workspace[data-page="chats"] :is(.page-heading, .call-notice-slot) { flex-shrink: 0; }
-:root:active-view-transition-type(call-entry) { view-transition-name: none; }
-:root:active-view-transition-type(call-entry) .workspace-body { view-transition-name: call-workspace; }
-:root:active-view-transition-type(call-entry)::view-transition { pointer-events: none; }
+:root:active-view-transition-type(call-view) { view-transition-name: none; }
+:root:active-view-transition-type(call-view) .workspace-body { view-transition-name: call-workspace; }
+:root:active-view-transition-type(call-view)::view-transition { pointer-events: none; }
 ::view-transition-group(call-workspace) {
   --call-workspace-exit: 110ms;
   --call-workspace-enter: 170ms;

@@ -137,12 +137,13 @@ const chats = (() => {
     const incomingShown = waiting && !caller && incoming?.id === thread.id;
     const activeVoice = callVoice.state();
     const inThisCall = activeVoice?.conversationId === thread.id;
+    const leavingThisCall = callVoice.leaving(thread.id);
     const outgoing = waiting && caller;
-    $('chat-call').hidden = incomingShown || inThisCall || outgoing || startingHere;
-    $('chat-call').disabled = joining || Boolean(activeVoice) || Boolean(starting);
+    $('chat-call').hidden = incomingShown || inThisCall || leavingThisCall || outgoing || startingHere;
+    $('chat-call').disabled = joining || callVoice.leaving() || Boolean(activeVoice) || Boolean(starting);
     $('chat-call').textContent = call?.state === 'active' ? 'Entrar na chamada' : waiting ? 'Aceitar chamada' : group ? 'Iniciar chamada' : 'Ligar';
     const notice = $('chat-call-notice');
-    notice.hidden = (!call && !startingHere) || incomingShown || inThisCall;
+    notice.hidden = (!call && !startingHere) || incomingShown || inThisCall || leavingThisCall;
     notice.dataset.ringing = String(Boolean(waiting || startingHere));
     $('chat-call-cancel').hidden = !outgoing;
 
@@ -249,11 +250,12 @@ const chats = (() => {
     $('voice-switch').hidden = !receivingScreen || Boolean(legacyInvite);
     $('voice-switch').textContent = panes.dataset.view === 'screen' ? 'Ver chat' : 'Ver transmissão';
     $('return-voice').hidden = !state || viewing;
-    if (openedControls && !document.documentElement.matches(':active-view-transition-type(call-entry)')) {
-      animateView($('voice-controls'), 4);
+    const transitioning = document.documentElement.matches(':active-view-transition-type(call-view)');
+    if (!transitioning) {
+      if (openedControls) animateView($('voice-controls'), 4);
+      if (openedScreen) animateView($('stage'), 0);
+      if (closedScreen && page === 'chats') animateView($('chat-text'), 0);
     }
-    if (openedScreen) animateView($('stage'), 0);
-    if (closedScreen && page === 'chats') animateView($('chat-text'), 0);
     updateIncomingButtons();
     renderHeader();
   }
@@ -430,7 +432,7 @@ const chats = (() => {
 
   function updateIncomingButtons() {
     const pending = incoming && answering === incoming.call.id;
-    $('chat-ring-accept').disabled = Boolean(pending || joining || callVoice.state());
+    $('chat-ring-accept').disabled = Boolean(pending || joining || callVoice.leaving() || callVoice.state());
     $('chat-ring-decline').disabled = Boolean(pending);
   }
 
@@ -538,13 +540,13 @@ const chats = (() => {
     }
   }
 
-  function transitionIntoCall(update) {
+  function transitionCallView(type, update) {
     if (reducedViewMotion.matches || document.hidden || !document.startViewTransition) {
       update();
       return;
     }
 
-    const transition = document.startViewTransition({ types: ['call-entry'], update });
+    const transition = document.startViewTransition({ types: ['call-view', type], update });
     const onMotionChange = ({ matches }) => { if (matches) transition.skipTransition(); };
     reducedViewMotion.addEventListener('change', onMotionChange);
     const cleanup = () => reducedViewMotion.removeEventListener('change', onMotionChange);
@@ -554,7 +556,7 @@ const chats = (() => {
 
   async function join(id, callId, noticeExit) {
     if (joining) return;
-    if (callVoice.state()) { problem(new Error('Saia da chamada atual primeiro.')); return; }
+    if (callVoice.state() || callVoice.leaving()) { problem(new Error('Saia da chamada atual primeiro.')); return; }
     const current = session;
     const selection = selecting;
     joining = true;
@@ -567,7 +569,7 @@ const chats = (() => {
       ]);
       if (current !== session || selection !== selecting) return;
       const kind = (next || thread).kind;
-      await callVoice.join(id, callId, kind, (showConnecting) => transitionIntoCall(() => {
+      await callVoice.join(id, callId, kind, (showConnecting) => transitionCallView('call-entry', () => {
         if (current !== session || selection !== selecting) return;
         setPage('chats', false);
         if (next) {
@@ -601,7 +603,7 @@ const chats = (() => {
 
   async function answerIncoming(entry, action) {
     if (!entry || answering === entry.call.id) return;
-    if (action === 'accept' && (joining || callVoice.state())) {
+    if (action === 'accept' && (joining || callVoice.leaving() || callVoice.state())) {
       problem(new Error('Saia da chamada atual primeiro.'));
       return;
     }
@@ -631,7 +633,7 @@ const chats = (() => {
   }
 
   async function primaryCall() {
-    if (!thread || joining || starting || callVoice.state()) return;
+    if (!thread || joining || starting || callVoice.leaving() || callVoice.state()) return;
     const current = session;
     const { id, kind, call } = thread;
     if (!call) starting = id;
@@ -791,6 +793,7 @@ const chats = (() => {
     reset,
     showInvite,
     endInvite,
+    transitionCallView,
     voiceChanged,
     start(profile, id) {
       reset();

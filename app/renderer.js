@@ -174,7 +174,7 @@ function renderParticipants() {
 }
 
 function renderAudioControls() {
-  const busy = !room || connectingToRoom || audioUpdateRoom === room;
+  const busy = !room || connectingToRoom || Boolean(leavingRoom) || audioUpdateRoom === room;
   const isMuted = !room?.localParticipant.isMicrophoneEnabled;
   const mic = voiceElement('toggle-mic');
   mic.replaceChildren(voiceIcon(isMuted ? 'mic-off' : 'mic'), element('span', isMuted ? 'Ativar microfone' : 'Silenciar'));
@@ -400,6 +400,7 @@ async function turnOnMicrophone(instance) {
 }
 
 let connectingToRoom = false;
+let leavingRoom;
 let voiceContext;
 let connectGeneration = 0;
 
@@ -409,13 +410,13 @@ function renderVoiceWorkspace() {
   const active = Boolean(voiceContext);
   voiceElement('in-call').hidden = !active;
   voiceElement('voice-controls').hidden = !active;
-  voiceElement('share-screen').disabled = connectingToRoom || busyShare;
-  voiceElement('leave-room').disabled = connectingToRoom;
+  voiceElement('share-screen').disabled = connectingToRoom || Boolean(leavingRoom) || busyShare;
+  voiceElement('leave-room').disabled = connectingToRoom || Boolean(leavingRoom);
   chats.voiceChanged();
 }
 
 async function connectToRoom(loadCall, context, reveal) {
-  if (connectingToRoom || room) throw new Error('Já existe uma chamada em andamento.');
+  if (connectingToRoom || leavingRoom || room) throw new Error('Já existe uma chamada em andamento.');
   connectingToRoom = true;
   const generation = ++connectGeneration;
   const button = voiceElement('submit-room');
@@ -509,39 +510,70 @@ api.onChatEnded?.(() => {
   if (voiceContext?.conversationId) void leave('A chamada foi encerrada.');
 });
 
-async function leave(reason, { retryInvite = false } = {}) {
+async function leave(reason, { retryInvite = false, transitionToChat = false } = {}) {
+  if (leavingRoom) return;
   connectGeneration += 1;
   const current = room;
   const context = voiceContext;
-  room = undefined;
-  voiceContext = undefined;
-  metadata = undefined;
-  callSilence = undefined;
-  await stopShare(current);
-  await current?.disconnect().catch(() => {});
-  if (context?.conversationId) await api.leaveChatCall();
-  for (const { track } of audioElements.values()) removeAudio(track);
-  loudSpeakers.clear();
-  vocals.clear();
-  stageIdentity = undefined;
-  renderStage();
-  voiceElement('capture').close();
-  if (integratedVoice) {
-    renderVoiceWorkspace();
-    if (context?.invite && !retryInvite) chats.endInvite();
-    if (reason) toast(reason);
-  } else {
-    const wasInCall = !voiceElement('in-call').hidden;
-    voiceElement('in-call').hidden = true;
-    voiceElement('home').hidden = false;
-    if (wasInCall) animateView(voiceElement('home'), -7);
-    voiceElement('submit-room').focus();
-    if (reason) voiceMessage('home-error', reason);
+  leavingRoom = { conversationId: context?.conversationId };
+  const returnToChat = transitionToChat && integratedVoice && context?.conversationId &&
+    !voiceElement('voice-controls').hidden && !document.fullscreenElement;
+  const focusChat = returnToChat && document.activeElement === voiceElement('leave-room');
+
+  function clearCall() {
+    room = undefined;
+    voiceContext = undefined;
+    metadata = undefined;
+    callSilence = undefined;
+  }
+
+  try {
+    if (returnToChat) {
+      voiceElement('leave-room').disabled = true;
+      const transition = chats.transitionCallView('call-exit', () => {
+        clearCall();
+        for (const { track } of current?.localParticipant.trackPublications.values() || []) {
+          if (track?.mediaStreamTrack) track.mediaStreamTrack.enabled = false;
+        }
+        renderVoiceWorkspace();
+        if (focusChat && !voiceElement('chat-thread').hidden) {
+          voiceElement('chat-name').focus({ preventScroll: true });
+        }
+      });
+      if (transition) await transition.finished.catch(() => {});
+    } else {
+      clearCall();
+    }
+
+    await stopShare(current);
+    await current?.disconnect().catch(() => {});
+    if (context?.conversationId) await api.leaveChatCall();
+    for (const { track } of audioElements.values()) removeAudio(track);
+    loudSpeakers.clear();
+    vocals.clear();
+    stageIdentity = undefined;
+    renderStage();
+    voiceElement('capture').close();
+    if (integratedVoice) {
+      if (context?.invite && !retryInvite) chats.endInvite();
+      if (reason) toast(reason);
+    } else {
+      const wasInCall = !voiceElement('in-call').hidden;
+      voiceElement('in-call').hidden = true;
+      voiceElement('home').hidden = false;
+      if (wasInCall) animateView(voiceElement('home'), -7);
+      voiceElement('submit-room').focus();
+      if (reason) voiceMessage('home-error', reason);
+    }
+  } finally {
+    leavingRoom = undefined;
+    if (integratedVoice) renderVoiceWorkspace();
   }
 }
 
 const callVoice = {
   state: () => voiceContext && { ...voiceContext, sharing: Boolean(stageIdentity) },
+  leaving: (id) => Boolean(leavingRoom && (id === undefined || leavingRoom.conversationId === id)),
   join: (id, callId, kind, reveal) => connectToRoom(() => window.callmont.openChatCall({ id, callId }), { conversationId: id, kind }, reveal),
   joinInvite: (invite, name) => connectToRoom(() => api.joinRoom({ invite, name }), { invite }),
   leave,
@@ -562,7 +594,7 @@ async function updateCallAudio(change) {
   }
 }
 
-voiceElement('leave-room').addEventListener('click', () => void leave());
+voiceElement('leave-room').addEventListener('click', () => void leave(undefined, { transitionToChat: true }));
 voiceElement('toggle-mic').addEventListener('click', () => {
   if (callSilence) return;
   void updateCallAudio(async (instance) => {
