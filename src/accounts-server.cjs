@@ -51,19 +51,21 @@ function getPassword(value, minimum) {
   return value;
 }
 
-function getPhoto(value) {
+function getPhoto(value, invalidPhoto = 'Selecione uma foto de perfil válida.') {
   if (value === null || value === undefined) return null;
   const encoded = typeof value === 'string' ? /^data:image\/webp;base64,([a-zA-Z0-9+/]+={0,2})$/.exec(value)?.[1] : '';
-  if (!encoded || encoded.length > Math.ceil(maxPhotoBytes / 3) * 4) {
-    fail(400, 'Selecione uma foto de perfil válida.');
-  }
+  if (!encoded || encoded.length > Math.ceil(maxPhotoBytes / 3) * 4) fail(400, invalidPhoto);
   const photo = Buffer.from(encoded, 'base64');
   if (photo.length < 20 || photo.length > maxPhotoBytes ||
       photo.toString('ascii', 0, 4) !== 'RIFF' || photo.toString('ascii', 8, 12) !== 'WEBP' ||
       photo.readUInt32LE(4) + 8 !== photo.length) {
-    fail(400, 'Selecione uma foto de perfil válida.');
+    fail(400, invalidPhoto);
   }
   return photo;
+}
+
+function photoData(photo) {
+  return photo ? 'data:image/webp;base64,' + Buffer.from(photo).toString('base64') : null;
 }
 
 function publicProfile(row) {
@@ -71,7 +73,7 @@ function publicProfile(row) {
     id: row.id,
     name: row.name,
     handle: row.handle,
-    photo: row.photo ? 'data:image/webp;base64,' + Buffer.from(row.photo).toString('base64') : null,
+    photo: photoData(row.photo),
   };
 }
 
@@ -136,7 +138,7 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
     'JOIN users ON users.id = CASE WHEN r.first_id = ? THEN r.second_id ELSE r.first_id END ' +
     'WHERE r.first_id = ? OR r.second_id = ? ORDER BY r.created_at DESC'
   );
-  const conversations = createConversations({ db, fail, readObject, publicProfile, relationship, media });
+  const conversations = createConversations({ db, fail, readObject, publicProfile, photoData, getPhoto, relationship, media });
 
   const limits = new Map();
   let passwordJobs = 0;
@@ -235,6 +237,7 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
         const name = getName(body.name);
         const photo = body.photo === undefined ? latest.photo : getPhoto(body.photo);
         updateUser.run(name, photo, user.id);
+        conversations.notifyProfileChange(user.id);
         return publicProfile({ ...latest, name, photo });
       }
     }

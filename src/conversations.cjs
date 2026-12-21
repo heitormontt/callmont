@@ -5,7 +5,7 @@ const identifier = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const pageSize = 50;
 const maxGroupMembers = 24;
 
-function createConversations({ db, fail, readObject, publicProfile, relationship, media }) {
+function createConversations({ db, fail, readObject, publicProfile, photoData, getPhoto, relationship, media }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS conversations (
       id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('direct', 'group')),
@@ -32,18 +32,34 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
     db.exec("ALTER TABLE conversation_messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'call'))");
   }
 
+  transaction(() => {
+    const columns = db.prepare('PRAGMA table_info(conversations)').all();
+    if (!columns.some(({ name }) => name === 'photo')) db.exec('ALTER TABLE conversations ADD COLUMN photo BLOB');
+    if (!columns.some(({ name }) => name === 'creator_id')) {
+      // Older groups only recorded the current owner, who may have inherited the role.
+      db.exec('ALTER TABLE conversations ADD COLUMN creator_id TEXT REFERENCES users(id)');
+    }
+    if (!db.prepare('PRAGMA table_info(conversation_members)').all().some(({ name }) => name === 'is_admin')) {
+      db.exec('ALTER TABLE conversation_members ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1))');
+    }
+  });
+
   const direct = db.prepare('SELECT id FROM conversations WHERE first_id = ? AND second_id = ?');
   const insertDirect = db.prepare("INSERT INTO conversations (id, kind, first_id, second_id, created_at) VALUES (?, 'direct', ?, ?, ?)");
   const addMember = db.prepare('INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)');
-  const insertGroup = db.prepare("INSERT INTO conversations (id, kind, name, owner_id, created_at) VALUES (?, 'group', ?, ?, ?)");
+  const insertGroup = db.prepare("INSERT INTO conversations (id, kind, name, owner_id, creator_id, photo, created_at) VALUES (?, 'group', ?, ?, ?, ?, ?)");
   const renameGroup = db.prepare('UPDATE conversations SET name = ? WHERE id = ?');
+  const setGroupPhoto = db.prepare('UPDATE conversations SET photo = ? WHERE id = ?');
+  const setAdmin = db.prepare('UPDATE conversation_members SET is_admin = ? WHERE conversation_id = ? AND user_id = ?');
   const setOwner = db.prepare('UPDATE conversations SET owner_id = ? WHERE id = ?');
   const removeMember = db.prepare('DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?');
-  const memberConversation = db.prepare(`SELECT c.* FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id
+  const memberConversation = db.prepare(`SELECT c.*, m.is_admin FROM conversations c JOIN conversation_members m ON m.conversation_id = c.id
     WHERE c.id = ? AND m.user_id = ?`);
-  const memberProfiles = db.prepare(`SELECT u.id, u.name, u.handle, u.photo FROM conversation_members m JOIN users u ON u.id = m.user_id
+  const memberProfiles = db.prepare(`SELECT u.id, u.name, u.handle, u.photo, m.is_admin FROM conversation_members m JOIN users u ON u.id = m.user_id
     WHERE m.conversation_id = ? ORDER BY u.name, u.id`);
   const memberIds = db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ? ORDER BY rowid');
+  const conversationPeers = db.prepare(`SELECT DISTINCT peer.user_id FROM conversation_members own
+    JOIN conversation_members peer ON peer.conversation_id = own.conversation_id WHERE own.user_id = ?`);
   const historyBefore = db.prepare(`SELECT * FROM conversation_messages WHERE conversation_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`);
   const historyAfter = db.prepare(`SELECT * FROM conversation_messages WHERE conversation_id = ? AND seq > ? ORDER BY seq LIMIT ?`);
   const insertMessage = db.prepare(`INSERT INTO conversation_messages (conversation_id, author_id, client_id, body, created_at)
@@ -55,7 +71,7 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
   const messageExists = db.prepare('SELECT seq FROM conversation_messages WHERE conversation_id = ? AND seq = ?');
   const authorName = db.prepare('SELECT name FROM users WHERE id = ?');
   const forUser = db.prepare(`
-    SELECT c.*, peer.name AS peer_name, peer.handle AS peer_handle, peer.id AS peer_id,
+    SELECT c.*, peer.name AS peer_name, peer.handle AS peer_handle, peer.id AS peer_id, peer.photo AS peer_photo,
       latest.body AS last_body, latest.created_at AS last_at,
       (SELECT COUNT(*) FROM conversation_messages msg WHERE msg.conversation_id = c.id
         AND msg.seq > m.last_read AND msg.author_id <> m.user_id) AS unread
@@ -155,7 +171,7 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
       const { name, desired } = groupDetails(body, owner);
       if (!desired.length) fail(400, 'Adicione pelo menos um amigo ao grupo.');
       const groupMembers = [owner, ...desired];
-      insertGroup.run(id, name, owner, Date.now());
+      insertGroup.run(id, name, owner, owner, getPhoto(body.photo, 'Selecione uma imagem de grupo válida.'), Date.now());
       for (const member of groupMembers) addMember.run(id, member);
       return groupMembers;
     });
@@ -163,16 +179,32 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
     return { id };
   }
 
-  function updateGroup(id, owner, body) {
+  function updateGroup(id, userId, body) {
     const { affected, removed } = transaction(() => {
-      const group = requireGroup(id, owner);
-      if (group.owner_id !== owner) fail(403, 'Apenas o administrador pode editar o grupo.');
+      const group = requireGroup(id, userId);
+      const isOwner = group.owner_id === userId;
+      const editingMembers = body.name !== undefined || body.memberIds !== undefined || body.adminIds !== undefined;
+      if (!isOwner && (editingMembers || !group.is_admin)) {
+        fail(403, 'Sua função no grupo não permite esta alteração.');
+      }
       const current = members(id);
-      const { name, desired } = groupDetails(body, owner, current);
+      if (body.photo !== undefined) setGroupPhoto.run(getPhoto(body.photo, 'Selecione uma imagem de grupo válida.'), id);
+      if (!editingMembers) return { affected: current, removed: [] };
+
+      const { name, desired } = groupDetails(body, userId, current);
+      const admins = body.adminIds;
+      if (admins !== undefined && (!Array.isArray(admins) || admins.length > desired.length ||
+          admins.some((member) => !desired.includes(member)))) {
+        fail(400, 'Selecione administradores entre os membros do grupo.');
+      }
+
       renameGroup.run(name, id);
-      const removed = current.filter((member) => member !== owner && !desired.includes(member));
+      const removed = current.filter((member) => member !== userId && !desired.includes(member));
       for (const member of removed) removeMember.run(id, member);
-      for (const member of desired) if (!current.includes(member)) addMember.run(id, member);
+      for (const member of desired) {
+        if (!current.includes(member)) addMember.run(id, member);
+        if (admins !== undefined) setAdmin.run(Number(admins.includes(member)), id, member);
+      }
       return { affected: new Set([...current, ...desired]), removed };
     });
     calls.invalidateMembers(id, removed);
@@ -224,7 +256,12 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
       kind: conversation.kind,
       name: conversation.name,
       ownerId: conversation.owner_id,
-      members: memberProfiles.all(id).map(publicProfile),
+      creatorId: conversation.creator_id,
+      photo: photoData(conversation.photo),
+      members: memberProfiles.all(id).map((row) => ({
+        ...publicProfile(row),
+        role: row.id === conversation.owner_id ? 'owner' : row.is_admin ? 'admin' : 'member',
+      })),
       call: calls.state(id),
       messages,
       hasMore: rows.length > pageSize,
@@ -245,7 +282,8 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
         version: version(userId),
         conversations: forUser.all(userId).map((row) => ({
           id: row.id, kind: row.kind, name: row.name || row.peer_name,
-          peer: row.peer_id ? { id: row.peer_id, name: row.peer_name, handle: row.peer_handle } : null,
+          photo: photoData(row.photo),
+          peer: row.peer_id ? publicProfile({ id: row.peer_id, name: row.peer_name, handle: row.peer_handle, photo: row.peer_photo }) : null,
           lastText: row.last_body, lastAt: row.last_at, unread: row.unread, call: calls.state(row.id),
         })),
       };
@@ -287,7 +325,11 @@ function createConversations({ db, fail, readObject, publicProfile, relationship
     fail(404, 'Endereço indisponível.');
   }
 
-  return { route, close: () => { clearInterval(callSweep); calls.close(); } };
+  return {
+    route,
+    notifyProfileChange: (id) => notifyUsers(conversationPeers.all(id).map(({ user_id }) => user_id)),
+    close: () => { clearInterval(callSweep); calls.close(); },
+  };
 }
 
 module.exports = { createConversations };
