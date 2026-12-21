@@ -152,8 +152,15 @@ body:has(.auth:not([hidden])) .top { display: none; }
 }
 .auth-welcome .auth-action { min-width: 148px; }
 .auth-welcome-actions { display: grid; justify-items: center; gap: 4px; max-width: 100%; }
-#auth-continue { display: block; max-width: 100%; padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
-#auth-continue-handle { color: var(--cyan-hover); }
+#auth-continue {
+  display: block;
+  max-width: 100%;
+  padding-block: 8px;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#auth-continue-handle { color: var(--cyan-hover); font-weight: 600; }
 #auth-enter.quiet { min-height: 40px; font-weight: 650; }
 .auth-welcome > .message { margin: 0; }
 
