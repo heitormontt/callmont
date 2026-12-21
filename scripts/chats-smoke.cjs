@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { randomInt } = require('node:crypto');
+const { randomInt, randomUUID } = require('node:crypto');
 const { once } = require('node:events');
 const fs = require('node:fs/promises');
 const { tmpdir } = require('node:os');
@@ -42,15 +42,18 @@ async function observeCallTransition(page, type = 'call-entry') {
         const root = document.documentElement;
         const animations = document.getAnimations();
         const timing = (name) => animations.find((animation) => animation.animationName === name)?.effect.getTiming();
-        const outgoing = timing('call-workspace-out');
-        const incoming = timing('call-workspace-in');
+        const inline = options.types.includes('call-inline');
+        const surface = inline ? 'call-panel' : 'call-workspace';
+        const outgoing = timing(surface + '-out');
+        const incoming = timing(surface + '-in');
         console.debug(type + ' ' + JSON.stringify({
           title: document.getElementById('chat-name').textContent,
           idleHidden: document.getElementById('chat-idle').hidden,
           controlsHidden: document.getElementById('voice-controls').hidden,
           noticeHidden: document.getElementById('chat-call-notice').hidden,
           connecting: document.getElementById('call-status').hasAttribute('data-connecting'),
-          animation: getComputedStyle(root, '::view-transition-new(call-workspace)').animationName,
+          animation: getComputedStyle(root, '::view-transition-new(' + surface + ')').animationName,
+          historyVisible: document.getElementById('chat-scroll').clientHeight > 0,
           sequential: Boolean(outgoing && incoming &&
             incoming.delay >= outgoing.delay + outgoing.duration &&
             outgoing.fill === 'both' && incoming.fill === 'both'),
@@ -64,17 +67,17 @@ async function observeCallTransition(page, type = 'call-entry') {
   return { state: started.then((message) => JSON.parse(message.text().slice(prefix.length))) };
 }
 
-function assertCallEntry(state, title) {
+function assertCallEntry(state, title, animation) {
   assert.deepEqual(state, {
     title, idleHidden: true, controlsHidden: false, noticeHidden: true, connecting: true,
-    animation: 'call-workspace-in', sequential: true,
+    animation, historyVisible: true, sequential: true,
   });
 }
 
-function assertCallReturn(state, title) {
+function assertCallReturn(state, title, animation) {
   assert.deepEqual(state, {
     title, idleHidden: true, controlsHidden: true, noticeHidden: true, connecting: false,
-    animation: 'call-workspace-in', sequential: true,
+    animation, historyVisible: true, sequential: true,
   });
 }
 
@@ -139,6 +142,19 @@ async function run() {
     windows.add(app);
     const page = await app.firstWindow();
     page.setDefaultTimeout(12000);
+    await page.evaluate(() => {
+      window.qaCallSounds = new Map();
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        const started = play.call(this);
+        const name = new URL(this.src || location.href).pathname.match(/\/call-sounds\/([a-z]+)\.wav$/)?.[1];
+        if (name) void started.then(() => {
+          const count = window.qaCallSounds.get(name)?.count || 0;
+          window.qaCallSounds.set(name, { element: this, count: count + 1 });
+        }).catch(() => {});
+        return started;
+      };
+    });
     if (nativeAudio) await page.evaluate(() => {
       const context = new AudioContext();
       navigator.mediaDevices.getUserMedia = async () => context.createMediaStreamDestination().stream;
@@ -187,6 +203,14 @@ async function run() {
   async function participants(num, ...pages) {
     await Promise.all(pages.map((page) => page.waitForFunction((n) =>
       document.getElementById('participant-count')?.textContent === String(n), num, { timeout: 24000 })));
+  }
+
+  async function sound(page, name, count = 1) {
+    await page.waitForFunction(({ name, count }) => window.qaCallSounds.get(name)?.count >= count, { name, count });
+  }
+
+  async function soundStopped(page, name) {
+    await page.waitForFunction((name) => window.qaCallSounds.get(name)?.element.paused === true, name);
   }
 
   async function waitForNoiseSuppression(page, enabled) {
@@ -389,15 +413,37 @@ async function run() {
     await a.page.locator('#chat-call-state').getByText(/Ligando para Bia Souza/).waitFor();
     await screenshot(a.page, 'ligando-individual');
     await screenshot(b.page, 'chamada-individual-recebida');
+    await sound(a.page, 'ringback');
+    await sound(b.page, 'incoming');
     await a.page.locator('#chat-call-cancel').click();
     await b.page.locator('#chat-messages').getByText('Chamada cancelada').waitFor();
     await b.page.locator('#chat-ring').waitFor({ state: 'hidden' });
+    await soundStopped(a.page, 'ringback');
+    await soundStopped(b.page, 'incoming');
     await a.page.locator('#chat-call').click();
     await b.page.locator('#chat-ring-decline').waitFor();
+    await sound(a.page, 'ringback', 2);
+    await sound(b.page, 'incoming', 2);
     const directDecline = await observeCallExit(b.page, '#chat-ring');
     await b.page.locator('#chat-ring-decline').click();
     await directDecline.started;
     await a.page.locator('#chat-messages').getByText('Chamada recusada').waitFor();
+    await soundStopped(a.page, 'ringback');
+    assert.equal(await a.page.evaluate(() => window.qaCallSounds.has('connect')), false);
+    const directId = await directContact.getAttribute('data-chat');
+    for (let n = 1; n <= 10; n++) {
+      await api('conversations/' + directId + '/messages', {
+        method: 'POST', token: ana.token,
+        data: { clientId: randomUUID(), text: `Histórico de teste ${n}\n` + 'Mensagem para verificar a rolagem.\n'.repeat(4) },
+      });
+    }
+    const scroll = a.page.locator('#chat-scroll');
+    await scroll.getByText(/Histórico de teste 10/).waitFor();
+    const readingPosition = await scroll.evaluate((history) => {
+      history.scrollTop = 140;
+      return history.scrollTop;
+    });
+    assert(readingPosition > 0);
     const mic = a.page.locator('#account-dock #toggle-mic');
     const receiverSilence = b.page.locator('#account-dock #toggle-call-silence');
     await mic.press('Space');
@@ -421,6 +467,7 @@ async function run() {
     assert.equal(await popup.locator('#caller-handle').innerText(), '@analima');
     assert(await popup.locator('#caller-photo img').count());
     assert(await original.evaluate((window) => window.isMinimized()));
+    await sound(b.page, 'incoming', 3);
     const floating = await b.app.browserWindow(popup);
     assert(await floating.evaluate((window) => window.isAlwaysOnTop()));
     assert.deepEqual(await popup.locator('#alert').evaluate((panel) => ({
@@ -436,8 +483,11 @@ async function run() {
     const directEntry = await observeCallTransition(b.page);
     await popup.locator('#accept').click();
     await directPopupExit.started;
-    assertCallEntry(await directEntry.state, 'Ana Lima');
+    assertCallEntry(await directEntry.state, 'Ana Lima', 'call-panel-in');
     await participants(2, a.page, b.page);
+    await Promise.all([sound(a.page, 'connect'), sound(b.page, 'connect'), soundStopped(b.page, 'incoming')]);
+    assert.equal(await scroll.evaluate((history) => history.scrollTop), readingPosition);
+    await screenshot(a.page, 'chamada-p2p-ativa');
     const anaPortrait = '#participants [data-participant="' + ana.profile.id + '"]';
     await b.page.locator(anaPortrait + ' .avatar img').waitFor();
     assert.equal(await b.page.locator(anaPortrait + ' .avatar img').getAttribute('src'), ana.profile.photo);
@@ -459,7 +509,7 @@ async function run() {
     await a.page.locator('#account-dock #toggle-mic').waitFor();
     assert.deepEqual(await a.page.locator('#voice-controls button:visible').evaluateAll((buttons) =>
       buttons.map((button) => button.id)), ['share-screen']);
-    await a.page.locator('.chat-thread-heading #leave-room').waitFor();
+    await a.page.locator('.call-panel-actions #leave-room').waitFor();
     await screenshot(a.page, 'chamada-individual');
     const muteAll = a.page.locator('#toggle-call-silence');
     await a.page.waitForFunction(() => room.localParticipant.isMicrophoneEnabled &&
@@ -518,9 +568,10 @@ async function run() {
     assert.equal(await a.page.evaluate(() => room.localParticipant.isMicrophoneEnabled), false);
     const directReturn = await observeCallTransition(a.page, 'call-exit');
     await a.page.locator('#leave-room').click();
-    assertCallReturn(await directReturn.state, 'Bia Souza');
+    assertCallReturn(await directReturn.state, 'Bia Souza', 'call-panel-in');
     await a.page.locator('#chat-messages').getByText('Chamada encerrada').waitFor();
     await b.page.locator('#voice-controls').waitFor({ state: 'hidden', timeout: 18000 });
+    await Promise.all([sound(a.page, 'disconnect'), sound(b.page, 'disconnect')]);
     assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
     assert.equal(await mic.getAttribute('aria-pressed'), 'true');
     await mic.click();
@@ -576,6 +627,8 @@ async function run() {
     await groupPopup.locator('#caller-group').getByText('Amigos da noite', { exact: true }).waitFor();
     await c.page.locator('#chat-ring-name').getByText('Ana Lima', { exact: true }).waitFor();
     await c.page.locator('#chat-ring-detail').getByText(/Amigos da noite/).waitFor();
+    await sound(c.page, 'incoming');
+    assert.equal(await c.page.evaluate(() => window.qaCallSounds.get('incoming').element.loop), false);
     await screenshot(groupPopup, 'chamada-grupo-no-windows');
     await screenshot(c.page, 'chamada-grupo-recebida');
     const groupPopupExit = await observeCallExit(groupPopup, '#alert');
@@ -589,8 +642,9 @@ async function run() {
     const groupEntry = await observeCallTransition(c.page);
     await c.page.locator('#chat-ring-accept').click();
     await groupAccept.started;
-    assertCallEntry(await groupEntry.state, 'Amigos da noite');
+    assertCallEntry(await groupEntry.state, 'Amigos da noite', 'call-workspace-in');
     await participants(3, a.page, b.page, c.page);
+    await sound(c.page, 'connect');
     await c.page.locator(anaPortrait + ' .creator-crown').waitFor();
     assert.equal(await c.page.locator('#participants .creator-crown').count(), 1);
     const groupPhoto = await a.page.locator('#chat-avatar img').getAttribute('src');
@@ -674,8 +728,10 @@ async function run() {
     const activeCall = (await api('conversations/' + group.id, { token: ana.token })).call.id;
     const groupReturn = await observeCallTransition(c.page, 'call-exit');
     await c.page.locator('#leave-room').click();
-    assertCallReturn(await groupReturn.state, 'Amigos da noite');
+    assertCallReturn(await groupReturn.state, 'Amigos da noite', 'call-workspace-in');
     await c.page.locator('#voice-controls').waitFor({ state: 'hidden' });
+    await sound(c.page, 'disconnect');
+    await c.page.getByRole('button', { name: 'Voltar à chamada', exact: true }).waitFor();
     await a.page.locator('#share-screen').click();
     await b.page.locator('#screen-video').waitFor({ state: 'hidden' });
     await participants(2, a.page, b.page);
@@ -696,12 +752,25 @@ async function run() {
       width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
     }));
     assert(roomFit.bottom <= roomFit.height && roomFit.scrollWidth <= roomFit.width, JSON.stringify(roomFit));
+    await c.page.emulateMedia({ reducedMotion: 'reduce' });
+    await c.page.locator('#microphone-options-trigger').click();
+    await c.page.locator('#open-voice-settings').click();
+    await c.page.getByRole('checkbox', { name: 'Sons de chamada' }).uncheck();
+    await c.page.locator('#voice-settings [data-close]').click();
+    await c.page.evaluate(() => {
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (options) => {
+        if (options.types?.includes('call-view')) throw new Error('A chamada iniciou uma animação com movimento reduzido.');
+        return start(options);
+      };
+    });
     await c.page.locator('#chat-call').filter({ hasText: 'Iniciar chamada' }).click();
     await participants(1, c.page);
     const nextCall = (await api('conversations/' + group.id, { token: ana.token })).call.id;
     assert.notEqual(nextCall, activeCall);
     await c.page.locator('#leave-room').click();
-    await c.page.locator('#chat-thread').waitFor();
+    await c.page.locator('#voice-controls').waitFor({ state: 'hidden' });
+    assert.equal(await c.page.evaluate(() => window.qaCallSounds.size), 0);
     console.log('Três sessões Electron validadas: chat em tempo real, reenvio, chamada individual, grupo persistente, nova chamada e acesso bloqueado a terceiros.');
   } finally {
     await Promise.allSettled([...windows].map((app) => app.close()));
