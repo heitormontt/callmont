@@ -78,24 +78,24 @@ body:has(.auth:not([hidden])) .top { display: none; }
 }
 
 @keyframes auth-handset-seat {
-  0%, 28% { transform: translateY(-24px); }
-  9% { transform: translateY(-24px) rotate(-7deg); }
-  18% { transform: translateY(-24px) rotate(7deg); }
-  35% { transform: translateY(-24px) rotate(-5deg); }
-  43% { transform: translateY(-24px) rotate(4deg); }
+  0%, 27%, 48% { transform: translateY(-24px); }
+  8% { transform: translateY(-24px) rotate(-11deg); }
+  17% { transform: translateY(-24px) rotate(10deg); }
+  34% { transform: translateY(-24px) rotate(-8deg); }
+  42% { transform: translateY(-24px) rotate(7deg); }
   73%, 100% { transform: none; }
 }
 @keyframes auth-handset-light {
   0%, 73% { opacity: 1; filter: none; }
-  9% { filter: drop-shadow(0 0 10px #24defcaa); }
+  8% { filter: drop-shadow(0 0 10px #24defcaa); }
   24% { filter: none; }
-  36% { filter: drop-shadow(0 0 8px #24defc99); }
+  34% { filter: drop-shadow(0 0 8px #24defc99); }
   54% { filter: none; }
   98%, 100% { opacity: 0; filter: none; }
 }
 @keyframes auth-mark-reveal {
   /* A compact outline grows into the SVG's original path. */
-  0%, 43% {
+  0%, 48% {
     opacity: 0;
     d: path("M104 178C104 167 118 160 140 160C162 160 173 165 182 171L237 182Q246 185 255 182L310 171C319 165 331 160 352 160C374 160 388 167 388 178V209Q388 218 379 218H354Q345 218 345 209V194H147V209Q147 218 138 218H113Q104 218 104 209Z");
   }
