@@ -458,6 +458,7 @@ const chats = (() => {
       incomingExit = undefined;
       exit.cancel();
     }, () => {});
+    return exit;
   }
 
   function renderIncoming() {
@@ -527,7 +528,7 @@ const chats = (() => {
     }
   }
 
-  async function join(id, callId) {
+  async function join(id, callId, noticeExit) {
     if (joining) return;
     if (callVoice.state()) { problem(new Error('Saia da chamada atual primeiro.')); return; }
     const current = session;
@@ -535,6 +536,8 @@ const chats = (() => {
     updateIncomingButtons();
     renderHeader();
     try {
+      if (noticeExit) await noticeExit.finished.catch(() => {});
+      if (current !== session) return;
       setPage('chats');
       if (selected !== id || !thread) await open(id, true);
       if (selected !== id || !thread) return;
@@ -552,11 +555,13 @@ const chats = (() => {
     }
   }
 
-  async function respondToCall(entry, action) {
+  async function respondToCall(entry, action, noticeExit) {
     if (!entry?.call) return;
+    const current = session;
     const { id, call } = entry;
     const response = await account('conversationCall', { id, action, callId: call.id });
-    if (action === 'accept' && response.call) await join(id, call.id);
+    if (current !== session) return;
+    if (action === 'accept' && response.call) await join(id, call.id, noticeExit);
     if (action === 'cancel') dialing = undefined;
   }
 
@@ -571,14 +576,15 @@ const chats = (() => {
     const { id, kind, call } = entry;
     answering = call.id;
     updateIncomingButtons();
+    let noticeExit;
     if (incoming?.call.id === call.id) {
-      showIncomingBanner(false);
+      noticeExit = showIncomingBanner(false);
       void window.callmont.dismissCallAlert(call.id).catch(() => {});
     }
     try {
-      if (kind === 'group' && action === 'accept') await join(id, call.id);
+      if (kind === 'group' && action === 'accept') await join(id, call.id, noticeExit);
       else {
-        if (kind === 'direct') await respondToCall(entry, action);
+        if (kind === 'direct') await respondToCall(entry, action, noticeExit);
         if (current === session) dismissedCalls.add(call.id);
       }
     } catch (error) { if (current === session) problem(error); }
