@@ -76,7 +76,7 @@ body:has(.auth:not([hidden])) .top { display: none; }
   visibility: visible;
   animation: auth-handset-seat var(--auth-mark-intro-time) ease-in-out both,
     auth-handset-light var(--auth-mark-intro-time) ease-in-out both,
-    auth-handset-exit 830ms cubic-bezier(.36, 0, .52, 1) calc(var(--auth-mark-intro-time) + 80ms) forwards;
+    auth-handset-exit 1120ms cubic-bezier(.36, 0, .55, 1) calc(var(--auth-mark-intro-time) + 80ms) forwards;
 }
 
 @keyframes auth-handset-seat {
@@ -96,17 +96,18 @@ body:has(.auth:not([hidden])) .top { display: none; }
 }
 @keyframes auth-handset-exit {
   from, to {
-    /* The path starts at the handset pivot and curls into the center notch. */
-    offset-path: path("M246 189C330 205 440 207 479 145C520 77 432 14 359 29C315 35 276 60 246 105");
+    /* Start at the dock, then curve around the right shoulder and behind it. */
+    offset-path: path("M246 189C320 206 422 212 485 183C530 163 530 102 492 74C473 60 451 65 439 85");
     offset-rotate: 0deg;
   }
   from {
     offset-distance: 0%;
     transform: rotate(0deg) scale(1);
   }
+  64% { transform: rotate(-68deg) scale(.82); }
   to {
     offset-distance: 100%;
-    transform: rotate(360deg) scale(0);
+    transform: rotate(-76deg) scale(.28);
   }
 }
 @keyframes auth-mark-reveal {
