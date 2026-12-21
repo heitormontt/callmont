@@ -1,6 +1,8 @@
 :root { --success: #93e3be; --warning: #ffd395; }
 .danger{background:#392628;color:var(--error);border-color:#6a4548}
 .danger:hover:not(:disabled){background:#513236}
+#toggle-noise-suppression[aria-pressed="true"] { border-color: var(--glass-edge); background: var(--cyan-tint); color: var(--cyan); }
+#toggle-noise-suppression[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--cyan); }
 .icon-only{padding:0;width:38px;min-height:38px}
 .scope{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;font-weight:650}
 .scope span{width:7px;height:7px;border-radius:50%;background:var(--cyan);flex:none}

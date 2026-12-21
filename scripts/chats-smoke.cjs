@@ -190,6 +190,17 @@ async function run() {
       document.getElementById('participant-count')?.textContent === String(n), num, { timeout: 24000 })));
   }
 
+  async function waitForNoiseSuppression(page, enabled) {
+    await page.waitForFunction((expected) => {
+      const button = document.getElementById('toggle-noise-suppression');
+      const microphone = room.localParticipant.getTrackPublication('microphone')?.audioTrack;
+      const settings = microphone?.mediaStreamTrack.getSettings();
+      return !button.disabled && button.getAttribute('aria-pressed') === String(expected) &&
+        room.localParticipant.isMicrophoneEnabled && settings?.noiseSuppression === expected &&
+        settings.autoGainControl === true && settings.echoCancellation === true;
+    }, enabled);
+  }
+
   async function startTestTone(app, title, frequency) {
     return app.evaluate(async ({ BrowserWindow }, { title, frequency }) => {
       const win = new BrowserWindow({ x: frequency === 520 ? 20 : 950, y: 90, width: 640, height: 380,
@@ -418,6 +429,14 @@ async function run() {
     await a.page.waitForFunction(() => room.localParticipant.isMicrophoneEnabled &&
       !document.getElementById('toggle-call-silence').disabled &&
       [...audioElements.values()].some(({ source }) => source === 'microphone'));
+    if (process.env.CALLMONT_QA_WINDOW_AUDIO !== '1') {
+      await waitForNoiseSuppression(a.page, true);
+      const microphoneSid = await a.page.evaluate(() => room.localParticipant.getTrackPublication('microphone').trackSid);
+      await a.page.locator('#toggle-noise-suppression').press('Space');
+      await waitForNoiseSuppression(a.page, false);
+      assert.equal(await a.page.evaluate(() => room.localParticipant.getTrackPublication('microphone').trackSid), microphoneSid);
+      await b.page.waitForFunction(() => room.remoteParticipants.values().next().value.isMicrophoneEnabled);
+    }
     await muteAll.press('Space');
     await b.page.waitForFunction(() => !room.remoteParticipants.values().next().value.isMicrophoneEnabled);
     assert.equal(await muteAll.getAttribute('aria-pressed'), 'true');
@@ -482,6 +501,17 @@ async function run() {
     await c.page.locator('#chat-messages').getByText('Agora temos um lugar para conversar sempre.').waitFor();
     await screenshot(a.page, 'chamada-grupo');
     await compactWindow(c);
+    assert(await c.page.locator('#toggle-noise-suppression').evaluate((button) =>
+      button.getBoundingClientRect().bottom <= innerHeight));
+    if (process.env.CALLMONT_QA_WINDOW_AUDIO !== '1') {
+      await waitForNoiseSuppression(a.page, false);
+      await a.page.locator('#toggle-mic').click();
+      await a.page.locator('#toggle-noise-suppression').click();
+      assert.equal(await a.page.locator('#toggle-noise-suppression').getAttribute('aria-pressed'), 'true');
+      assert.equal(await a.page.evaluate(() => room.localParticipant.isMicrophoneEnabled), false);
+      await a.page.locator('#toggle-mic').click();
+      await waitForNoiseSuppression(a.page, true);
+    }
     await b.page.locator('#toggle-call-silence').click();
     await shareTestScreen(a.page);
     await b.page.waitForFunction(() => document.getElementById('screen-video').videoWidth > 0);

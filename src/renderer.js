@@ -43,6 +43,8 @@ let loudSpeakers = new Set();
 
 const saved = (key) => localStorage.getItem(`telemont.${key}`) || '';
 const store = (key, value) => localStorage.setItem(`telemont.${key}`, value);
+const supportsNoiseSuppression = Boolean(navigator.mediaDevices.getSupportedConstraints().noiseSuppression);
+const noiseSuppressionEnabled = () => saved('noiseSuppression') !== 'off';
 
 function voiceMessage(id, value) {
   voiceElement(id).textContent = value || '';
@@ -180,6 +182,16 @@ function renderAudioControls() {
   mic.replaceChildren(voiceIcon(isMuted ? 'mic-off' : 'mic'), element('span', isMuted ? 'Ativar microfone' : 'Silenciar'));
   mic.classList.toggle('danger', isMuted);
   mic.disabled = busy || Boolean(callSilence);
+  voiceElement('microphone').disabled = Boolean(room) && busy;
+
+  const noiseSuppression = voiceElement('toggle-noise-suppression');
+  const suppressNoise = supportsNoiseSuppression && noiseSuppressionEnabled();
+  noiseSuppression.disabled = busy || !supportsNoiseSuppression;
+  noiseSuppression.setAttribute('aria-pressed', String(suppressNoise));
+  noiseSuppression.querySelector('use').setAttribute('href', suppressNoise ? '#i-check' : '#i-waveform');
+  noiseSuppression.title = supportsNoiseSuppression
+    ? (suppressNoise ? 'Supressão de ruído ativada' : 'Supressão de ruído desativada')
+    : 'Supressão de ruído indisponível neste ambiente';
 
   const silence = voiceElement('toggle-call-silence');
   silence.disabled = busy;
@@ -385,11 +397,49 @@ function attachRoomEvents(instance) {
   });
 }
 
+function microphoneOptions(noiseSuppression = noiseSuppressionEnabled()) {
+  return {
+    deviceId: saved('microphone') || 'default',
+    echoCancellation: true,
+    autoGainControl: true,
+    noiseSuppression,
+  };
+}
+
+async function restartMicrophone(instance, track, options) {
+  const previous = track.mediaStreamTrack.getSettings();
+  try {
+    // Chromium can ignore processing changes on an already captured microphone.
+    await track.restartTrack(options);
+    if (track.mediaStreamTrack.getSettings().noiseSuppression !== options.noiseSuppression) {
+      throw new Error('A supressão de ruído não foi aplicada.');
+    }
+  } catch (error) {
+    if (room === instance && !leavingRoom) {
+      try {
+        await track.restartTrack({
+          ...options,
+          deviceId: previous.deviceId || options.deviceId,
+          noiseSuppression: previous.noiseSuppression,
+        });
+      } catch {
+        await instance.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+      }
+    }
+    throw error;
+  }
+}
+
 async function turnOnMicrophone(instance) {
-  const preferred = saved('microphone');
-  const options = { echoCancellation: true, autoGainControl: true, noiseSuppression: true };
-  if (preferred && preferred !== 'default') options.deviceId = preferred;
-  try { await instance.localParticipant.setMicrophoneEnabled(true, options); }
+  const options = microphoneOptions();
+  const track = instance.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+  const current = track?.mediaStreamTrack.getSettings().noiseSuppression;
+  try {
+    if (typeof current === 'boolean' && current !== options.noiseSuppression) {
+      await restartMicrophone(instance, track, options);
+    }
+    if (room === instance && !leavingRoom) await instance.localParticipant.setMicrophoneEnabled(true, options);
+  }
   catch (error) {
     if (room === instance) toast(error.name === 'NotFoundError'
       ? 'Nenhum microfone disponível. Você ainda pode ouvir a sala.'
@@ -567,7 +617,7 @@ async function leave(reason, { retryInvite = false, transitionToChat = false } =
     }
   } finally {
     leavingRoom = undefined;
-    if (integratedVoice) renderVoiceWorkspace();
+    renderVoiceWorkspace();
   }
 }
 
@@ -579,15 +629,15 @@ const callVoice = {
   leave,
 };
 
-async function updateCallAudio(change) {
+async function updateCallAudio(change, errorMessage = 'Não foi possível ajustar o áudio da chamada.') {
   const instance = room;
-  if (!instance || audioUpdateRoom === instance) return;
+  if (!instance || leavingRoom || audioUpdateRoom === instance) return;
   audioUpdateRoom = instance;
   renderAudioControls();
   try {
     await change(instance);
   } catch {
-    if (room === instance) toast('Não foi possível ajustar o áudio da chamada.');
+    if (room === instance && !leavingRoom) toast(errorMessage);
   } finally {
     if (audioUpdateRoom === instance) audioUpdateRoom = undefined;
     if (room === instance) renderParticipants();
@@ -601,6 +651,17 @@ voiceElement('toggle-mic').addEventListener('click', () => {
     if (instance.localParticipant.isMicrophoneEnabled) await instance.localParticipant.setMicrophoneEnabled(false);
     else await turnOnMicrophone(instance);
   });
+});
+voiceElement('toggle-noise-suppression').addEventListener('click', () => {
+  void updateCallAudio(async (instance) => {
+    const enabled = !noiseSuppressionEnabled();
+    const { localParticipant } = instance;
+    const track = localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+    if (localParticipant.isMicrophoneEnabled && track) {
+      await restartMicrophone(instance, track, microphoneOptions(enabled));
+    }
+    if (room === instance && !leavingRoom) store('noiseSuppression', enabled ? 'on' : 'off');
+  }, 'Não foi possível alterar a supressão de ruído do microfone.');
 });
 voiceElement('toggle-call-silence').addEventListener('click', () => {
   void updateCallAudio(async (instance) => {
@@ -649,18 +710,22 @@ async function loadDevices() {
 
 voiceElement(integratedVoice ? 'open-voice-settings' : 'open-settings').addEventListener('click', () => { voiceElement('settings').showModal(); void loadDevices(); });
 voiceElement('system-settings').addEventListener('click', () => void api.microphoneSettings().catch(() => toast('Não foi possível abrir as configurações do Windows.')));
-voiceElement('microphone').addEventListener('change', async () => {
+voiceElement('microphone').addEventListener('change', () => {
   const deviceId = voiceElement('microphone').value;
-  const previous = saved('microphone');
-  store('microphone', deviceId);
-  if (!room?.localParticipant.isMicrophoneEnabled) return;
-  try {
-    if (!(await room.switchActiveDevice('audioinput', deviceId, true))) throw new Error();
-  } catch {
-    store('microphone', previous);
-    await loadDevices();
-    voiceElement('device-note').textContent = 'O microfone escolhido não está disponível.';
+  if (!room) {
+    store('microphone', deviceId);
+    return;
   }
+  void updateCallAudio(async (instance) => {
+    try {
+      if (!(await instance.switchActiveDevice('audioinput', deviceId, true))) throw new Error();
+      if (room === instance && !leavingRoom) store('microphone', deviceId);
+    } catch {
+      if (room !== instance || leavingRoom) return;
+      await loadDevices();
+      voiceElement('device-note').textContent = 'O microfone escolhido não está disponível.';
+    }
+  });
 });
 voiceElement('speakers').addEventListener('change', async () => {
   const deviceId = voiceElement('speakers').value;
