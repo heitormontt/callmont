@@ -234,7 +234,7 @@ function handleError(error, field) {
 }
 
 $('auth-mark').addEventListener('animationend', (event) => {
-  if (event.animationName === 'auth-mark-reveal') event.currentTarget.classList.remove('auth-mark-intro');
+  if (event.animationName === 'auth-handset-exit') event.currentTarget.classList.remove('auth-mark-intro');
 });
 reducedViewMotion.addEventListener('change', ({ matches }) => {
   if (!matches) return;

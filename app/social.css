@@ -64,7 +64,7 @@ body:has(.auth:not([hidden])) .top { display: none; }
   fill: currentColor;
   transform-origin: 0 0;
 }
-.auth-mark-handset { opacity: 0; }
+.auth-mark-handset { visibility: hidden; }
 .auth-mark-handset, .auth-mark-cutout { transform-origin: 246px 189px; }
 .auth-mark-intro .auth-mark-body {
   animation: auth-mark-reveal var(--auth-mark-intro-time) cubic-bezier(.3, .05, .26, 1) both;
@@ -73,8 +73,10 @@ body:has(.auth:not([hidden])) .top { display: none; }
   animation: auth-handset-seat var(--auth-mark-intro-time) ease-in-out both;
 }
 .auth-mark-intro .auth-mark-handset {
+  visibility: visible;
   animation: auth-handset-seat var(--auth-mark-intro-time) ease-in-out both,
-    auth-handset-light var(--auth-mark-intro-time) ease-in-out both;
+    auth-handset-light var(--auth-mark-intro-time) ease-in-out both,
+    auth-handset-exit 380ms cubic-bezier(.35, 0, .65, 1) calc(var(--auth-mark-intro-time) + 80ms) forwards;
 }
 
 @keyframes auth-handset-seat {
@@ -86,12 +88,15 @@ body:has(.auth:not([hidden])) .top { display: none; }
   73%, 100% { transform: none; }
 }
 @keyframes auth-handset-light {
-  0%, 73% { opacity: 1; filter: none; }
+  0%, 24%, 54% { filter: none; }
   8% { filter: drop-shadow(0 0 10px #24defcaa); }
-  24% { filter: none; }
   34% { filter: drop-shadow(0 0 8px #24defc99); }
-  54% { filter: none; }
-  98%, 100% { opacity: 0; filter: none; }
+  73% { color: inherit; }
+  100% { color: #41e4f6; }
+}
+@keyframes auth-handset-exit {
+  from { transform: none; }
+  to { transform: translate(64px, 131px) scale(0); }
 }
 @keyframes auth-mark-reveal {
   /* A compact outline grows into the SVG's original path. */
