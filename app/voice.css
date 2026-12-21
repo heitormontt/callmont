@@ -3,6 +3,71 @@
 .danger:hover:not(:disabled){background:#513236}
 #toggle-noise-suppression[aria-pressed="true"] { border-color: var(--glass-edge); background: var(--cyan-tint); color: var(--cyan); }
 #toggle-noise-suppression[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--cyan); }
+
+.profile-audio { display: flex; align-items: center; }
+.audio-control { width: 30px; min-height: 36px; padding: 0; color: var(--muted); }
+.audio-control:hover:not(:disabled) { background: var(--raised); color: var(--text); }
+.audio-control[aria-pressed="true"] { color: var(--error); background: #392628; }
+.audio-control[aria-pressed="true"] .icon { scale: .9; }
+.audio-slash { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.audio-control[aria-pressed="true"] .audio-slash { stroke-dashoffset: 0; }
+.audio-options-trigger { anchor-name: --microphone-options; width: 22px; }
+.audio-options-trigger .icon { width: 14px; height: 14px; }
+.profile-audio:has(.microphone-options:popover-open) .audio-options-trigger { background: var(--cyan-tint); color: var(--cyan); }
+.profile-audio:has(.microphone-options:popover-open) .audio-options-trigger .icon { rotate: 180deg; }
+
+.microphone-options {
+  --glass-fill: linear-gradient(148deg, #19313c, #0e1a25);
+  position: fixed;
+  position-anchor: --microphone-options;
+  position-area: top span-right;
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  justify-self: start;
+  inset: auto;
+  width: min(260px, calc(100vw - 24px));
+  margin: 8px 0;
+  padding: 5px;
+  color: var(--text);
+}
+#guest-call-audio .microphone-options { position-area: top span-left; justify-self: end; }
+.microphone-options .button { width: 100%; min-height: 42px; justify-content: flex-start; padding-inline: 9px; font-size: 13px; }
+.microphone-settings { border-radius: 7px; }
+.noise-switch:hover:not(:disabled) { background: var(--raised); }
+.noise-switch-track {
+  margin-inline-start: auto;
+  flex: 0 0 38px;
+  height: 22px;
+  position: relative;
+  border-radius: 999px;
+  background: #3a505e;
+}
+.noise-switch-track::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto auto 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text);
+}
+.noise-switch[aria-checked="true"] .noise-switch-track { background: #24828d; }
+.noise-switch[aria-checked="true"] .noise-switch-track::before { translate: 16px 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .audio-control .icon { transition: scale 160ms ease-out, rotate 160ms ease-out; }
+  .audio-control .audio-slash { transition: stroke-dashoffset 175ms ease-out; }
+  .noise-switch-track { transition: background-color 160ms ease-out; }
+  .noise-switch-track::before { transition: translate 170ms cubic-bezier(.16, 1, .3, 1); }
+  .microphone-options {
+    opacity: 0;
+    translate: 0 4px;
+    transition: opacity 130ms ease-out, translate 160ms ease-out, display 160ms allow-discrete, overlay 160ms allow-discrete;
+  }
+  .microphone-options:popover-open { opacity: 1; translate: none; }
+  @starting-style {
+    .microphone-options:popover-open { opacity: 0; translate: 0 4px; }
+  }
+}
 .icon-only{padding:0;width:38px;min-height:38px}
 .scope{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;font-weight:650}
 .scope span{width:7px;height:7px;border-radius:50%;background:var(--cyan);flex:none}

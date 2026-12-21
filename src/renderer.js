@@ -179,25 +179,35 @@ function renderAudioControls() {
   const busy = !room || connectingToRoom || Boolean(leavingRoom) || audioUpdateRoom === room;
   const isMuted = !room?.localParticipant.isMicrophoneEnabled;
   const mic = voiceElement('toggle-mic');
-  mic.replaceChildren(voiceIcon(isMuted ? 'mic-off' : 'mic'), element('span', isMuted ? 'Ativar microfone' : 'Silenciar'));
-  mic.classList.toggle('danger', isMuted);
+  if (integratedVoice) {
+    mic.setAttribute('aria-pressed', String(isMuted));
+    mic.title = isMuted ? 'Ativar microfone' : 'Silenciar microfone';
+  } else {
+    mic.replaceChildren(voiceIcon(isMuted ? 'mic-off' : 'mic'), element('span', isMuted ? 'Ativar microfone' : 'Silenciar'));
+    mic.classList.toggle('danger', isMuted);
+  }
   mic.disabled = busy || Boolean(callSilence);
   voiceElement('microphone').disabled = Boolean(room) && busy;
 
   const noiseSuppression = voiceElement('toggle-noise-suppression');
   const suppressNoise = supportsNoiseSuppression && noiseSuppressionEnabled();
   noiseSuppression.disabled = busy || !supportsNoiseSuppression;
-  noiseSuppression.setAttribute('aria-pressed', String(suppressNoise));
-  noiseSuppression.querySelector('use').setAttribute('href', suppressNoise ? '#i-check' : '#i-waveform');
+  if (integratedVoice) noiseSuppression.setAttribute('aria-checked', String(suppressNoise));
+  else {
+    noiseSuppression.setAttribute('aria-pressed', String(suppressNoise));
+    noiseSuppression.querySelector('use').setAttribute('href', suppressNoise ? '#i-check' : '#i-waveform');
+  }
   noiseSuppression.title = supportsNoiseSuppression
     ? (suppressNoise ? 'Supressão de ruído ativada' : 'Supressão de ruído desativada')
     : 'Supressão de ruído indisponível neste ambiente';
 
   const silence = voiceElement('toggle-call-silence');
   silence.disabled = busy;
-  silence.classList.toggle('danger', Boolean(callSilence));
   silence.setAttribute('aria-pressed', String(Boolean(callSilence)));
-  silence.querySelector('use').setAttribute('href', callSilence ? '#i-volume-off' : '#i-volume');
+  if (!integratedVoice) {
+    silence.classList.toggle('danger', Boolean(callSilence));
+    silence.querySelector('use').setAttribute('href', callSilence ? '#i-volume-off' : '#i-volume');
+  }
   silence.title = callSilence ? 'Restaurar o áudio da chamada' : 'Silenciar o microfone e o áudio da chamada';
 }
 
@@ -458,8 +468,12 @@ function renderVoiceWorkspace() {
   renderAudioControls();
   if (!integratedVoice) return;
   const active = Boolean(voiceContext);
-  voiceElement('in-call').hidden = !active;
-  voiceElement('voice-controls').hidden = !active;
+  const audioControls = voiceElement('call-audio-controls');
+  const audioHost = active && voiceElement('workspace').dataset.guest === 'true'
+    ? voiceElement('guest-call-audio') : voiceElement('account-dock');
+  if (!active || audioControls.parentElement !== audioHost) voiceElement('microphone-options').hidePopover();
+  if (audioControls.parentElement !== audioHost) audioHost.append(audioControls);
+  audioControls.hidden = !active;
   voiceElement('share-screen').disabled = connectingToRoom || Boolean(leavingRoom) || busyShare;
   voiceElement('leave-room').disabled = connectingToRoom || Boolean(leavingRoom);
   chats.voiceChanged();
@@ -708,7 +722,11 @@ async function loadDevices() {
   }
 }
 
-voiceElement(integratedVoice ? 'open-voice-settings' : 'open-settings').addEventListener('click', () => { voiceElement('settings').showModal(); void loadDevices(); });
+voiceElement(integratedVoice ? 'open-voice-settings' : 'open-settings').addEventListener('click', () => {
+  voiceElement('microphone-options')?.hidePopover();
+  voiceElement('settings').showModal();
+  void loadDevices();
+});
 voiceElement('system-settings').addEventListener('click', () => void api.microphoneSettings().catch(() => toast('Não foi possível abrir as configurações do Windows.')));
 voiceElement('microphone').addEventListener('change', () => {
   const deviceId = voiceElement('microphone').value;
@@ -981,6 +999,7 @@ document.addEventListener('fullscreenchange', () => {
   updateScreenPlayout();
   const silence = voiceElement('toggle-call-silence');
   if (document.fullscreenElement === voiceElement('stage')) voiceElement('expand').before(silence);
+  else if (integratedVoice) voiceElement('call-silence-slot').append(silence);
   else voiceElement('toggle-mic').after(silence);
 });
 setInterval(sampleVideo, 1500);

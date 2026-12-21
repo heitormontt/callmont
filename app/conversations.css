@@ -151,11 +151,13 @@
 .voice-participants .voice-volume { grid-column: 4; }
 .voice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--glass-matte); }
 .voice-controls .button { white-space: normal; min-height: 35px; padding-inline: 9px; font-size: 12px; }
-.voice-controls .danger:last-child { margin-left: auto; }
-.voice-controls .scope { margin-right: 5px; }
-.voice-controls .scope span { background: var(--success); }
-.voice-controls .scope[data-connecting] span { background: var(--cyan); }
-.voice-controls .scope[data-reconnecting] span { background: var(--warning); }
+.voice-controls #share-screen { margin-inline-start: auto; }
+#guest-call-audio { display: contents; }
+.chat-actions .scope { white-space: nowrap; }
+.chat-actions .scope span { background: var(--success); }
+.chat-actions .scope[data-connecting] span { background: var(--cyan); }
+.chat-actions .scope[data-reconnecting] span { background: var(--warning); }
+.chat-actions #leave-room { min-height: 35px; gap: 0; padding-inline: 9px; font-size: 12px; }
 .voice-panel .screen-bar { position: static; grid-row: 2; padding: 5px 7px; gap: 6px; }
 .voice-panel .screen-volume input { width: clamp(38px, 6vw, 84px); }
 #focus-transmission { min-height: 34px; padding-inline: 7px; font-size: 12px; }
@@ -193,7 +195,7 @@
   .voice-panes[data-sharing="true"][data-view="screen"] .chat-text { display: none; }
   .chat-thread[data-invite="true"] .voice-panel .stage { display: grid; }
   .workspace[data-page="chats"]:has(.voice-panes[data-sharing="true"][data-view="screen"]) .page-heading { display: none; }
-  .voice-controls .voice-room-label { display: none; }
+  .chat-actions .voice-room-label { display: none; }
   #focus-transmission { display: none; }
 }
 @media (max-width: 520px) {

@@ -247,6 +247,8 @@ const chats = (() => {
     $('in-call').dataset.sharing = String(receivingScreen);
     $('in-call').hidden = !viewing;
     $('voice-controls').hidden = !viewing;
+    $('call-status').hidden = !viewing;
+    $('leave-room').hidden = !viewing;
     $('voice-switch').hidden = !receivingScreen || Boolean(legacyInvite);
     $('voice-switch').textContent = panes.dataset.view === 'screen' ? 'Ver chat' : 'Ver transmissão';
     $('return-voice').hidden = !state || viewing;

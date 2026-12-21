@@ -195,7 +195,7 @@ async function run() {
       const button = document.getElementById('toggle-noise-suppression');
       const microphone = room.localParticipant.getTrackPublication('microphone')?.audioTrack;
       const settings = microphone?.mediaStreamTrack.getSettings();
-      return !button.disabled && button.getAttribute('aria-pressed') === String(expected) &&
+      return !button.disabled && button.getAttribute('aria-checked') === String(expected) &&
         room.localParticipant.isMicrophoneEnabled && settings?.noiseSuppression === expected &&
         settings.autoGainControl === true && settings.echoCancellation === true;
     }, enabled);
@@ -424,6 +424,10 @@ async function run() {
     assert.equal(await original.evaluate((window) => window.isMinimized()), false);
     assert.match(a.page.url(), /social.html$/);
     assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
+    await a.page.locator('#account-dock #toggle-mic').waitFor();
+    assert.deepEqual(await a.page.locator('#voice-controls button:visible').evaluateAll((buttons) =>
+      buttons.map((button) => button.id)), ['share-screen']);
+    await a.page.locator('.chat-thread-heading #leave-room').waitFor();
     await screenshot(a.page, 'chamada-individual');
     const muteAll = a.page.locator('#toggle-call-silence');
     await a.page.waitForFunction(() => room.localParticipant.isMicrophoneEnabled &&
@@ -432,8 +436,12 @@ async function run() {
     if (process.env.CALLMONT_QA_WINDOW_AUDIO !== '1') {
       await waitForNoiseSuppression(a.page, true);
       const microphoneSid = await a.page.evaluate(() => room.localParticipant.getTrackPublication('microphone').trackSid);
-      await a.page.locator('#toggle-noise-suppression').press('Space');
+      await a.page.locator('#microphone-options-trigger').press('Enter');
+      await a.page.locator('#microphone-options:popover-open').waitFor();
+      await a.page.getByRole('switch', { name: 'Supressão de ruído' }).press('Space');
       await waitForNoiseSuppression(a.page, false);
+      await a.page.keyboard.press('Escape');
+      await a.page.locator('#microphone-options').waitFor({ state: 'hidden' });
       assert.equal(await a.page.evaluate(() => room.localParticipant.getTrackPublication('microphone').trackSid), microphoneSid);
       await b.page.waitForFunction(() => room.remoteParticipants.values().next().value.isMicrophoneEnabled);
     }
@@ -501,13 +509,23 @@ async function run() {
     await c.page.locator('#chat-messages').getByText('Agora temos um lugar para conversar sempre.').waitFor();
     await screenshot(a.page, 'chamada-grupo');
     await compactWindow(c);
-    assert(await c.page.locator('#toggle-noise-suppression').evaluate((button) =>
-      button.getBoundingClientRect().bottom <= innerHeight));
+    await c.page.locator('#microphone-options-trigger').click();
+    assert(await c.page.locator('#microphone-options:popover-open').evaluate((panel) => {
+      const bounds = panel.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+    }));
+    await screenshot(c.page, 'audio-do-perfil-760');
+    await c.page.keyboard.press('Escape');
+    await c.page.locator('#microphone-options').waitFor({ state: 'hidden' });
     if (process.env.CALLMONT_QA_WINDOW_AUDIO !== '1') {
       await waitForNoiseSuppression(a.page, false);
       await a.page.locator('#toggle-mic').click();
-      await a.page.locator('#toggle-noise-suppression').click();
-      assert.equal(await a.page.locator('#toggle-noise-suppression').getAttribute('aria-pressed'), 'true');
+      assert.equal(await a.page.locator('#toggle-mic').getAttribute('aria-pressed'), 'true');
+      await a.page.locator('#microphone-options-trigger').click();
+      await a.page.getByRole('switch', { name: 'Supressão de ruído' }).click();
+      assert.equal(await a.page.locator('#toggle-noise-suppression').getAttribute('aria-checked'), 'true');
+      await a.page.keyboard.press('Escape');
+      await a.page.locator('#microphone-options').waitFor({ state: 'hidden' });
       assert.equal(await a.page.evaluate(() => room.localParticipant.isMicrophoneEnabled), false);
       await a.page.locator('#toggle-mic').click();
       await waitForNoiseSuppression(a.page, true);
