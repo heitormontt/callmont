@@ -3,8 +3,12 @@
   display: flex;
   align-items: center;
   padding: 0 26px;
-  background: var(--header);
-  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(ellipse 440px 95px at 0 0, #294b5d50, transparent),
+    linear-gradient(170deg, #0b121be6, #060b12ed 74%);
+  border-bottom: 1px solid #527f8e55;
+  box-shadow: inset 0 1px #a6dceb14;
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
 }
 .icon-button { width: 36px; min-height: 36px; padding: 0; }
 
@@ -121,7 +125,7 @@ body:has(.auth:not([hidden])) .top { display: none; }
   margin: auto;
 }
 .auth-content:has(.auth-mark-intro) .auth-wordmark {
-  animation: auth-view-arrive 460ms cubic-bezier(.2, .8, .2, 1) calc(var(--auth-mark-intro-time) - 200ms) both;
+  animation: auth-view-arrive 460ms cubic-bezier(.2, .8, .2, 1) 160ms both;
   --auth-motion-offset: 5px;
 }
 .auth-welcome h1 + p {

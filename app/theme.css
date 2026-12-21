@@ -52,7 +52,7 @@ button:disabled { cursor: default; opacity: .58; }
 .knob { fill: var(--header); }
 .brand { display: inline-flex; align-items: center; gap: 10px; }
 .brand img { width: 36px; height: 36px; object-fit: contain; border-radius: 8px; }
-.brand .brand-wordmark { width: 120px; height: auto; border-radius: 0; }
+.brand .brand-wordmark { width: 104px; height: auto; border-radius: 0; }
 
 .button {
   min-height: 42px;
