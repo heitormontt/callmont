@@ -244,6 +244,7 @@ const chats = (() => {
     viewingVoice = viewing;
     panes.dataset.sharing = String(receivingScreen);
     $('in-call').dataset.sharing = String(receivingScreen);
+    if (!viewing) $('participant-audio').hidePopover();
     $('in-call').hidden = !viewing;
     $('voice-controls').hidden = !viewing;
     $('call-status').hidden = !viewing;

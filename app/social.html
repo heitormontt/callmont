@@ -269,6 +269,15 @@
                     <div class="voice-participants">
                       <span id="participant-count" class="sr-only"></span>
                       <ul id="participants" aria-label="Pessoas na chamada"></ul>
+                      <div id="participant-audio" class="glass participant-audio" popover="auto" role="group" aria-labelledby="participant-audio-name">
+                        <p id="participant-audio-name"></p>
+                        <div class="participant-volume">
+                          <label for="participant-volume">Volume da voz</label>
+                          <output id="participant-volume-value" for="participant-volume">100%</output>
+                          <input id="participant-volume" type="range" min="0" max="100" value="100" autofocus>
+                        </div>
+                        <button id="participant-mute" class="button secondary" type="button" aria-label="Silenciar voz" aria-pressed="false">Silenciar voz</button>
+                      </div>
                     </div>
                     <div id="stream-list" class="stream-list" hidden><label for="stream-picker">Tela em exibição</label><select id="stream-picker" class="field"></select></div>
                       <section class="stage" id="stage" aria-label="Transmissão">

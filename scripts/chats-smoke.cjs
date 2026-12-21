@@ -470,6 +470,30 @@ async function run() {
       assert.equal(await a.page.evaluate(() => room.localParticipant.getTrackPublication('microphone').trackSid), microphoneSid);
       await b.page.waitForFunction(() => room.remoteParticipants.values().next().value.isMicrophoneEnabled);
     }
+    const biaAudio = a.page.getByRole('button', { name: 'Ajustar áudio de Bia Souza' });
+    const participantAudio = a.page.locator('#participant-audio');
+    assert.equal(await a.page.locator('#participants input[type="range"]').count(), 0);
+    assert.equal(await participantAudio.isVisible(), false);
+    await biaAudio.press('Enter');
+    await participantAudio.waitFor();
+    const volume = a.page.getByRole('slider', { name: 'Volume da voz' });
+    await volume.fill('35');
+    const waitForBiaVolume = (expected) => a.page.waitForFunction(({ identity, value }) =>
+      [...audioElements.values()].some(({ participant, source, media }) =>
+        participant.identity === identity && source === 'microphone' &&
+        Math.abs(media.volume - value) < .001), { identity: bia.profile.id, value: expected });
+    await waitForBiaVolume(.35);
+    await a.page.locator('#participant-mute').click();
+    await waitForBiaVolume(0);
+    assert.equal(await a.page.locator('#participant-mute').getAttribute('aria-pressed'), 'true');
+    assert.equal(await a.page.locator('#participant-mute').innerText(), 'Reativar voz');
+    assert(await a.page.evaluate((identity) => room.remoteParticipants.get(identity).isMicrophoneEnabled, bia.profile.id));
+    await screenshot(a.page, 'audio-individual');
+    await a.page.locator('#participant-mute').click();
+    await waitForBiaVolume(.35);
+    await volume.fill('100');
+    await a.page.keyboard.press('Escape');
+    await participantAudio.waitFor({ state: 'hidden' });
     await muteAll.press('Space');
     await b.page.waitForFunction(() => !room.remoteParticipants.values().next().value.isMicrophoneEnabled);
     assert.equal(await muteAll.getAttribute('aria-pressed'), 'true');
@@ -568,6 +592,16 @@ async function run() {
     await c.page.locator('#chat-messages').getByText('Agora temos um lugar para conversar sempre.').waitFor();
     await screenshot(a.page, 'chamada-grupo');
     await compactWindow(c);
+    await c.page.getByRole('button', { name: 'Ajustar áudio de Ana Lima' }).click();
+    assert.equal(await c.page.locator('#participant-audio-name').innerText(), 'Ana Lima');
+    await c.page.getByRole('button', { name: 'Ajustar áudio de Bia Souza' }).click();
+    assert.equal(await c.page.locator('#participant-audio-name').innerText(), 'Bia Souza');
+    assert(await c.page.locator('#participant-audio:popover-open').evaluate((panel) => {
+      const bounds = panel.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+    }));
+    await c.page.keyboard.press('Escape');
+    await c.page.locator('#participant-audio').waitFor({ state: 'hidden' });
     await c.page.locator('#microphone-options-trigger').click();
     assert(await c.page.locator('#microphone-options:popover-open').evaluate((panel) => {
       const bounds = panel.getBoundingClientRect();

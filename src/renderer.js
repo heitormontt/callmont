@@ -35,6 +35,8 @@ let callSilence;
 let microphoneMuted = false;
 let audioUpdateRoom;
 const vocals = new Map();
+const mutedParticipants = new Set();
+let participantAudioIdentity;
 const audioElements = new Map();
 let loudSpeakers = new Set();
 
@@ -58,8 +60,44 @@ function renderSpeaking() {
   for (const [identity, row] of avatarRows) row.toggleAttribute('data-speaking', loudSpeakers.has(identity));
 }
 
+function renderParticipantAudio() {
+  const row = avatarRows.get(participantAudioIdentity);
+  if (!row) {
+    voiceElement('participant-audio').hidePopover();
+    participantAudioIdentity = undefined;
+    return;
+  }
+  const volume = vocals.get(participantAudioIdentity) ?? 100;
+  const muted = mutedParticipants.has(participantAudioIdentity);
+  voiceElement('participant-audio-name').textContent = row.querySelector('.call-participant-name').textContent;
+  voiceElement('participant-volume').value = String(volume);
+  voiceElement('participant-volume-value').value = volume + '%';
+  const button = voiceElement('participant-mute');
+  button.setAttribute('aria-pressed', String(muted));
+  button.textContent = muted ? 'Reativar voz' : 'Silenciar voz';
+}
+
+function updateParticipantVoice() {
+  const participant = room?.remoteParticipants.get(participantAudioIdentity);
+  const track = participant?.getTrackPublication(Track.Source.Microphone)?.track;
+  if (track) updateRemoteAudioVolume({ track, participant, source: Track.Source.Microphone });
+  renderParticipantAudio();
+}
+
+voiceElement('participant-volume').addEventListener('input', (event) => {
+  if (!participantAudioIdentity) return;
+  vocals.set(participantAudioIdentity, event.currentTarget.valueAsNumber);
+  updateParticipantVoice();
+});
+
+voiceElement('participant-mute').addEventListener('click', () => {
+  if (!participantAudioIdentity) return;
+  if (mutedParticipants.has(participantAudioIdentity)) mutedParticipants.delete(participantAudioIdentity);
+  else mutedParticipants.add(participantAudioIdentity);
+  updateParticipantVoice();
+});
+
 function renderParticipants() {
-  const previous = document.activeElement?.dataset.voice;
   const entries = room ? [room.localParticipant, ...room.remoteParticipants.values()] : [];
   const previousRows = avatarRows;
   avatarRows = new Map();
@@ -68,7 +106,7 @@ function renderParticipants() {
     const local = participant === room.localParticipant;
     const person = voiceContext?.profiles.get(participant.identity);
     const name = person?.name || participant.name || 'Participante';
-    const row = element('li', undefined, 'call-participant');
+    const row = previousRows.get(participant.identity) || element('li', undefined, 'call-participant');
     row.dataset.participant = participant.identity;
     const portrait = element('span', undefined, 'call-portrait');
     const picture = element('span', undefined, 'avatar');
@@ -86,33 +124,48 @@ function renderParticipants() {
     indicator.setAttribute('aria-label', isMuted ? 'Microfone silenciado' : 'Microfone ativo');
     indicator.classList.add('call-microphone-status');
     portrait.append(picture, indicator);
-    row.append(portrait, label);
     if (local) {
-      row.append(element('span', 'Você', 'call-participant-self'));
+      row.replaceChildren(portrait, label, element('span', 'Você', 'call-participant-self'));
     } else {
-      const volume = element('input', undefined, 'voice-volume');
-      volume.type = 'range';
-      volume.min = '0';
-      volume.max = '100';
-      volume.value = String(vocals.get(participant.identity) ?? 100);
-      volume.dataset.voice = participant.identity;
-      volume.setAttribute('aria-label', `Volume de ${name}`);
-      volume.addEventListener('input', () => {
-        const value = Number(volume.value);
-        vocals.set(participant.identity, value);
-        const track = participant.getTrackPublication(Track.Source.Microphone)?.track;
-        if (track) updateRemoteAudioVolume({ track, participant, source: Track.Source.Microphone });
-      });
-      row.append(volume);
+      let trigger = row.firstElementChild;
+      if (!trigger) {
+        trigger = element('button', undefined, 'call-participant-trigger');
+        trigger.type = 'button';
+        trigger.setAttribute('popovertarget', 'participant-audio');
+        trigger.addEventListener('click', (event) => {
+          const panel = voiceElement('participant-audio');
+          const switching = panel.matches(':popover-open') && participantAudioIdentity !== participant.identity;
+          participantAudioIdentity = participant.identity;
+          renderParticipantAudio();
+          if (switching) {
+            event.preventDefault();
+            panel.hidePopover();
+            panel.showPopover({ source: trigger });
+          }
+        });
+        row.append(trigger);
+      }
+      trigger.title = `Ajustar áudio de ${name}`;
+      trigger.setAttribute('aria-label', trigger.title);
+      const description = participant.identity === voiceContext?.creatorId
+        ? 'Criador do grupo. ' + indicator.getAttribute('aria-label')
+        : indicator.getAttribute('aria-label');
+      trigger.setAttribute('aria-description', description);
+      trigger.replaceChildren(portrait, label);
     }
     avatarRows.set(participant.identity, row);
     return row;
   });
-  voiceElement('participants').replaceChildren(...nodes);
-  for (const [identity, row] of avatarRows) {
-    if (!previousRows.has(identity)) animateView(row, 4);
+  const list = voiceElement('participants');
+  for (const [identity, row] of previousRows) {
+    if (!avatarRows.has(identity)) row.remove();
   }
-  if (previous) voiceElement('participants').querySelector(`[data-voice="${CSS.escape(previous)}"]`)?.focus();
+  for (const [index, row] of nodes.entries()) {
+    const current = list.children[index];
+    if (current !== row) list.insertBefore(row, current || null);
+    if (!previousRows.has(row.dataset.participant)) animateView(row, 4);
+  }
+  if (participantAudioIdentity) renderParticipantAudio();
   renderSpeaking();
   renderAudioControls();
 }
@@ -193,7 +246,9 @@ async function sampleVideo() {
 
 function updateRemoteAudioVolume({ track, participant, source }) {
   let volume = 100;
-  if (source === Track.Source.Microphone) volume = vocals.get(participant.identity) ?? 100;
+  if (source === Track.Source.Microphone) {
+    volume = mutedParticipants.has(participant.identity) ? 0 : vocals.get(participant.identity) ?? 100;
+  }
   if (source === Track.Source.ScreenShareAudio) {
     volume = participant.identity === stageIdentity ? Number(voiceElement('screen-volume').value) : 0;
   }
@@ -491,6 +546,7 @@ async function leave(reason, { transitionToChat = false } = {}) {
     for (const { track } of audioElements.values()) removeAudio(track);
     loudSpeakers.clear();
     vocals.clear();
+    mutedParticipants.clear();
     stageIdentity = undefined;
     renderStage();
     voiceElement('capture').close();
@@ -877,8 +933,10 @@ window.addEventListener('blur', updateScreenPlayback);
 document.addEventListener('fullscreenchange', () => {
   updateScreenPlayout();
   const silence = voiceElement('toggle-call-silence');
-  if (document.fullscreenElement === voiceElement('stage')) voiceElement('expand').before(silence);
-  else voiceElement('call-silence-slot').append(silence);
+  if (document.fullscreenElement === voiceElement('stage')) {
+    voiceElement('participant-audio').hidePopover();
+    voiceElement('expand').before(silence);
+  } else voiceElement('call-silence-slot').append(silence);
 });
 setInterval(sampleVideo, 1500);
 voiceElement('expand').addEventListener('click', async () => {
