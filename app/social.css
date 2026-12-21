@@ -170,7 +170,6 @@ body:has(.auth:not([hidden])) .top { display: none; }
   backdrop-filter: blur(10px);
   color: var(--text);
   font-weight: 720;
-  transition: border-color 160ms, box-shadow 160ms;
 }
 .auth-action:hover:not(:disabled) {
   border-color: var(--cyan-hover);
@@ -273,8 +272,10 @@ body:has(.auth:not([hidden])) .top { display: none; }
   background: transparent;
   color: var(--cyan);
   font-weight: 780;
+  text-decoration: underline transparent;
+  text-underline-offset: 3px;
 }
-.auth-text-button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.auth-text-button:hover:not(:disabled) { text-decoration-color: currentColor; }
 
 @media (max-width: 430px) {
   .auth-panel .register-fields { grid-template-columns: minmax(0, 1fr); }
@@ -300,7 +301,6 @@ body:has(.auth:not([hidden])) .top { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .auth-mark-intro :is(.auth-mark-body, .auth-mark-cutout, .auth-mark-handset) { animation: none; }
   .auth-content:has(.auth-mark-intro) .auth-wordmark { animation: none; }
-  .auth-action { transition: none; }
 }
 
 .avatar {
@@ -431,7 +431,7 @@ button.person-core {
 button.person-core:hover { background: var(--surface); }
 button.person-core[aria-pressed="true"] {
   border-color: #5297a9;
-  background: linear-gradient(100deg, #1c5463bf, #102730c7 72%);
+  background: #173844;
   box-shadow: inset 0 1px #a9f1ff1a;
   color: var(--cyan);
 }

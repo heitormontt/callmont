@@ -138,6 +138,31 @@ async function verifyLogin({ app, page }, screenshot) {
   await window.evaluate((nativeWindow) => nativeWindow.setSize(1180, 790));
 }
 
+async function verifyHelpMotion(page) {
+  const help = page.getByRole('button', { name: 'Ajuda', exact: true });
+  const panel = page.locator('#help-panel');
+
+  await help.press('Enter');
+  await panel.waitFor();
+  assert.match(await panel.innerText(), /callmont\.app@gmail\.com/);
+  await panel.evaluate((menu) => Promise.all(menu.getAnimations().map((animation) => animation.finished)));
+  const exit = await panel.evaluate((menu) => {
+    menu.hidePopover();
+    return menu.getAnimations().some(({ transitionProperty }) => transitionProperty === 'opacity');
+  });
+  assert(exit, 'Ajuda deve desaparecer com uma transição de opacidade.');
+  await panel.waitFor({ state: 'hidden' });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await help.press('Enter');
+  await panel.waitFor();
+  assert.equal(await panel.evaluate((menu) => menu.getAnimations().length), 0);
+  await page.keyboard.press('Escape');
+  await panel.waitFor({ state: 'hidden' });
+  assert(await help.evaluate((button) => document.activeElement === button));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+}
+
 async function run() {
   const parent = await fs.realpath(os.tmpdir());
   const scratch = await fs.mkdtemp(path.join(parent, 'callmont-desktop-'));
@@ -192,6 +217,7 @@ async function run() {
     const initialFrame = await signal.evaluate((canvas) => canvas.toDataURL());
     await bia.page.waitForFunction((initial) => document.getElementById('workspace-signal').toDataURL() !== initial, initialFrame, { timeout: 5000 });
     await screenshot(bia.page, 'amigos-vazio');
+    await verifyHelpMotion(bia.page);
     const navigation = await bia.page.evaluate(() => ['requests', 'chats', 'friends'].map((destination) => {
       document.getElementById('nav-' + destination).click();
       const grid = document.querySelector('.workspace-grid');
