@@ -41,12 +41,19 @@ async function observeCallEntry(page) {
       if (!options.types?.includes('call-entry')) return transition;
       void transition.ready.then(() => {
         const root = document.documentElement;
+        const animations = document.getAnimations();
+        const timing = (name) => animations.find((animation) => animation.animationName === name)?.effect.getTiming();
+        const outgoing = timing('call-workspace-out');
+        const incoming = timing('call-workspace-in');
         console.debug('Call entry ' + JSON.stringify({
           title: document.getElementById('chat-name').textContent,
           idleHidden: document.getElementById('chat-idle').hidden,
           controlsHidden: document.getElementById('voice-controls').hidden,
           connecting: document.getElementById('call-status').hasAttribute('data-connecting'),
           animation: getComputedStyle(root, '::view-transition-new(call-workspace)').animationName,
+          sequential: Boolean(outgoing && incoming &&
+            incoming.delay >= outgoing.delay + outgoing.duration &&
+            outgoing.fill === 'both' && incoming.fill === 'both'),
         }));
       }, () => {});
       return transition;
@@ -57,7 +64,10 @@ async function observeCallEntry(page) {
 }
 
 function assertCallEntry(state, title) {
-  assert.deepEqual(state, { title, idleHidden: true, controlsHidden: false, connecting: true, animation: 'call-workspace-in' });
+  assert.deepEqual(state, {
+    title, idleHidden: true, controlsHidden: false, connecting: true,
+    animation: 'call-workspace-in', sequential: true,
+  });
 }
 
 async function run() {

@@ -7,15 +7,21 @@
 :root:active-view-transition-type(call-entry) { view-transition-name: none; }
 :root:active-view-transition-type(call-entry) .workspace-body { view-transition-name: call-workspace; }
 :root:active-view-transition-type(call-entry)::view-transition { pointer-events: none; }
-::view-transition-group(call-workspace) { animation-duration: 280ms; }
+::view-transition-group(call-workspace) {
+  --call-workspace-exit: 110ms;
+  --call-workspace-enter: 170ms;
+  animation-duration: calc(var(--call-workspace-exit) + var(--call-workspace-enter));
+}
 ::view-transition-old(call-workspace), ::view-transition-new(call-workspace) {
   object-fit: none;
   object-position: top left;
   mix-blend-mode: normal;
 }
-::view-transition-old(call-workspace) { animation: call-workspace-out 150ms ease-in both; }
+::view-transition-old(call-workspace) {
+  animation: call-workspace-out var(--call-workspace-exit) ease-out both;
+}
 ::view-transition-new(call-workspace) {
-  animation: call-workspace-in 245ms cubic-bezier(.16, 1, .3, 1) 35ms both;
+  animation: call-workspace-in var(--call-workspace-enter) cubic-bezier(.16, 1, .3, 1) var(--call-workspace-exit) both;
 }
 @keyframes call-workspace-out {
   to { opacity: 0; transform: translateY(-3px); }
