@@ -371,7 +371,12 @@ async function run() {
     await openFriend(a.page, 'Bia Souza');
     await send(a.page, 'Oi, Bia! Vamos conversar à noite?');
     await b.page.locator('#chats-badge').getByText('1', { exact: true }).waitFor();
-    await openChat(b.page, 'Ana Lima');
+    await b.page.locator('#nav-chats').click();
+    const directContact = b.page.locator('#chat-list').getByRole('button', { name: /Ana Lima/ });
+    assert(await directContact.evaluate((button) => {
+      button.click();
+      return button.isConnected && button.getAttribute('aria-current') === 'true';
+    }), 'A seleção deve manter o botão montado para que seu destaque possa animar.');
     await b.page.locator('#chat-messages').getByText('Oi, Bia! Vamos conversar à noite?').waitFor();
     failSend = true;
     await send(b.page, 'Sim, vou estar por aqui.');

@@ -118,6 +118,13 @@ const chats = (() => {
     $('chats-badge').hidden = !unread;
   }
 
+  function updateChatSelection() {
+    for (const button of $('chat-list').querySelectorAll('button[data-chat]')) {
+      if (button.dataset.chat === selected) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+    }
+  }
+
   function renderHeader() {
     if (!thread || !user) return;
     const group = thread.kind === 'group';
@@ -270,7 +277,7 @@ const chats = (() => {
     readThrough = 0;
     $('chat-input').value = '';
     setThreadVisible(false);
-    renderList();
+    updateChatSelection();
     voiceChanged();
   }
 
@@ -278,6 +285,7 @@ const chats = (() => {
     rememberDraft();
     selecting += 1;
     selected = id;
+    updateChatSelection();
     thread = undefined;
     history = [];
     readThrough = 0;
@@ -304,7 +312,6 @@ const chats = (() => {
     selectThread(id);
     const current = selecting;
     setThreadVisible(false, false);
-    renderList();
     try {
       const next = await account('conversation', { id });
       if (current === selecting) displayThread(next, focus);
@@ -534,7 +541,6 @@ const chats = (() => {
         setPage('chats', false);
         if (next) {
           selectThread(id);
-          renderList();
           displayThread(next, true, false);
         }
         showConnecting();
