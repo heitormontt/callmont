@@ -32,6 +32,7 @@ let videoSample;
 let remoteScreens = [];
 let avatarRows = new Map();
 let callSilence;
+let microphoneMuted = false;
 let audioUpdateRoom;
 const vocals = new Map();
 const audioElements = new Map();
@@ -100,8 +101,8 @@ function renderParticipants() {
 }
 
 function renderAudioControls() {
-  const busy = !room || connectingToRoom || Boolean(leavingRoom) || audioUpdateRoom === room;
-  const isMuted = !room?.localParticipant.isMicrophoneEnabled;
+  const busy = connectingToRoom || Boolean(leavingRoom) || Boolean(room && audioUpdateRoom === room);
+  const isMuted = Boolean(callSilence) || (room ? !room.localParticipant.isMicrophoneEnabled : microphoneMuted);
   const mic = voiceElement('toggle-mic');
   mic.setAttribute('aria-pressed', String(isMuted));
   mic.title = isMuted ? 'Ativar microfone' : 'Silenciar microfone';
@@ -377,9 +378,6 @@ let connectGeneration = 0;
 
 function renderVoiceWorkspace() {
   renderAudioControls();
-  const active = Boolean(voiceContext);
-  if (!active) voiceElement('microphone-options').hidePopover();
-  voiceElement('call-audio-controls').hidden = !active;
   voiceElement('share-screen').disabled = connectingToRoom || Boolean(leavingRoom) || busyShare;
   voiceElement('leave-room').disabled = connectingToRoom || Boolean(leavingRoom);
   chats.voiceChanged();
@@ -423,7 +421,7 @@ async function connectToRoom(loadCall, context, reveal) {
     setConnectionStatus(false);
     renderParticipants();
     renderStage();
-    void updateCallAudio(turnOnMicrophone);
+    if (!microphoneMuted && !callSilence) void updateCallAudio(turnOnMicrophone);
   } catch (error) {
     if (generation === connectGeneration) await leave();
     throw error;
@@ -450,7 +448,6 @@ async function leave(reason, { transitionToChat = false } = {}) {
   function clearCall() {
     room = undefined;
     voiceContext = undefined;
-    callSilence = undefined;
   }
 
   try {
@@ -496,7 +493,7 @@ const callVoice = {
 
 async function updateCallAudio(change, errorMessage = 'Não foi possível ajustar o áudio da chamada.') {
   const instance = room;
-  if (!instance || leavingRoom || audioUpdateRoom === instance) return;
+  if (leavingRoom || (instance && audioUpdateRoom === instance)) return;
   audioUpdateRoom = instance;
   renderAudioControls();
   try {
@@ -505,7 +502,10 @@ async function updateCallAudio(change, errorMessage = 'Não foi possível ajusta
     if (room === instance && !leavingRoom) toast(errorMessage);
   } finally {
     if (audioUpdateRoom === instance) audioUpdateRoom = undefined;
-    if (room === instance) renderParticipants();
+    if (room === instance) {
+      if (instance) renderParticipants();
+      else renderAudioControls();
+    }
   }
 }
 
@@ -513,16 +513,24 @@ voiceElement('leave-room').addEventListener('click', () => void leave(undefined,
 voiceElement('toggle-mic').addEventListener('click', () => {
   if (callSilence) return;
   void updateCallAudio(async (instance) => {
-    if (instance.localParticipant.isMicrophoneEnabled) await instance.localParticipant.setMicrophoneEnabled(false);
+    if (!instance) {
+      microphoneMuted = !microphoneMuted;
+      return;
+    }
+    const mute = instance.localParticipant.isMicrophoneEnabled;
+    if (mute) await instance.localParticipant.setMicrophoneEnabled(false);
     else await turnOnMicrophone(instance);
+    if (room !== instance || leavingRoom) return;
+    const isMuted = !instance.localParticipant.isMicrophoneEnabled;
+    if (isMuted === mute) microphoneMuted = isMuted;
   });
 });
 voiceElement('toggle-noise-suppression').addEventListener('click', () => {
   void updateCallAudio(async (instance) => {
     const enabled = !noiseSuppressionEnabled();
-    const { localParticipant } = instance;
-    const track = localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
-    if (localParticipant.isMicrophoneEnabled && track) {
+    const localParticipant = instance?.localParticipant;
+    const track = localParticipant?.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+    if (localParticipant?.isMicrophoneEnabled && track) {
       await restartMicrophone(instance, track, microphoneOptions(enabled));
     }
     if (room === instance && !leavingRoom) store('noiseSuppression', enabled ? 'on' : 'off');
@@ -531,14 +539,14 @@ voiceElement('toggle-noise-suppression').addEventListener('click', () => {
 voiceElement('toggle-call-silence').addEventListener('click', () => {
   void updateCallAudio(async (instance) => {
     if (callSilence) {
-      if (callSilence.restoreMicrophone) await turnOnMicrophone(instance);
-      if (room === instance) setCallSilence(undefined);
+      if (instance && callSilence.restoreMicrophone) await turnOnMicrophone(instance);
+      if (room === instance && !leavingRoom) setCallSilence(undefined);
       return;
     }
-    const restoreMicrophone = instance.localParticipant.isMicrophoneEnabled;
+    const restoreMicrophone = instance?.localParticipant.isMicrophoneEnabled ?? !microphoneMuted;
     setCallSilence({ restoreMicrophone });
     try {
-      if (restoreMicrophone) await instance.localParticipant.setMicrophoneEnabled(false);
+      if (instance && restoreMicrophone) await instance.localParticipant.setMicrophoneEnabled(false);
     } catch (error) {
       if (room === instance) setCallSilence(undefined);
       throw error;
@@ -848,3 +856,4 @@ voiceElement('expand').addEventListener('click', async () => {
     else await voiceElement('stage').requestFullscreen();
   } catch { toast('Não foi possível abrir em tela cheia.'); }
 });
+renderAudioControls();

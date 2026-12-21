@@ -307,10 +307,9 @@ body:has(.auth:not([hidden])) .top { display: none; }
   text-align: center;
   font-size: 11px;
 }
-.account-button { gap: 8px; border-color: var(--line); background: var(--canvas); }
-.account-button .avatar { width: 34px; height: 34px; font-size: 12px; }
-.account-button > .icon { margin-left: auto; width: 17px; height: 17px; }
-.account-dock:has(.profile-audio:not([hidden])) {
+.account-button { gap: 4px; padding: 4px 1px 4px 4px; font-size: 13px; }
+.account-button .avatar { width: 24px; height: 24px; font-size: 12px; }
+.account-dock {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -320,10 +319,6 @@ body:has(.auth:not([hidden])) .top { display: none; }
   border-radius: 10px;
   background: var(--canvas);
 }
-.account-dock:has(.profile-audio:not([hidden])) .account-button { gap: 4px; padding: 4px 1px 4px 4px; border-color: transparent; background: transparent; font-size: 13px; }
-.account-dock:has(.profile-audio:not([hidden])) .account-button:hover { background: var(--raised); }
-.account-dock:has(.profile-audio:not([hidden])) .account-button .avatar { width: 24px; height: 24px; }
-.account-dock:has(.profile-audio:not([hidden])) .account-button > .icon { display: none; }
 .account-dock .profile-audio { border-inline-start: 1px solid var(--line); padding-inline-start: 2px; }
 .identity { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .identity strong { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
@@ -459,7 +454,7 @@ dialog {
 
 @media (max-width: 930px) {
   .workspace { grid-template-columns: 188px minmax(0, 1fr); }
-  .account-dock:has(.profile-audio:not([hidden])) { margin-inline: -6px; }
+  .account-dock { margin-inline: -6px; }
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .page-heading { min-height: 64px; margin-bottom: 17px; }
   .page-heading h1 { font-size: 30px; }
@@ -474,8 +469,7 @@ dialog {
   .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; gap: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
   .navigation { display: flex; }
   .account-button { width: auto; max-width: 165px; }
-  .account-dock { min-width: 0; }
-  .account-dock:has(.profile-audio:not([hidden])) { grid-template-columns: minmax(0, 132px) auto; margin-inline: 0; }
+  .account-dock { min-width: 0; grid-template-columns: minmax(0, 132px) auto; margin-inline: 0; }
   .workspace-body { padding: 18px 12px; }
   .page-heading h1 { font-size: 24px; }
 }

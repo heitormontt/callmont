@@ -165,6 +165,8 @@ function showAuth({ error, reconnect = false } = {}) {
   refreshId += 1;
   selectedFriend = undefined;
   if ($('settings').open) $('settings').close();
+  $('microphone-options').hidePopover();
+  if ($('voice-settings').open) $('voice-settings').close();
   $('workspace').hidden = true;
   $('startup').hidden = true;
   const auth = $('auth');

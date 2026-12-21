@@ -391,6 +391,19 @@ async function run() {
     await b.page.locator('#chat-ring-decline').click();
     await directDecline.started;
     await a.page.locator('#chat-messages').getByText('Chamada recusada').waitFor();
+    const mic = a.page.locator('#account-dock #toggle-mic');
+    const receiverSilence = b.page.locator('#account-dock #toggle-call-silence');
+    await mic.press('Space');
+    assert.equal(await mic.getAttribute('aria-pressed'), 'true');
+    await receiverSilence.click();
+    assert.equal(await receiverSilence.getAttribute('aria-pressed'), 'true');
+    if (process.env.CALLMONT_QA_WINDOW_AUDIO !== '1') {
+      await b.page.locator('#microphone-options-trigger').click();
+      await b.page.getByRole('switch', { name: 'Supressão de ruído' }).click();
+      assert.equal(await b.page.locator('#toggle-noise-suppression').getAttribute('aria-checked'), 'false');
+      await b.page.keyboard.press('Escape');
+      await b.page.locator('#microphone-options').waitFor({ state: 'hidden' });
+    }
     const original = await b.app.browserWindow(b.page);
     await original.evaluate((window) => window.minimize());
     await a.page.locator('#chat-input').fill('Rascunho durante a chamada');
@@ -418,6 +431,16 @@ async function run() {
     await directPopupExit.started;
     assertCallEntry(await directEntry.state, 'Ana Lima');
     await participants(2, a.page, b.page);
+    for (const page of [a.page, b.page]) {
+      await page.waitForFunction(() => room?.state === 'connected' &&
+        !document.getElementById('toggle-call-silence').disabled);
+      assert.equal(await page.evaluate(() => Boolean(room.localParticipant.getTrackPublication('microphone'))), false);
+    }
+    await mic.click();
+    await b.page.waitForFunction(() => [...audioElements.values()].some(({ media, source }) =>
+      source === 'microphone' && media.volume === 0));
+    await receiverSilence.click();
+    if (process.env.CALLMONT_QA_WINDOW_AUDIO !== '1') await waitForNoiseSuppression(b.page, false);
     assert.equal(await original.evaluate((window) => window.isMinimized()), false);
     assert.match(a.page.url(), /social.html$/);
     assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
@@ -463,6 +486,9 @@ async function run() {
     await a.page.locator('#chat-messages').getByText('Chamada encerrada').waitFor();
     await b.page.locator('#voice-controls').waitFor({ state: 'hidden', timeout: 18000 });
     assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
+    assert.equal(await mic.getAttribute('aria-pressed'), 'true');
+    await mic.click();
+    assert.equal(await mic.getAttribute('aria-pressed'), 'false');
 
     await a.page.locator('#new-group').click();
     await a.page.locator('#group-name').fill('Amigos da noite');
