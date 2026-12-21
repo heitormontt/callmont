@@ -10,6 +10,32 @@
   box-shadow: inset 0 1px #a6dceb14;
   backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
 }
+.help-trigger {
+  anchor-name: --help-trigger;
+  margin-inline-start: auto;
+  min-height: 36px;
+  padding-inline: 10px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.top:has(.help-panel:popover-open) .help-trigger { background: var(--cyan-tint); color: var(--cyan); }
+.help-panel {
+  --glass-fill: linear-gradient(145deg, #17343de8, #0a141eee 72%);
+  position-anchor: --help-trigger;
+  position-area: bottom span-left;
+  justify-self: end;
+  inset: auto;
+  width: min(300px, calc(100vw - 32px));
+  margin: 8px 0 0;
+  padding: 16px;
+  color: var(--text);
+  box-shadow: inset 0 1px #c1f8ff10, 0 8px 24px #0006;
+}
+.help-panel h2 { font-size: 16px; }
+.help-panel p { margin-top: 8px; font-size: 13px; }
+.help-panel .help-address { color: var(--cyan-hover); overflow-wrap: anywhere; }
+.help-panel .button { width: 100%; min-height: 36px; margin-top: 14px; font-size: 13px; }
+
 .icon-button { width: 36px; min-height: 36px; padding: 0; }
 
 label { display: block; margin: 14px 0 6px; color: var(--text); font-weight: 750; }

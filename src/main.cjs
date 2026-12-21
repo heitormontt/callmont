@@ -91,6 +91,7 @@ function setupHandlers() {
   handle('rooms:chat-connected', startChatPresence);
   handle('rooms:leave-chat', leaveChatCall);
   handle('system:audio', () => shell.openExternal('ms-settings:privacy-microphone'));
+  handle('support:email', () => shell.openExternal('mailto:callmont.app@gmail.com?subject=Problema%20no%20Callmont'));
   const audioModeFor = (source) => {
     if (source.id.startsWith('screen:')) return 'system';
     const ownWindow = BrowserWindow.getAllWindows().some((candidate) => sameWindow(candidate.getMediaSourceId(), source.id));

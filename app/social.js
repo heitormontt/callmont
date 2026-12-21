@@ -189,6 +189,7 @@ function showAuth({ profile: savedProfile, error, reconnect = false } = {}) {
   selectedFriend = undefined;
   if ($('settings').open) $('settings').close();
   $('microphone-options').hidePopover();
+  $('help-panel').hidePopover();
   if ($('voice-settings').open) $('voice-settings').close();
   $('workspace').hidden = true;
   $('startup').hidden = true;
@@ -276,6 +277,14 @@ reducedViewMotion.addEventListener('change', ({ matches }) => {
   authTransition?.skipTransition();
 });
 $('auth-enter').addEventListener('click', () => navigateAuth(true));
+$('open-support-email').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  message('support-email-error');
+  try { await window.callmont.openSupportEmail(); }
+  catch { message('support-email-error', 'Não foi possível abrir seu aplicativo de e-mail. Use o endereço acima.'); }
+  finally { button.disabled = false; }
+});
 $('auth-continue').addEventListener('click', () => recoverSession(true));
 $('retry-session').addEventListener('click', () => recoverSession(false));
 $('auth-back').addEventListener('click', () => {
