@@ -1,6 +1,28 @@
 'use strict';
 
-const { AudioPresets, Room, RoomEvent, Track, VideoPreset, VideoQuality, supportsH265 } = window.LivekitClient;
+let AudioPresets, Room, RoomEvent, Track, VideoPreset, VideoQuality, supportsH265;
+let voiceSdk;
+
+function loadVoiceSdk() {
+  if (voiceSdk) return voiceSdk;
+  const script = document.createElement('script');
+  script.src = 'livekit.js';
+  voiceSdk = new Promise((resolve, reject) => {
+    function fail() {
+      script.remove();
+      voiceSdk = undefined;
+      reject(new Error('Não foi possível carregar o áudio da chamada. Tente novamente.'));
+    }
+    script.addEventListener('error', fail, { once: true });
+    script.addEventListener('load', () => {
+      if (!window.LivekitClient?.Room) { fail(); return; }
+      ({ AudioPresets, Room, RoomEvent, Track, VideoPreset, VideoQuality, supportsH265 } = window.LivekitClient);
+      resolve();
+    }, { once: true });
+    document.head.append(script);
+  });
+  return voiceSdk;
+}
 
 const voiceElement = (id) => document.getElementById(id);
 const api = window.telemont;
@@ -502,6 +524,8 @@ async function connectToRoom(loadCall, context, reveal) {
     if (!reveal) showConnecting();
     if (transition) await transition.updateCallbackDone;
     if (generation !== connectGeneration || voiceContext !== context) return;
+    await loadVoiceSdk();
+    if (generation !== connectGeneration) return;
     const [call] = await Promise.all([loadCall(), transition?.finished]);
     if (generation !== connectGeneration) {
       await api.leaveChatCall();
