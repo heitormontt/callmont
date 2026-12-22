@@ -7,7 +7,7 @@ const translationRows = `
 @usuário|@utilizador|@username|@usuario|@identifiant|@benutzername
 3–24 caracteres. Letras sem acento, números ou _.|3–24 caracteres. Letras sem acentos, números ou _.|3–24 characters. Letters without accents, numbers, or _.|3–24 caracteres. Letras sin tilde, números o _.|3 à 24 caractères. Lettres sans accent, chiffres ou _.|3–24 Zeichen. Buchstaben ohne Akzent, Zahlen oder _.
 Abrir conversa|=|Open chat|Abrir chat|Ouvrir la conversation|Chat öffnen
-Abrir e-mail|=|Open email|Abrir correo|Ouvrir la messagerie|E-Mail öffnen
+Abrir no Gmail|=|Open in Gmail|Abrir en Gmail|Ouvrir dans Gmail|In Gmail öffnen
 Aceitar|=|Accept|Aceptar|Accepter|Annehmen
 Adicionar amigo|=|Add friend|Añadir amigo|Ajouter un ami|Freund hinzufügen
 Adicionar foto|=|Add photo|Añadir foto|Ajouter une photo|Foto hinzufügen
@@ -147,7 +147,7 @@ Enviar solicitação|Enviar pedido|Send request|Enviar solicitud|Envoyer une dem
 Escolha uma foto JPG, PNG ou WebP de até 8 MB.|Escolha uma fotografia JPG, PNG ou WebP até 8 MB.|Choose a JPG, PNG, or WebP photo up to 8 MB.|Elige una foto JPG, PNG o WebP de hasta 8 MB.|Choisissez une photo JPG, PNG ou WebP de 8 Mo maximum.|Wähle ein JPG-, PNG- oder WebP-Foto mit höchstens 8 MB.
 Já são amigos|=|Already friends|Ya sois amigos|Déjà amis|Bereits befreundet
 Não foi possível abrir a foto. Escolha outro arquivo.|Não foi possível abrir a fotografia. Escolha outro ficheiro.|Couldn’t open the photo. Choose another file.|No se pudo abrir la foto. Elige otro archivo.|Impossible d’ouvrir la photo. Choisissez un autre fichier.|Das Foto konnte nicht geöffnet werden. Wähle eine andere Datei.
-Não foi possível abrir seu aplicativo de e-mail. Use o endereço acima.|Não foi possível abrir a aplicação de e-mail. Use o endereço acima.|Couldn’t open your email app. Use the address above.|No se pudo abrir tu aplicación de correo. Usa la dirección de arriba.|Impossible d’ouvrir votre messagerie. Utilisez l’adresse ci-dessus.|Die E-Mail-App konnte nicht geöffnet werden. Verwende die Adresse oben.
+Não foi possível abrir o Gmail. Copie o endereço para usar seu e-mail.|Não foi possível abrir o Gmail. Copie o endereço para usar o seu e-mail.|Couldn’t open Gmail. Copy the address to use your email app.|No se pudo abrir Gmail. Copia la dirección para usar tu correo.|Impossible d’ouvrir Gmail. Copiez l’adresse pour utiliser votre messagerie.|Gmail konnte nicht geöffnet werden. Kopiere die Adresse für dein E-Mail-Programm.
 Ocultar senha|Ocultar palavra-passe|Hide password|Ocultar contraseña|Masquer le mot de passe|Passwort ausblenden
 Solicitação cancelada.|Pedido cancelado.|Request canceled.|Solicitud cancelada.|Demande annulée.|Anfrage abgebrochen.
 Solicitação enviada|Pedido enviado|Request sent|Solicitud enviada|Demande envoyée|Anfrage gesendet
@@ -348,4 +348,7 @@ Use o endereço HTTPS do serviço de contas. HTTP só está disponível neste co
 Você não pode adicionar seu próprio perfil.|Não pode adicionar o seu próprio perfil.|You can’t add your own profile.|No puedes añadir tu propio perfil.|Vous ne pouvez pas ajouter votre propre profil.|Du kannst dein eigenes Profil nicht hinzufügen.
 Você só pode adicionar amigos ao grupo.|Só pode adicionar amigos ao grupo.|You can only add friends to the group.|Solo puedes añadir amigos al grupo.|Vous pouvez uniquement ajouter des amis au groupe.|Du kannst nur Freunde zur Gruppe hinzufügen.
 Problema no Callmont|=|Problem with Callmont|Problema con Callmont|Problème dans Callmont|Problem mit Callmont
+Copiar endereço de e-mail|=|Copy email address|Copiar dirección de correo|Copier l’adresse e-mail|E-Mail-Adresse kopieren
+Endereço de e-mail copiado.|=|Email address copied.|Dirección de correo copiada.|Adresse e-mail copiée.|E-Mail-Adresse kopiert.
+Não foi possível copiar. Selecione o endereço acima.|Não foi possível copiar. Selecione o endereço acima.|Couldn’t copy. Select the address above.|No se pudo copiar. Selecciona la dirección de arriba.|Impossible de copier. Sélectionnez l’adresse ci-dessus.|Kopieren fehlgeschlagen. Wähle die Adresse oben aus.
 `;

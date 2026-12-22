@@ -1,4 +1,4 @@
-const { app, BrowserWindow, desktopCapturer, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, session, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createAccountsClient } = require('./accounts-client.cjs');
@@ -14,6 +14,7 @@ if (process.platform === 'win32') {
 
 const socialFile = path.join(__dirname, '..', 'app', 'social.html');
 const socialUrl = pathToFileURL(socialFile).href;
+const supportEmail = 'callmont.app@gmail.com';
 const profile = app.commandLine.getSwitchValue('user-data-dir');
 // Reuse the original profile so existing settings survive the name change.
 app.setPath('userData', profile ? path.resolve(profile) : path.join(app.getPath('appData'), 'TeleMont'));
@@ -94,8 +95,11 @@ function setupHandlers() {
   handle('system:audio', () => shell.openExternal('ms-settings:privacy-microphone'));
   handle('support:email', (subject) => {
     const title = typeof subject === 'string' && subject.length <= 80 ? subject : 'Problema no Callmont';
-    return shell.openExternal('mailto:callmont.app@gmail.com?subject=' + encodeURIComponent(title));
+    const draft = new URL('https://mail.google.com/mail/');
+    draft.search = new URLSearchParams({ view: 'cm', fs: '1', to: supportEmail, su: title });
+    return shell.openExternal(draft.href);
   });
+  handle('support:copy-email', () => clipboard.writeText(supportEmail));
   const audioModeFor = (source) => {
     if (source.id.startsWith('screen:')) return 'system';
     const ownWindow = BrowserWindow.getAllWindows().some((candidate) => sameWindow(candidate.getMediaSourceId(), source.id));

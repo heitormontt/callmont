@@ -166,6 +166,54 @@ async function verifyHelpMotion(page) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 }
 
+async function verifySupportEmail({ app, page }, screenshot) {
+  await app.evaluate(({ shell, clipboard }) => {
+    const openExternal = shell.openExternal;
+    const writeText = clipboard.writeText;
+    const result = { attempts: [], copied: '' };
+    globalThis.supportEmailTest = {
+      result,
+      restore() {
+        shell.openExternal = openExternal;
+        clipboard.writeText = writeText;
+        delete globalThis.supportEmailTest;
+      },
+    };
+    shell.openExternal = async (url) => {
+      result.attempts.push(url);
+      if (result.attempts.length === 1) throw new Error('Navegador indisponível');
+    };
+    clipboard.writeText = (value) => { result.copied = value; };
+  });
+
+  try {
+    await page.getByRole('button', { name: 'Ajuda', exact: true }).click();
+    const open = page.getByRole('button', { name: 'Abrir no Gmail', exact: true });
+    await open.click();
+    await status(page, '#support-email-feedback', 'Não foi possível abrir o Gmail. Copie o endereço para usar seu e-mail.');
+
+    await open.click();
+    await page.locator('#support-email-feedback').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Copiar endereço de e-mail', exact: true }).click();
+    await status(page, '#support-email-feedback', 'Endereço de e-mail copiado.');
+
+    const { attempts, copied } = await app.evaluate(() => globalThis.supportEmailTest.result);
+    assert.equal(attempts.length, 2);
+    assert.equal(attempts[0], attempts[1]);
+    const draft = new URL(attempts[1]);
+    assert.equal(draft.origin + draft.pathname, 'https://mail.google.com/mail/');
+    assert.equal(draft.searchParams.get('view'), 'cm');
+    assert.equal(draft.searchParams.get('to'), 'callmont.app@gmail.com');
+    assert.equal(draft.searchParams.get('su'), 'Problema no Callmont');
+    assert.equal(copied, draft.searchParams.get('to'));
+    await screenshot(page, 'ajuda-email');
+    await page.keyboard.press('Escape');
+    await page.locator('#help-panel').waitFor({ state: 'hidden' });
+  } finally {
+    await app.evaluate(() => globalThis.supportEmailTest.restore());
+  }
+}
+
 async function run() {
   const parent = await fs.realpath(os.tmpdir());
   const scratch = await fs.mkdtemp(path.join(parent, 'callmont-desktop-'));
@@ -233,6 +281,7 @@ async function run() {
     await bia.page.waitForFunction((initial) => document.getElementById('workspace-signal').toDataURL() !== initial, initialFrame, { timeout: 5000 });
     await screenshot(bia.page, 'amigos-vazio');
     await verifyHelpMotion(bia.page);
+    await verifySupportEmail(bia, screenshot);
     const navigation = await bia.page.evaluate(() => ['requests', 'chats', 'friends'].map((destination) => {
       document.getElementById('nav-' + destination).click();
       const grid = document.querySelector('.workspace-grid');

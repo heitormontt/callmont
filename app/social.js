@@ -286,13 +286,29 @@ reducedViewMotion.addEventListener('change', ({ matches }) => {
   authTransition?.skipTransition();
 });
 $('auth-enter').addEventListener('click', () => navigateAuth(true));
+
+function supportEmailFeedback(text, isError = false) {
+  const feedback = $('support-email-feedback');
+  feedback.classList.toggle('error', isError);
+  feedback.classList.toggle('status', !isError);
+  message(feedback.id, text);
+}
+
 $('open-support-email').addEventListener('click', async (event) => {
   const button = event.currentTarget;
   button.disabled = true;
-  message('support-email-error');
+  supportEmailFeedback('');
   try { await window.callmont.openSupportEmail(locale.translate('Problema no Callmont')); }
-  catch { message('support-email-error', l('Não foi possível abrir seu aplicativo de e-mail. Use o endereço acima.')); }
+  catch { supportEmailFeedback(l('Não foi possível abrir o Gmail. Copie o endereço para usar seu e-mail.'), true); }
   finally { button.disabled = false; }
+});
+$('copy-support-email').addEventListener('click', async () => {
+  try {
+    await window.callmont.copySupportEmail();
+    supportEmailFeedback(l('Endereço de e-mail copiado.'));
+  } catch {
+    supportEmailFeedback(l('Não foi possível copiar. Selecione o endereço acima.'), true);
+  }
 });
 $('auth-continue').addEventListener('click', () => recoverSession(true));
 $('retry-session').addEventListener('click', () => recoverSession(false));
