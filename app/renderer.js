@@ -422,7 +422,7 @@ function setConnectionStatus(connecting) {
   const status = voiceElement('call-status');
   status.removeAttribute('data-connecting');
   status.toggleAttribute('data-reconnecting', connecting);
-  locale.setText(status.querySelector('b'), connecting ? l('Reconectando…') : l('Em chamada'));
+  locale.setText(status.querySelector('b'), connecting ? l('Reconectando…') : l('Voz conectada'));
 }
 
 function attachRoomEvents(instance) {
@@ -454,8 +454,13 @@ function attachRoomEvents(instance) {
     removeAudio(track);
     refresh();
   });
-  instance.on(RoomEvent.Reconnecting, () => setConnectionStatus(true));
-  instance.on(RoomEvent.Reconnected, () => { setConnectionStatus(false); refresh(); });
+  instance.on(RoomEvent.Reconnecting, () => {
+    if (room === instance && voiceContext?.connected) setConnectionStatus(true);
+  });
+  instance.on(RoomEvent.Reconnected, () => {
+    if (room === instance && voiceContext?.connected) setConnectionStatus(false);
+    refresh();
+  });
   instance.on(RoomEvent.Disconnected, () => {
     if (room === instance && !connectingToRoom) {
       void leave(l('A conexão com a chamada foi encerrada.'), { transitionToChat: true });
@@ -694,8 +699,10 @@ const callVoice = {
   leaving: (id) => Boolean(leavingRoom && (id === undefined || leavingRoom.conversationId === id)),
   join(conversation, callId, reveal) {
     const { id, kind, members, creatorId } = conversation;
+    const conversationName = kind === 'group' ? conversation.name : members.find(({ id }) => id !== profile?.id)?.name;
     return connectToRoom(() => window.callmont.openChatCall({ id, callId }), {
-      conversationId: id, callId, kind, creatorId, profiles: new Map(members.map((member) => [member.id, member])),
+      conversationId: id, conversationName, callId, kind, creatorId,
+      profiles: new Map(members.map((member) => [member.id, member])),
     }, reveal);
   },
   updateParticipants(conversation) {

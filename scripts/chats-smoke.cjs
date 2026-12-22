@@ -548,6 +548,14 @@ async function run() {
     await directPopupExit.started;
     await directConnection(incomingDirect.id, a.page, b.page);
     assert.equal(await b.page.locator('#chat-name').textContent(), 'Ana Lima');
+    for (const [page, name] of [[a.page, 'Bia Souza'], [b.page, 'Ana Lima']]) {
+      await page.locator('#account-dock #call-status b').getByText('Voz conectada', { exact: true }).waitFor();
+      assert.equal(await page.locator('#voice-destination').textContent(), name);
+    }
+    await a.page.evaluate(() => room.emit(RoomEvent.Reconnecting));
+    await a.page.locator('#call-status b').getByText('Reconectando…', { exact: true }).waitFor();
+    await a.page.evaluate(() => room.emit(RoomEvent.Reconnected));
+    await a.page.locator('#call-status b').getByText('Voz conectada', { exact: true }).waitFor();
     await b.page.emulateMedia({ reducedMotion: 'no-preference' });
     await Promise.all([sound(a.page, 'connect'), sound(b.page, 'connect'), soundStopped(a.page, 'ring'), soundStopped(b.page, 'ring')]);
     assert.equal(await scroll.evaluate((history) => history.scrollTop), readingPosition);
@@ -650,8 +658,12 @@ async function run() {
     assert.equal(await a.page.locator('#page-title').textContent(), 'Settings');
     assert(await a.page.evaluate(() => room === window.qaRoomBeforeLanguageChange &&
       room.state === 'connected' && room.localParticipant.isMicrophoneEnabled));
-    await a.page.locator('#close-settings').click();
-    await a.page.getByText('In call', { exact: true }).waitFor();
+    await a.page.locator('#call-status b').getByText('Voice connected', { exact: true }).waitFor();
+    assert.equal(await a.page.locator('#voice-destination').textContent(), 'Bia Souza');
+    await screenshot(a.page, 'voz-conectada-configuracoes');
+    await a.page.getByRole('button', { name: 'Return to call' }).click();
+    await a.page.locator('#in-call').waitFor();
+    assert.equal(await a.page.evaluate(() => document.activeElement.id), 'chat-name');
     assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
     await a.page.locator('#nav-settings').click();
     await a.page.locator('#settings-nav-language').click();
@@ -711,6 +723,7 @@ async function run() {
     assertCallReturn(await directReturn.state, 'Bia Souza', 'call-panel-in');
     await a.page.locator('#chat-messages').getByText('Chamada encerrada').waitFor();
     await b.page.locator('#voice-controls').waitFor({ state: 'hidden', timeout: 18000 });
+    await Promise.all([a.page, b.page].map((page) => page.locator('#voice-dock').waitFor({ state: 'hidden' })));
     await Promise.all([sound(a.page, 'disconnect'), sound(b.page, 'disconnect')]);
     assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
     assert.equal(await mic.getAttribute('aria-pressed'), 'true');
@@ -788,6 +801,8 @@ async function run() {
     assertCallEntry(await groupEntry.state, 'Amigos da noite', 'call-workspace-in');
     await participants(3, a.page, b.page, c.page);
     await sound(c.page, 'connect');
+    await c.page.locator('#call-status b').getByText('Voz conectada', { exact: true }).waitFor();
+    assert.equal(await c.page.locator('#voice-destination').textContent(), 'Amigos da noite');
     await c.page.locator(anaPortrait + ' .creator-crown').waitFor();
     assert.equal(await c.page.locator('#participants .creator-crown').count(), 1);
     const groupPhoto = await a.page.locator('#chat-avatar img').getAttribute('src');

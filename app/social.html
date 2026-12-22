@@ -170,6 +170,15 @@
         <button id="nav-settings" class="nav-item" type="button"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg><span>Configurações</span></button>
       </nav>
       <div id="account-dock" class="account-dock">
+        <div id="voice-dock" class="voice-dock" hidden>
+          <div id="call-status" class="voice-dock-status" role="status">
+            <svg class="icon" aria-hidden="true"><use href="#i-room"></use></svg>
+            <div class="identity"><b>Conectando…</b><span id="voice-destination" dir="auto"></span></div>
+          </div>
+          <button id="return-voice" class="button audio-control" type="button" aria-label="Voltar à chamada" title="Voltar à chamada" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+          </button>
+        </div>
         <button id="open-profile" class="account-button" type="button" aria-label="Configurações de perfil">
           <span id="account-avatar" class="avatar" aria-hidden="true"></span>
           <span class="identity"><strong id="account-name"></strong><span id="account-handle"></span></span>
@@ -212,7 +221,6 @@
         </button>
       </div>
 
-      <button id="return-voice" class="button secondary return-voice" type="button" hidden>Voltar à chamada</button>
       <div id="chat-ring" class="call-notice-slot" hidden>
         <section class="glass call-notice" aria-label="Chamada recebida">
           <div class="call-notice-identity">
@@ -312,7 +320,6 @@
                         </div>
                       </div>
                       <div class="call-panel-actions">
-                        <p id="call-status" class="scope" role="status" hidden><span></span><b>Conectando…</b></p>
                         <div id="voice-controls" class="voice-controls" aria-label="Controles da chamada" hidden>
                           <button id="voice-switch" class="button secondary" type="button" hidden>Ver transmissão</button>
                           <button id="share-screen" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-screen"></use></svg><span>Compartilhar tela</span></button>

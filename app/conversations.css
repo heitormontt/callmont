@@ -155,7 +155,6 @@
 .chat-call-notice:not([data-ringing="true"]) .call-pulse::after { display: none; }
 .chat-call-notice:not([data-ringing="true"]) .call-handset { animation: none; }
 .chat-call-notice .button { min-height: 36px; }
-.return-voice { align-self: start; margin-bottom: 9px; }
 .voice-panes, .chat-text { flex: 1; display: grid; min-height: 0; min-width: 0; }
 .voice-panes { grid-template-rows: auto minmax(0, 1fr); }
 .chat-text { grid-row: 2; grid-template-rows: minmax(0, 1fr) auto; }
@@ -263,10 +262,6 @@
 .call-panel-actions, .voice-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 .call-panel-actions { padding-block: 4px; }
 .voice-controls .button { white-space: normal; min-height: 35px; padding-inline: 9px; font-size: 12px; }
-.call-panel-actions .scope { white-space: nowrap; margin-inline: 3px; }
-.call-panel-actions .scope span { background: var(--success); }
-.call-panel-actions .scope[data-connecting] span { background: var(--cyan); }
-.call-panel-actions .scope[data-reconnecting] span { background: var(--warning); }
 #leave-room { min-height: 35px; padding-inline: 9px; font-size: 12px; }
 .call-hangup-icon { rotate: 135deg; }
 .voice-panel .screen-bar { position: static; grid-row: 2; padding: 5px 7px; gap: 6px; }

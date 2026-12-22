@@ -221,7 +221,7 @@ Compartilhar áudio do aplicativo|Partilhar áudio da aplicação|Share app audi
 Compartilhar áudio do sistema|Partilhar áudio do sistema|Share system audio|Compartir audio del sistema|Partager le son du système|Systemton teilen
 Criador do grupo. {description}|=|Group creator. {description}|Creador del grupo. {description}|Créateur du groupe. {description}|Gruppengründer. {description}
 Dispositivo {number}|=|Device {number}|Dispositivo {number}|Périphérique {number}|Gerät {number}
-Em chamada|=|In call|En llamada|En appel|Im Anruf
+Voz conectada|=|Voice connected|Voz conectada|Vocal connecté|Sprachverbindung aktiv
 Fale para verificar o nível do microfone.|=|Speak to check your microphone level.|Habla para comprobar el nivel del micrófono.|Parlez pour vérifier le niveau de votre micro.|Sprich, um den Mikrofonpegel zu prüfen.
 Inclui o som do aplicativo selecionado, inclusive de outras janelas dele.|Inclui o som da aplicação selecionada e das suas outras janelas.|Includes audio from the selected app and its other windows.|Incluye el sonido de la aplicación seleccionada y sus otras ventanas.|Inclut le son de l’application sélectionnée et de ses autres fenêtres.|Enthält den Ton der ausgewählten App und ihrer anderen Fenster.
 Inclui o som que estiver tocando no Windows.|Inclui o som que estiver a ser reproduzido no Windows.|Includes audio playing in Windows.|Incluye el sonido que se reproduce en Windows.|Inclut le son diffusé par Windows.|Enthält den von Windows wiedergegebenen Ton.

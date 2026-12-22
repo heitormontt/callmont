@@ -162,6 +162,7 @@ const chats = (() => {
     const unread = list.reduce((total, entry) => total + entry.unread, 0);
     locale.setText($('chats-badge'), () => unread > 99 ? locale.number(99) + '+' : locale.number(unread));
     $('chats-badge').hidden = !unread;
+    renderVoiceDock();
   }
 
   function updateChatSelection() {
@@ -304,6 +305,18 @@ const chats = (() => {
     if (selected) drafts.set(selected, $('chat-input').value);
   }
 
+  function renderVoiceDock(state = callVoice.state()) {
+    const dock = $('voice-dock');
+    dock.hidden = !state || !user;
+    if (dock.hidden) return;
+    const entry = list.find(({ id }) => id === state.conversationId);
+    const name = entry?.name || state.conversationName || l('Conversa');
+    const destination = $('voice-destination');
+    locale.setText(destination, name);
+    locale.attr(destination, 'title', name);
+    $('return-voice').hidden = page === 'chats' && selected === state.conversationId;
+  }
+
   function voiceChanged() {
     const state = callVoice.state();
     const viewing = Boolean(state && page === 'chats' && state.conversationId === selected);
@@ -326,11 +339,10 @@ const chats = (() => {
     if (!viewing) $('participant-audio').hidePopover();
     $('in-call').hidden = !viewing;
     $('voice-controls').hidden = !viewing;
-    $('call-status').hidden = !viewing;
     $('leave-room').hidden = !viewing;
     $('voice-switch').hidden = !receivingScreen;
     locale.setText($('voice-switch'), panes.dataset.view === 'screen' ? l('Ver chat') : l('Ver transmissão'));
-    $('return-voice').hidden = !state || viewing;
+    renderVoiceDock(state);
     const transitioning = document.documentElement.matches(':active-view-transition-type(call-view)');
     if (!transitioning) {
       if (openedControls) animateView($('voice-controls'), 4);
@@ -999,7 +1011,8 @@ const chats = (() => {
     const state = callVoice.state();
     if (!state) return;
     setPage('chats');
-    void open(state.conversationId, true);
+    if (selected === state.conversationId && thread) $('chat-name').focus({ preventScroll: true });
+    else void open(state.conversationId, true);
   });
   $('voice-switch').addEventListener('click', () => {
     const pane = $('voice-panes');
