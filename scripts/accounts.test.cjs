@@ -133,13 +133,25 @@ test('accounts, avatars, sessions and reciprocal friendships persist in SQLite',
     const active = await send(group + '/calls', dial);
     await send(group + '/calls', { method: 'POST', token: outsider.token, body: { action: 'join', callId: active.call.id }, expected: 404 });
 
-    await send('profile', { method: 'PATCH', token: ana.token, body: { name: 'Ana Atualizada' } });
-    assert.equal((await send('people?handle=analima', { token: bia.token })).profile.photo, photo);
+    const changeIdentity = (handle, expected = 200) => send('profile/identity', {
+      method: 'PATCH', token: ana.token, body: { name: 'Ana Atualizada', handle }, expected,
+    });
+    await changeIdentity('@bia.souza', 400);
+    await changeIdentity('@BIASOUZA', 409);
+    assert.equal((await send('profile', { token: ana.token })).name, author.name);
+    const updated = await changeIdentity('@Ana_Atualizada');
+    assert.deepEqual([updated.id, updated.handle, updated.photo], [ana.profile.id, 'ana_atualizada', photo]);
+    await send('people?handle=analima', { token: bia.token, expected: 404 });
+    assert.equal((await send('people?handle=ana_atualizada', { token: bia.token })).profile.id, ana.profile.id);
+    const updatedThread = await send(path, { token: bia.token });
+    assert.equal(updatedThread.members.find(({ id }) => id === ana.profile.id).handle, 'ana_atualizada');
+    assert.equal(updatedThread.messages[0].seq, message.seq);
     const change = await send('profile', { method: 'PATCH', token: bia.token, body: { name: 'Bia Souza', photo } });
     assert.equal(change.photo, photo);
     await new Promise((resolve) => service.server.close(resolve));
     service = await start(database);
     const anaNew = await send('session', { method: 'POST', body: { email: 'ANA@EXAMPLE.TEST', password: author.password } });
+    assert.equal(anaNew.profile.handle, 'ana_atualizada');
     assert.equal((await send(path, { token: anaNew.token })).messages[0].seq, message.seq);
     assert.equal((await send(group, { token: bia.token })).name, groupBody.name);
     details = await send(group, { token: bia.token });

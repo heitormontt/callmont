@@ -134,8 +134,11 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         await request(server, '/v1/session', { method: 'DELETE', token, timeout: 2000 }).catch(() => {});
         return {};
       }
-      case 'profile':
-        return withSession('/v1/profile', { method: 'PATCH', data: { name: data.name, photo: data.photo } });
+      case 'profile': {
+        const { name, handle, photo } = data;
+        const endpoint = handle === undefined ? '/v1/profile' : '/v1/profile/identity';
+        return withSession(endpoint, { method: 'PATCH', data: { name, handle, photo } });
+      }
       case 'connections':
         return withSession('/v1/connections');
       case 'openDirectConversation':

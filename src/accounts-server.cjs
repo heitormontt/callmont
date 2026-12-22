@@ -124,7 +124,10 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
   const userByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
   const userByHandle = db.prepare('SELECT * FROM users WHERE handle = ?');
   const createUser = db.prepare('INSERT INTO users (id, name, handle, email, salt, password_hash, photo) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  const updateUser = db.prepare('UPDATE users SET name = ?, photo = ? WHERE id = ?');
+  const updateUser = db.prepare(
+    'UPDATE users SET name = ?, handle = ?, photo = ? WHERE id = ? ' +
+    'AND NOT EXISTS (SELECT 1 FROM users WHERE handle = ? AND id <> ?) RETURNING id, name, handle, photo'
+  );
   const userForSession = db.prepare('SELECT users.* FROM users JOIN sessions ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ?');
   const createSession = db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)');
   const revokeSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
@@ -229,16 +232,19 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
       revokeSession.run(tokenHash);
       return {};
     }
-    if (pathname === '/v1/profile') {
-      if (method === 'GET') return publicProfile(user);
+    const changeHandle = pathname === '/v1/profile/identity';
+    if (pathname === '/v1/profile' || changeHandle) {
+      if (method === 'GET' && !changeHandle) return publicProfile(user);
       if (method === 'PATCH') {
         const body = await readObject(request);
         const latest = userById.get(user.id);
         const name = getName(body.name);
+        const handle = changeHandle ? getHandle(body.handle) : latest.handle;
         const photo = body.photo === undefined ? latest.photo : getPhoto(body.photo);
-        updateUser.run(name, photo, user.id);
+        const updated = updateUser.get(name, handle, photo, user.id, handle, user.id);
+        if (!updated) fail(409, 'Esse @ já está em uso.');
         conversations.notifyProfileChange(user.id);
-        return publicProfile({ ...latest, name, photo });
+        return publicProfile(updated);
       }
     }
     if (method === 'GET' && pathname === '/v1/people') {
