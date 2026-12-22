@@ -181,6 +181,7 @@ async function run() {
     await page.waitForURL(/social\.html(?:$|#)/);
     await page.evaluate(() => {
       window.qaCallSounds = new Map();
+      window.qaControlSoundOrder = [];
       const play = HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play = function () {
         const started = play.call(this);
@@ -188,6 +189,7 @@ async function run() {
         if (name) void started.then(() => {
           const count = window.qaCallSounds.get(name)?.count || 0;
           window.qaCallSounds.set(name, { element: this, count: count + 1 });
+          if (name === 'mic-mute' || name === 'mic-unmute') window.qaControlSoundOrder.push(name);
         }).catch(() => {});
         return started;
       };
@@ -606,6 +608,7 @@ async function run() {
     assert.deepEqual(await microphoneSounds(a.page), [1, 0]);
     await receiverSilence.click();
     assert.equal(await receiverSilence.getAttribute('aria-pressed'), 'true');
+    await sound(b.page, 'mic-mute');
     if (process.env.CALLMONT_QA_WINDOW_AUDIO !== '1') {
       await b.page.locator('#microphone-options-trigger').click();
       await b.page.getByRole('switch', { name: 'Supressão de ruído' }).click();
@@ -679,8 +682,9 @@ async function run() {
       source === 'microphone' && media.volume === 0));
     await sound(a.page, 'mic-unmute');
     assert.deepEqual(await microphoneSounds(a.page), [1, 1]);
-    assert.deepEqual(await microphoneSounds(b.page), [0, 0]);
+    assert.deepEqual(await microphoneSounds(b.page), [1, 0]);
     await receiverSilence.click();
+    await sound(b.page, 'mic-unmute');
     if (process.env.CALLMONT_QA_WINDOW_AUDIO !== '1') await waitForNoiseSuppression(b.page, false);
     assert.equal(await original.evaluate((window) => window.isMinimized()), false);
     assert.match(a.page.url(), /social.html$/);
@@ -737,12 +741,14 @@ async function run() {
     await participantAudio.waitFor({ state: 'hidden' });
     await a.page.keyboard.press('Control+Shift+KeyO');
     await waitForBiaVolume(0);
+    await sound(a.page, 'mic-mute', 2);
     assert(await a.page.evaluate(() => room.localParticipant.isMicrophoneEnabled));
     await a.page.keyboard.press('Control+Shift+KeyO');
     await waitForBiaVolume(.35);
+    await sound(a.page, 'mic-unmute', 2);
     const waitForAnaMicrophone = (enabled) => b.page.waitForFunction(({ id, value }) =>
       room?.remoteParticipants.get(id)?.isMicrophoneEnabled === value, { id: ana.profile.id, value: enabled });
-    let expectedCues = 1;
+    let expectedCues = 2;
     for (const toggle of [() => mic.click(), () => a.page.keyboard.press('Control+Shift+KeyM')]) {
       expectedCues++;
       await toggle();
@@ -753,8 +759,17 @@ async function run() {
       await waitForAnaMicrophone(true);
       await sound(a.page, 'mic-unmute', expectedCues);
       assert.deepEqual(await microphoneSounds(a.page), [expectedCues, expectedCues]);
-      assert.deepEqual(await microphoneSounds(b.page), [0, 0]);
+      assert.deepEqual(await microphoneSounds(b.page), [1, 1]);
     }
+    const previousCues = await a.page.evaluate(() => {
+      const outputToggle = document.getElementById('toggle-output-audio');
+      const previous = window.qaControlSoundOrder.length;
+      for (let i = 0; i < 6; i++) outputToggle.click();
+      return previous;
+    });
+    await a.page.waitForFunction((count) => window.qaControlSoundOrder.length >= count, previousCues + 6);
+    assert.deepEqual(await a.page.evaluate((offset) => window.qaControlSoundOrder.slice(offset), previousCues),
+      ['mic-mute', 'mic-unmute', 'mic-mute', 'mic-unmute', 'mic-mute', 'mic-unmute']);
     await a.page.evaluate(() => { window.qaRoomBeforeLanguageChange = room; });
     await a.page.locator('#nav-settings').click();
     await a.page.locator('#settings-nav-language').click();
@@ -807,9 +822,11 @@ async function run() {
     await volume.fill('100');
     await a.page.keyboard.press('Escape');
     await participantAudio.waitFor({ state: 'hidden' });
+    const soundsBeforeSilencing = await microphoneSounds(a.page);
     await muteAll.press('Space');
     await b.page.waitForFunction(() => !room.remoteParticipants.values().next().value.isMicrophoneEnabled);
     assert.equal(await muteAll.getAttribute('aria-pressed'), 'true');
+    await sound(a.page, 'mic-mute', soundsBeforeSilencing[0] + 1);
     assert(await a.page.locator('#toggle-mic').isDisabled());
     assert(await a.page.evaluate(async () => {
       await room.startAudio();
@@ -818,6 +835,8 @@ async function run() {
     await muteAll.click();
     await b.page.waitForFunction(() => room.remoteParticipants.values().next().value.isMicrophoneEnabled);
     await a.page.waitForFunction(() => [...audioElements.values()].some(({ media }) => media.volume > 0));
+    await sound(a.page, 'mic-unmute', soundsBeforeSilencing[1] + 1);
+    assert.deepEqual(await microphoneSounds(a.page), soundsBeforeSilencing.map((count) => count + 1));
     await a.page.locator('#toggle-mic').click();
     await muteAll.click();
     await muteAll.click();
@@ -1037,6 +1056,12 @@ async function run() {
     await b.page.locator('#nav-settings').click();
     await b.page.locator('#settings-nav-audio').click();
     await b.page.locator('#call-sounds-enabled').uncheck();
+    const disabledCues = await microphoneSounds(b.page);
+    await b.page.evaluate(() => {
+      const outputToggle = document.getElementById('toggle-output-audio');
+      outputToggle.click();
+      outputToggle.click();
+    });
     await b.page.locator('#nav-chats').click();
     await shareTestScreen(a, false);
     await sound(a.page, 'screen-share');
@@ -1047,6 +1072,7 @@ async function run() {
     await soundStopped(a.page, 'screen-share');
     assert.equal(await a.page.evaluate(() => window.qaCallSounds.get('screen-share').count), 1);
     assert.equal(await b.page.evaluate(() => window.qaCallSounds.has('screen-share')), false);
+    assert.deepEqual(await microphoneSounds(b.page), disabledCues);
     await a.page.locator('#share-screen').click();
     await b.page.locator('#screen-video').waitFor({ state: 'hidden' });
     await participants(2, a.page, b.page);

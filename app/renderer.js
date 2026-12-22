@@ -764,7 +764,7 @@ voiceElement('toggle-mic').addEventListener('click', () => {
     const isMuted = instance ? !instance.localParticipant.isMicrophoneEnabled : !wasMuted;
     if (isMuted === wasMuted) return;
     microphoneMuted = isMuted;
-    callSounds.microphone(isMuted);
+    callSounds.controlMuted(isMuted);
   });
 });
 function toggleNoiseSuppression() {
@@ -786,13 +786,17 @@ voiceElement('toggle-output-audio').addEventListener('click', () => {
   outputMuted = !outputMuted;
   for (const audio of audioElements.values()) updateRemoteAudioVolume(audio);
   renderAudioControls();
+  callSounds.controlMuted(outputMuted);
   toast(outputMuted ? l('Áudio recebido silenciado.') : l('Áudio recebido reativado.'));
 });
 voiceElement('toggle-call-silence').addEventListener('click', () => {
   void updateCallAudio(async (instance) => {
     if (callSilence) {
       if (instance && callSilence.restoreMicrophone) await turnOnMicrophone(instance);
-      if (room === instance && !leavingRoom) setCallSilence(undefined);
+      if (room === instance && !leavingRoom) {
+        setCallSilence(undefined);
+        callSounds.controlMuted(false);
+      }
       return;
     }
     const restoreMicrophone = instance?.localParticipant.isMicrophoneEnabled ?? !microphoneMuted;
@@ -803,6 +807,7 @@ voiceElement('toggle-call-silence').addEventListener('click', () => {
       if (room === instance) setCallSilence(undefined);
       throw error;
     }
+    if (room === instance && !leavingRoom) callSounds.controlMuted(true);
   });
 });
 
