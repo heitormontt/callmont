@@ -105,6 +105,10 @@
 .chat-scroll ol { list-style: none; padding: 0; }
 #chat-older { display: block; margin: 0 auto 8px; }
 .chat-message { display: grid; grid-template-columns: 1fr; gap: 3px; justify-items: start; margin-block: 0 12px; }
+#chat-messages > .chat-message {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 56px;
+}
 .chat-message[data-own="true"] { justify-items: end; }
 .chat-message[data-kind="call"] { justify-items: center; }
 .chat-message[data-kind="call"] .chat-body { background: transparent; color: var(--muted); }

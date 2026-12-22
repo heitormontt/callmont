@@ -9,8 +9,11 @@ const chats = (() => {
   let thread;
   let history = [];
   let historyThrough = 0;
+  let historyRevision;
   let formerAuthors = new Map();
   let scrollPosition;
+  let historyRowsValid = true;
+  let headerAvatar;
   let more = false;
   let selecting = 0;
   let readThrough = 0;
@@ -31,6 +34,7 @@ const chats = (() => {
   let watchError = '';
   let sharing = false;
   let viewingVoice = false;
+  let windowVisible = true;
   let filePicker;
   const dismissedCalls = new Set();
   const endedCalls = new Set();
@@ -39,7 +43,10 @@ const chats = (() => {
   const drafts = new Map();
   const draftAttachments = new Map();
   const threadCache = new Map();
+  const openingThreads = new Map();
   const outbox = new Map();
+  const outboxRows = new Map();
+  const maxCachedRows = 600;
   const previewTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
   const previews = new WeakMap();
   const previewObserver = new IntersectionObserver((entries) => {
@@ -80,6 +87,7 @@ const chats = (() => {
     leftGroupCalls.clear();
     history = [];
     historyThrough = 0;
+    historyRevision = undefined;
     formerAuthors.clear();
     scrollPosition = undefined;
     list = [];
@@ -89,6 +97,10 @@ const chats = (() => {
     joining = false;
     watchError = '';
     outbox.clear();
+    outboxRows.clear();
+    openingThreads.clear();
+    $('chat-messages').replaceChildren();
+    $('chat-outbox').replaceChildren();
     drafts.clear();
     draftAttachments.clear();
     filePicker = undefined;
@@ -187,11 +199,9 @@ const chats = (() => {
     renderVoiceDock();
   }
 
-  function updateChatSelection() {
-    for (const button of $('chat-list').querySelectorAll('button[data-chat]')) {
-      if (button.dataset.chat === selected) button.setAttribute('aria-current', 'true');
-      else button.removeAttribute('aria-current');
-    }
+  function updateChatSelection(previous) {
+    chatRows.get(previous)?.item.firstElementChild.removeAttribute('aria-current');
+    chatRows.get(selected)?.item.firstElementChild.setAttribute('aria-current', 'true');
   }
 
   function renderHeader() {
@@ -202,8 +212,12 @@ const chats = (() => {
     const size = thread.members.length;
     locale.setText($('chat-subtitle'), group ? l(size === 1 ? '{count} participante' : '{count} participantes', { count: size })
       : peer ? '@' + peer.handle : '');
-    if (group) avatar($('chat-avatar'), '', thread.photo, 'friends');
-    else avatar($('chat-avatar'), peer?.name, peer?.photo);
+    const name = group ? '' : peer?.name;
+    const photo = group ? thread.photo : peer?.photo;
+    if (!headerAvatar || headerAvatar.group !== group || headerAvatar.name !== name || headerAvatar.photo !== photo) {
+      avatar($('chat-avatar'), name, photo, group ? 'friends' : 'person');
+      headerAvatar = { group, name, photo };
+    }
     callVoice.updateParticipants(thread);
     $('chat-group').hidden = !group;
     const leavingThisCall = callVoice.leaving(thread.id);
@@ -295,26 +309,25 @@ const chats = (() => {
   function showImagePreview(image, file) {
     const url = URL.createObjectURL(file);
     image.src = url;
-    void image.decode().then(() => {
-      if (!image.isConnected) return;
+    return image.decode().then(() => {
       const scroll = $('chat-scroll');
-      const pinned = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 6;
+      const pinned = image.isConnected && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 6;
       image.hidden = false;
       if (pinned) bottom();
     }, () => {}).finally(() => URL.revokeObjectURL(url));
   }
 
-  async function loadImagePreview(card, { id, seq, image, mime }) {
-    if (!card.isConnected || id !== selected) return;
+  async function loadImagePreview(card, preview) {
+    const { id, seq, image, mime } = preview;
+    if (!card.isConnected || id !== selected || !image.hidden || preview.loading) return;
     const current = session;
+    preview.loading = true;
     try {
       const { bytes } = await account('chatAttachment', { id, seq });
-      if (current === session && id === selected && card.isConnected) {
-        showImagePreview(image, new Blob([bytes], { type: mime }));
-      }
+      if (current === session) await showImagePreview(image, new Blob([bytes], { type: mime }));
     } catch (error) {
       if (error.code === 'SESSION_EXPIRED' && current === session) problem(error);
-    }
+    } finally { preview.loading = false; }
   }
 
   function attachmentRow(entry, pending) {
@@ -405,13 +418,28 @@ const chats = (() => {
 
   function renderOutbox() {
     if (!thread) return;
-    $('chat-outbox').replaceChildren(...[...outbox.values()]
-      .filter((entry) => entry.id === selected && !entry.confirmed).map((entry) => messageRow(entry, true)));
-    $('chat-thread-empty').hidden = Boolean(history.length || $('chat-outbox').children.length);
+    const container = $('chat-outbox');
+    for (const [id, row] of outboxRows) {
+      const entry = outbox.get(id);
+      if (entry?.id === selected && !entry.confirmed) continue;
+      row.element.remove();
+      outboxRows.delete(id);
+    }
+    for (const entry of outbox.values()) {
+      if (entry.id !== selected || entry.confirmed) continue;
+      const row = outboxRows.get(entry.clientId);
+      if (row && row.error === entry.error) continue;
+      const element = messageRow(entry, true);
+      if (row) row.element.replaceWith(element);
+      else container.append(element);
+      outboxRows.set(entry.clientId, { element, error: entry.error });
+    }
+    $('chat-thread-empty').hidden = Boolean(history.length || outboxRows.size);
   }
 
   function appendMessages(entries) {
     const messages = $('chat-messages');
+    const tail = document.createDocumentFragment();
     for (const entry of entries) {
       if (entry.authorId === user.id) outbox.delete(entry.clientId);
       const index = entry.seq > (history.at(-1)?.seq ?? 0) ? -1 : history.findIndex(({ seq }) => seq >= entry.seq);
@@ -419,12 +447,14 @@ const chats = (() => {
       const row = messageRow(entry);
       if (index < 0) {
         history.push(entry);
-        messages.append(row);
+        tail.append(row);
       } else {
+        messages.append(tail);
         history.splice(index, 0, entry);
         messages.insertBefore(row, messages.children[index]);
       }
     }
+    messages.append(tail);
     renderOutbox();
   }
 
@@ -448,11 +478,29 @@ const chats = (() => {
     scrollPosition = undefined;
   }
 
+  function cacheThread(id, cached) {
+    threadCache.delete(id);
+    threadCache.set(id, cached);
+    if (threadCache.size > 8) threadCache.delete(threadCache.keys().next().value);
+    let available = maxCachedRows;
+    for (const entry of [...threadCache.values()].reverse()) {
+      const size = entry.rows?.childElementCount ?? 0;
+      if (size > available) entry.rows = undefined;
+      else available -= size;
+    }
+  }
+
   function rememberThread() {
     if (!thread) return;
     rememberScroll();
-    threadCache.set(selected, { thread, history, historyThrough, formerAuthors, more, scrollPosition });
-    if (threadCache.size > 8) threadCache.delete(threadCache.keys().next().value);
+    const cached = {
+      thread, history, historyThrough, revision: historyRevision, formerAuthors, more, scrollPosition, language: locale.current,
+    };
+    if (historyRowsValid && history.length <= maxCachedRows) {
+      cached.rows = document.createDocumentFragment();
+      cached.rows.append(...$('chat-messages').children);
+    }
+    cacheThread(selected, cached);
   }
 
   function markRead() {
@@ -460,6 +508,7 @@ const chats = (() => {
     const seq = historyThrough;
     if (page !== 'chats' || document.hidden || !document.hasFocus() || !thread ||
         !$('chat-text').getClientRects().length || !seq || seq <= readThrough) return;
+    if (list.find((entry) => entry.id === current)?.unread === 0) return;
     const selection = selecting;
     readThrough = seq;
     void account('readConversation', { id: current, seq }).catch(() => {
@@ -532,6 +581,7 @@ const chats = (() => {
     pendingOpen = undefined;
     setOpenStatus();
     selecting += 1;
+    const previous = selected;
     selected = thread = undefined;
     history = [];
     historyThrough = 0;
@@ -540,27 +590,34 @@ const chats = (() => {
     readThrough = 0;
     $('chat-input').value = '';
     previewObserver.disconnect();
+    $('chat-messages').replaceChildren();
+    $('chat-outbox').replaceChildren();
+    outboxRows.clear();
     clearComposer();
     setThreadVisible(false);
-    updateChatSelection();
+    updateChatSelection(previous);
     voiceChanged();
   }
 
   function selectThread(id) {
     rememberDraft();
-    rememberThread();
+    previewObserver.disconnect();
     threadCache.delete(id);
+    rememberThread();
     selecting += 1;
+    const previous = selected;
     selected = id;
-    updateChatSelection();
+    updateChatSelection(previous);
     thread = undefined;
+    historyRowsValid = true;
+    $('chat-outbox').replaceChildren();
+    outboxRows.clear();
     history = [];
     historyThrough = 0;
     formerAuthors = new Map();
     scrollPosition = undefined;
     readThrough = 0;
     $('chat-input').value = drafts.get(id) || '';
-    previewObserver.disconnect();
     clearComposer();
     $('chat-older').disabled = false;
     setOpenStatus();
@@ -572,11 +629,22 @@ const chats = (() => {
     thread = next;
     more = cached?.more ?? next.hasMore;
     historyThrough = cached?.historyThrough ?? next.messages.at(-1)?.seq ?? 0;
+    historyRevision = cached?.revision;
     formerAuthors = cached?.formerAuthors ?? new Map();
     rememberAuthors(next);
-    $('chat-messages').replaceChildren();
+    const messages = $('chat-messages');
     $('chat-older').hidden = !more;
-    appendMessages(cached?.history ?? next.messages);
+    if (cached?.rows && cached.language === locale.current) {
+      history = cached.history;
+      messages.replaceChildren(cached.rows);
+      for (const card of messages.querySelectorAll('.chat-attachment')) {
+        if (previews.get(card)?.image.hidden) previewObserver.observe(card);
+      }
+      renderOutbox();
+    } else {
+      messages.replaceChildren();
+      appendMessages(cached?.history ?? next.messages);
+    }
     const confirmed = [...outbox.values()].filter((entry) => entry.id === next.id && entry.confirmed);
     if (confirmed.length) appendMessages(confirmed.map((entry) => entry.confirmed));
     setThreadVisible(true, motion);
@@ -585,6 +653,15 @@ const chats = (() => {
     restoreScroll();
     if (focus && page === 'chats') $('chat-name').focus({ preventScroll: true });
     if (!cached) markRead();
+  }
+
+  function readInitialThread(id) {
+    if (openingThreads.has(id)) return openingThreads.get(id);
+    const request = account('conversation', { id }).finally(() => {
+      if (openingThreads.get(id) === request) openingThreads.delete(id);
+    });
+    openingThreads.set(id, request);
+    return request;
   }
 
   async function open(id, focus = false) {
@@ -596,19 +673,31 @@ const chats = (() => {
       const entry = list.find((item) => item.id === id);
       const next = entry ? { ...cached.thread, call: entry.call } : cached.thread;
       displayThread(next, focus, true, cached);
-      void updateThread();
+      // The conversation watcher invalidates this snapshot as soon as the server changes.
+      if (historyRevision && historyRevision === revision && !watchError) markRead();
+      else void updateThread();
       return;
     }
     const current = selecting;
     const observedRevision = revision;
+    const owner = session;
     pendingOpen = { selection: current };
     setOpenStatus(l('Carregando conversa…'));
     setThreadVisible(false, false);
     try {
-      const next = await account('conversation', { id });
-      if (current !== selecting) return;
+      const next = await readInitialThread(id);
+      if (current !== selecting) {
+        if (owner === session && id !== selected && !threadCache.has(id) && list.some((entry) => entry.id === id)) {
+          cacheThread(id, {
+            thread: next, history: next.messages, historyThrough: next.messages.at(-1)?.seq ?? 0,
+            revision: observedRevision, formerAuthors: new Map(), more: next.hasMore, scrollPosition: null,
+          });
+        }
+        return;
+      }
       setOpenStatus();
       displayThread(next, focus);
+      historyRevision = observedRevision;
       if (observedRevision !== revision) void updateThread();
     } catch (error) {
       if (current !== selecting) return;
@@ -631,17 +720,23 @@ const chats = (() => {
       let next;
       do {
         const observedDialing = dialing;
+        const observedRevision = revision;
         next = await account('conversation', { id, after: historyThrough });
         if (current !== selecting) return;
         preserveAcceptedCall(next, thread.call);
         const scroll = $('chat-scroll');
-        const nearBottom = scroll.clientHeight && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 55;
+        const nearBottom = next.messages.length && scroll.clientHeight && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 55;
+        historyRowsValid &&= next.members.length === thread.members.length && next.members.every((member, index) => {
+          const previous = thread.members[index];
+          return member.id === previous.id && member.name === previous.name && member.photo === previous.photo;
+        });
         thread = next;
         rememberAuthors(next);
         renderHeader();
         updateOutgoing(id, next.call, observedDialing);
-        appendMessages(next.messages);
+        if (next.messages.length) appendMessages(next.messages);
         historyThrough = next.messages.at(-1)?.seq ?? historyThrough;
+        historyRevision = observedRevision;
         if (nearBottom) bottom();
       } while (next.hasMore && next.messages.length);
       markRead();
@@ -666,13 +761,20 @@ const chats = (() => {
       const result = await account('conversation', { id: selected, before: history[0].seq });
       if (current !== selecting) return;
       const scroll = $('chat-scroll');
-      const height = scroll.scrollHeight;
+      const messages = $('chat-messages');
+      const edge = scroll.getBoundingClientRect().top;
+      let anchor = messages.firstElementChild;
+      while (anchor && anchor.getBoundingClientRect().bottom <= edge) anchor = anchor.nextElementSibling;
+      const top = anchor?.getBoundingClientRect().top;
       rememberAuthors(result);
       history.unshift(...result.messages);
-      $('chat-messages').prepend(...result.messages.map((entry) => messageRow(entry)));
+      messages.prepend(...result.messages.map((entry) => messageRow(entry)));
       more = result.hasMore;
       button.hidden = !more;
-      scroll.scrollTop += scroll.scrollHeight - height;
+      if (anchor) {
+        const shift = anchor.getBoundingClientRect().top - top;
+        scroll.scrollTop += shift;
+      }
     } catch (error) { if (current === selecting) problem(error); }
     finally { if (current === selecting) button.disabled = false; }
   }
@@ -680,8 +782,10 @@ const chats = (() => {
   async function send(entry) {
     const current = session;
     entry.error = '';
-    renderOutbox();
-    if (entry.id === selected) bottom();
+    if (entry.id === selected) {
+      renderOutbox();
+      bottom();
+    }
     try {
       const { id, clientId, text, attachment } = entry;
       const { message: saved } = await account('sendMessage', {
@@ -700,7 +804,7 @@ const chats = (() => {
     } catch (error) {
       if (current !== session || !outbox.has(entry.clientId)) return;
       entry.error = locale.error(error);
-      renderOutbox();
+      if (entry.id === selected) renderOutbox();
       if (error.code === 'SESSION_EXPIRED') problem(error);
     }
   }
@@ -903,7 +1007,7 @@ const chats = (() => {
       update();
       if (wasVisible && scroll.clientHeight > 0) scroll.scrollTop = pinned ? scroll.scrollHeight : scrollTop;
     };
-    if (reducedViewMotion.matches || document.hidden || !document.startViewTransition) {
+    if (!windowVisible || reducedViewMotion.matches || document.hidden || !document.startViewTransition) {
       apply();
       return;
     }
@@ -911,6 +1015,7 @@ const chats = (() => {
     const types = ['call-view', type, inline ? 'call-inline' : 'call-switch'];
     if (inline && pinned) types.push('call-history-bottom');
     const transition = document.startViewTransition({ types, update: apply });
+    void transition.ready.catch(() => {});
     const onMotionChange = ({ matches }) => { if (matches) transition.skipTransition(); };
     reducedViewMotion.addEventListener('change', onMotionChange);
     const cleanup = () => reducedViewMotion.removeEventListener('change', onMotionChange);
@@ -1261,7 +1366,12 @@ const chats = (() => {
     locale.setText(event.currentTarget, expanded ? l('Ver chat') : l('Ampliar'));
     animateView($(expanded ? 'stage' : 'chat-text'), 0);
   });
-  $('chat-back').addEventListener('click', () => { unselect(); $('chat-list').querySelector('button')?.focus(); });
+  $('chat-back').addEventListener('click', () => {
+    previewObserver.disconnect();
+    rememberThread();
+    unselect();
+    $('chat-list').querySelector('button')?.focus();
+  });
   $('chat-call').addEventListener('click', primaryCall);
   $('chat-call-cancel').addEventListener('click', () => void respondToCall(thread, 'cancel').catch(problem));
   $('chat-ring-accept').addEventListener('click', () => void answerIncoming(incoming, 'accept'));
@@ -1286,27 +1396,32 @@ const chats = (() => {
     clearComposer();
     $('chat-input').focus();
   });
-  for (const emoji of [
-    '😀', '😊', '😂', '🤣', '😍', '🥰', '😎', '🤔',
-    '😅', '😮', '😭', '😢', '😡', '😴', '🙃', '😉',
-    '👍', '👎', '👏', '🙌', '🙏', '🤝', '💪', '✌️',
-    '❤️', '💙', '🔥', '✨', '🎉', '💯', '✅', '👀',
-  ]) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'button quiet';
-    button.textContent = emoji;
-    button.addEventListener('click', () => {
-      const input = $('chat-input');
-      const start = input.selectionStart;
-      const end = input.selectionEnd;
-      if (input.value.length - (end - start) + emoji.length > input.maxLength) return;
-      input.setRangeText(emoji, start, end, 'end');
-      $('chat-emoji-picker').hidePopover();
-      input.focus();
-    });
-    $('chat-emoji-picker').append(button);
-  }
+  $('chat-emoji-picker').addEventListener('beforetoggle', function buildPicker(event) {
+    if (event.newState !== 'open') return;
+    const picker = event.currentTarget;
+    picker.removeEventListener('beforetoggle', buildPicker);
+    for (const emoji of [
+      '😀', '😊', '😂', '🤣', '😍', '🥰', '😎', '🤔',
+      '😅', '😮', '😭', '😢', '😡', '😴', '🙃', '😉',
+      '👍', '👎', '👏', '🙌', '🙏', '🤝', '💪', '✌️',
+      '❤️', '💙', '🔥', '✨', '🎉', '💯', '✅', '👀',
+    ]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button quiet';
+      button.textContent = emoji;
+      button.addEventListener('click', () => {
+        const input = $('chat-input');
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        if (input.value.length - (end - start) + emoji.length > input.maxLength) return;
+        input.setRangeText(emoji, start, end, 'end');
+        $('chat-emoji-picker').hidePopover();
+        input.focus();
+      });
+      picker.append(button);
+    }
+  });
   $('chat-compose').addEventListener('submit', (event) => {
     event.preventDefault();
     const input = $('chat-input');
@@ -1326,6 +1441,11 @@ const chats = (() => {
   });
   window.addEventListener('focus', markRead);
   document.addEventListener('visibilitychange', markRead);
+  window.callmont.onWindowVisibility((visible) => {
+    windowVisible = visible;
+    if (visible) return;
+    for (const cached of threadCache.values()) cached.rows = undefined;
+  });
 
   return {
     reset,

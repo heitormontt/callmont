@@ -28,6 +28,7 @@ async function run() {
   let threadDelay = 0;
   let threadRequests = 0;
   let holdReadReceipt;
+  let holdProfile;
   server.off('request', handle);
   server.on('request', async (request, response) => {
     const pathname = new URL(request.url, 'http://localhost').pathname;
@@ -52,6 +53,12 @@ async function run() {
       holdReadReceipt = undefined;
       receipt.started();
       await receipt.wait;
+    }
+    if (holdProfile && request.method === 'PATCH' && pathname === '/v1/profile') {
+      const held = holdProfile;
+      holdProfile = undefined;
+      held.started();
+      await held.wait;
     }
     const isThreadRead = request.method === 'GET' && /^\/v1\/conversations\/[0-9a-f-]+$/.test(pathname);
     if (isThreadRead) {
@@ -237,6 +244,7 @@ async function run() {
 
     for (let number = 1; number <= 22; number++) await send(id, 'Linha para rolagem ' + number, b.token);
     await page.locator('#chat-messages').getByText('Linha para rolagem 22', { exact: true }).waitFor();
+    await page.locator('#chat-messages').evaluate((list) => { window.qaFirstMessage = list.firstElementChild; });
     const draft = 'Rascunho preservado ao navegar';
     await page.locator('#chat-input').fill(draft);
     const scroll = page.locator('#chat-scroll');
@@ -250,6 +258,8 @@ async function run() {
     assert.equal(await scroll.evaluate((element) => element.scrollTop), position);
     await group.evaluate((button) => button.click());
     await page.locator('#chat-messages').getByText('Mensagem no grupo', { exact: true }).waitFor();
+    await send(id, 'Histórico atualizado enquanto a outra conversa estava aberta', b.token);
+    await chat.getByText('Histórico atualizado enquanto a outra conversa estava aberta').waitFor();
     const cachedRead = Promise.withResolvers();
     const resumeRead = Promise.withResolvers();
     const cachedDelivered = Promise.withResolvers();
@@ -258,6 +268,8 @@ async function run() {
       await chat.evaluate((button) => button.click());
       await page.locator('#chat-messages').getByText('Linha para rolagem 22', { exact: true }).waitFor();
       assert.equal(await page.locator('#chat-input').inputValue(), draft);
+      assert(await page.locator('#chat-messages').evaluate((list) => list.firstElementChild === window.qaFirstMessage),
+        'O histórico já montado deve ser reinserido sem recriar as linhas.');
       assert.equal(await scroll.evaluate((element) => element.scrollTop), position);
       await Promise.race([cachedRead.promise, wait(5000, undefined, { ref: false }).then(() => { throw new Error('O cache não foi revalidado.'); })]);
       await send(id, 'Mensagem recebida durante a revalidação', b.token);
@@ -286,6 +298,24 @@ async function run() {
       resumeReceipt.resolve();
       await receipt;
     }
+    const profileStarted = Promise.withResolvers();
+    const resumeProfile = Promise.withResolvers();
+    holdProfile = { started: profileStarted.resolve, wait: resumeProfile.promise };
+    const saveProfile = page.evaluate((name) => account('profile', { name }), ana.name);
+    void saveProfile.catch(() => {});
+    try {
+      await Promise.race([profileStarted.promise, wait(5000, undefined, { ref: false }).then(() => {
+        throw new Error('A gravação de perfil não começou.');
+      })]);
+      const history = page.evaluate((id) => account('conversation', { id }), id);
+      const result = await Promise.race([history, wait(1500, undefined, { ref: false })]);
+      assert.equal(result?.id, id, 'Abrir um histórico não deve aguardar uma gravação de perfil independente.');
+    } finally {
+      holdProfile = undefined;
+      resumeProfile.resolve();
+      await saveProfile;
+    }
+
     const oldRequest = Promise.withResolvers();
     const oldResponse = Promise.withResolvers();
     holdConnections = { started: oldRequest.resolve, wait: oldResponse.promise };

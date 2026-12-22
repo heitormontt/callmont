@@ -22,6 +22,7 @@ let selectedFriend;
 let searchResult;
 let registerPhoto = null;
 let connectionsRefresh;
+let connectionsRefreshTimer;
 let connectionsError = '';
 
 async function account(operation, data) {
@@ -177,6 +178,7 @@ function transitionAuth(type, update) {
     },
   });
   authTransition = transition;
+  void transition.ready.catch(() => {});
   const clear = () => {
     if (authTransition === transition) authTransition = undefined;
   };
@@ -201,6 +203,8 @@ function showAuth({ profile: savedProfile, error, reconnect = false } = {}) {
   connectionsVersion = '';
   connectionsUpdatedAt = -Infinity;
   connectionsRefresh = undefined;
+  clearTimeout(connectionsRefreshTimer);
+  connectionsRefreshTimer = undefined;
   connectionsError = '';
   selectedFriend = undefined;
   settings.leave();
@@ -395,7 +399,7 @@ function setPage(next, motion = true) {
   }
   message('social-status');
   $('add-friend').setAttribute('aria-expanded', String(friends && !$('friend-search').hidden));
-  chats.voiceChanged();
+  if (callVoice.state()) chats.voiceChanged();
   if (page === 'chats') chats.view();
   if (changed && motion) {
     const workspace = $('workspace');
@@ -509,7 +513,16 @@ function refreshConnections({ report = true, fresh = false, maxAge = 0 } = {}) {
     connectionsRefresh.report ||= report;
     return connectionsRefresh.result;
   }
-  if (!fresh && performance.now() - connectionsUpdatedAt < maxAge) return;
+  const untilStale = maxAge - (performance.now() - connectionsUpdatedAt);
+  if (!fresh && untilStale > 0) {
+    connectionsRefreshTimer ??= setTimeout(() => {
+      connectionsRefreshTimer = undefined;
+      if (page === 'friends' || page === 'requests') void refreshConnections({ report });
+    }, untilStale);
+    return;
+  }
+  clearTimeout(connectionsRefreshTimer);
+  connectionsRefreshTimer = undefined;
   const current = { report };
   connectionsRefresh = current;
   renderConnectionsLoading();

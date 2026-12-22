@@ -168,7 +168,7 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         return withSession(endpoint, { method: 'PATCH', data: { name, handle, photo } });
       }
       case 'connections':
-        return withSession('/v1/connections');
+        return withSession('/v1/connections', undefined, expected);
       case 'openDirectConversation':
         return withSession('/v1/conversations/direct', { method: 'POST', data: { friendId: data.friendId } });
       case 'createGroup':
@@ -183,7 +183,7 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         const query = new URLSearchParams();
         if (data.before !== undefined) query.set('before', data.before);
         if (data.after !== undefined) query.set('after', data.after);
-        return withSession(conversation + '?' + query);
+        return withSession(conversation + '?' + query, undefined, expected);
       }
       case 'sendMessage':
         return withSession(conversation + '/messages', {
@@ -196,14 +196,14 @@ function createAccountsClient(file, configuredServer = hostedServer) {
           attachment: true, timeout: 60_000,
         }, expected);
       case 'readConversation':
-        return withSession(conversation + '/read', { method: 'POST', data: { seq: data.seq } });
+        return withSession(conversation + '/read', { method: 'POST', data: { seq: data.seq } }, expected);
       case 'conversationCall':
         return withSession(conversation + '/calls', {
           method: 'POST', data: { action: data.action, callId: data.callId, lease: data.lease },
           timeout: expected && data.action === 'leave' ? 2500 : undefined,
         }, expected);
       case 'search':
-        return withSession('/v1/people?handle=' + encodeURIComponent(data.handle));
+        return withSession('/v1/people?handle=' + encodeURIComponent(data.handle), undefined, expected);
       case 'add':
         return withSession('/v1/requests', { method: 'POST', data: { id: data.id } });
       case 'respond':
@@ -216,9 +216,9 @@ function createAccountsClient(file, configuredServer = hostedServer) {
   const run = (operation, data = {}, expected) => {
     if (operation === 'conversations') {
       const since = encodeURIComponent(data.since || '');
-      return withSession('/v1/conversations?since=' + since, { timeout: 23000 });
+      return run.session().then((origin) => withSession('/v1/conversations?since=' + since, { timeout: 23000 }, origin));
     }
-    if (operation === 'chatAttachment') {
+    if (concurrentOperations.has(operation) || operation === 'chatAttachment') {
       return (expected ? Promise.resolve(expected) : run.session()).then((origin) => execute(operation, data, origin));
     }
     if (operation === 'sendMessage') {
@@ -236,8 +236,7 @@ function createAccountsClient(file, configuredServer = hostedServer) {
       return execute(operation, data, expected);
     }
     const result = queue.then(() => execute(operation, data, expected));
-    // Read receipts only advance the server cursor, so they can run without blocking other operations.
-    if (!concurrentOperations.has(operation)) queue = result.catch(() => {});
+    queue = result.catch(() => {});
     if (sessionOperations.has(operation)) {
       sessionQueue = queue;
       messageQueues.clear();
