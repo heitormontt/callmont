@@ -25,5 +25,6 @@ contextBridge.exposeInMainWorld('callmont', {
   openChatCall: (data) => call('rooms:open-chat', data),
   showCallAlert: (incoming) => call('rooms:alert', incoming),
   dismissCallAlert: (callId) => call('rooms:dismiss-alert', callId),
+  onWindowVisibility: (listener) => ipcRenderer.on('window:visibility', (_event, visible) => listener(visible)),
   onCallAlertAnswer: (listener) => ipcRenderer.on('rooms:alert-answer', (_event, answer) => listener(answer)),
 });

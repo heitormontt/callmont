@@ -15,6 +15,11 @@ function startBrandSignal(canvas, {
   if (!context) return;
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const angles = Array.from({ length: samples + 1 }, (_, index) => {
+    const angle = index / samples * Math.PI * 2;
+    return { cosine: Math.cos(angle), sine: Math.sin(angle), lobeCosine: Math.cos(angle * 3), lobeSine: Math.sin(angle * 3) };
+  });
+  let windowVisible = true;
   let width = 0;
   let height = 0;
   let ink;
@@ -36,20 +41,22 @@ function startBrandSignal(canvas, {
       const spread = extent * (.12 + progress * .83);
       const centerX = originX + spread * .27 * stretch;
       const centerY = originY - spread * .1;
-      const pulse = Math.sin(progress * Math.PI);
+      const phase = progress * Math.PI;
+      const pulse = Math.sin(phase);
+      const phaseCosine = Math.cos(phase);
       const accent = index % 3 === 1;
       const opacity = pulse * (accent ? .67 : .37) * intensity;
       context.beginPath();
 
       // The front opens toward the right as it travels, following the mark's voice waves.
-      for (let sample = 0; sample <= samples; sample += 1) {
-        const angle = sample / samples * Math.PI * 2;
-        const lobe = Math.sin(angle * 3 + progress * Math.PI) * spread * .045;
-        const horizontal = Math.cos(angle) * (spread * 1.17 + lobe) * stretch;
-        const vertical = Math.sin(angle) * (spread * .78 + lobe);
+      for (let index = 0; index < angles.length; index += 1) {
+        const { cosine, sine, lobeSine, lobeCosine } = angles[index];
+        const lobe = (lobeSine * phaseCosine + lobeCosine * pulse) * spread * .045;
+        const horizontal = cosine * (spread * 1.17 + lobe) * stretch;
+        const vertical = sine * (spread * .78 + lobe);
         const x = centerX + horizontal;
         const y = centerY + vertical - horizontal * .17;
-        if (sample === 0) context.moveTo(x, y);
+        if (index === 0) context.moveTo(x, y);
         else context.lineTo(x, y);
       }
       context.closePath();
@@ -65,7 +72,15 @@ function startBrandSignal(canvas, {
     context.globalAlpha = 1;
   }
 
+  function canAnimate() {
+    return windowVisible && visible && !document.hidden && !reducedMotion.matches && width > 0;
+  }
+
   function animate(now) {
+    if (!canAnimate()) {
+      frameId = 0;
+      return;
+    }
     if (lastPaint === undefined || now - lastPaint >= 1000 / 30) {
       if (lastPaint !== undefined) signalTime += Math.min(now - lastPaint, 60);
       lastPaint = now;
@@ -75,7 +90,7 @@ function startBrandSignal(canvas, {
   }
 
   function syncMotion() {
-    const shouldAnimate = visible && !document.hidden && !reducedMotion.matches && width > 0;
+    const shouldAnimate = canAnimate();
     if (shouldAnimate && !frameId) {
       lastPaint = undefined;
       frameId = requestAnimationFrame(animate);
@@ -109,6 +124,10 @@ function startBrandSignal(canvas, {
     syncMotion();
   }).observe(canvas);
   document.addEventListener('visibilitychange', syncMotion);
+  window.callmont?.onWindowVisibility((shown) => {
+    windowVisible = shown;
+    syncMotion();
+  });
   reducedMotion.addEventListener('change', syncMotion);
   resize();
 }

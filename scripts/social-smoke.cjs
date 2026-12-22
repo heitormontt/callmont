@@ -447,6 +447,7 @@ async function run() {
     assert.match(await compactProfile.evaluate((panel) => getComputedStyle(panel).backdropFilter), /blur\(7px\)/);
     assert(await bia.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const reducedFrame = await bia.page.locator('#workspace-signal').evaluate(async (canvas) => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const frame = canvas.toDataURL();
       await new Promise((resolve) => setTimeout(resolve, 220));
       return frame === canvas.toDataURL();

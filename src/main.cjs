@@ -220,6 +220,14 @@ function createWindow() {
       autoplayPolicy: 'no-user-gesture-required', spellcheck: false,
     },
   });
+  const owner = window;
+  for (const event of ['show', 'hide', 'minimize', 'restore']) {
+    owner.on(event, () => {
+      if (!owner.webContents.isDestroyed()) {
+        owner.webContents.send('window:visibility', owner.isVisible() && !owner.isMinimized());
+      }
+    });
+  }
   window.setMenu(null);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
