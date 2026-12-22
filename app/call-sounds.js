@@ -7,6 +7,7 @@ const callSounds = (() => {
   let ringing;
   let output = 'default';
   let lastPeerCue = -Infinity;
+  let capturingSystemAudio = false;
 
   function clip(name) {
     if (!clips.has(name)) {
@@ -60,6 +61,18 @@ const callSounds = (() => {
       if (ringing) stop('ring');
       ringing = id ? { name, id, repeat } : undefined;
       playRing();
+    },
+    microphone(muted) {
+      if (capturingSystemAudio) return;
+      stop(muted ? 'mic-unmute' : 'mic-mute');
+      play(muted ? 'mic-mute' : 'mic-unmute', .32);
+    },
+    setSystemAudioCapture(active) {
+      capturingSystemAudio = active;
+      if (active) {
+        stop('mic-mute');
+        stop('mic-unmute');
+      }
     },
     cue(name, peer = false) {
       if (!enabled) return;

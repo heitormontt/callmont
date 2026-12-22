@@ -733,16 +733,16 @@ voiceElement('leave-room').addEventListener('click', () => void leave(undefined,
 voiceElement('toggle-mic').addEventListener('click', () => {
   if (callSilence) return;
   void updateCallAudio(async (instance) => {
-    if (!instance) {
-      microphoneMuted = !microphoneMuted;
-      return;
+    const wasMuted = instance ? !instance.localParticipant.isMicrophoneEnabled : microphoneMuted;
+    if (instance) {
+      if (wasMuted) await turnOnMicrophone(instance);
+      else await instance.localParticipant.setMicrophoneEnabled(false);
+      if (room !== instance || leavingRoom) return;
     }
-    const mute = instance.localParticipant.isMicrophoneEnabled;
-    if (mute) await instance.localParticipant.setMicrophoneEnabled(false);
-    else await turnOnMicrophone(instance);
-    if (room !== instance || leavingRoom) return;
-    const isMuted = !instance.localParticipant.isMicrophoneEnabled;
-    if (isMuted === mute) microphoneMuted = isMuted;
+    const isMuted = instance ? !instance.localParticipant.isMicrophoneEnabled : !wasMuted;
+    if (isMuted === wasMuted) return;
+    microphoneMuted = isMuted;
+    callSounds.microphone(isMuted);
   });
 });
 function toggleNoiseSuppression() {
@@ -1132,6 +1132,7 @@ async function stopShare(instance = room) {
   share = undefined;
   if (current) {
     for (const track of current.getTracks()) track.stop();
+    callSounds.setSystemAudioCapture(false);
     if (instance) await Promise.allSettled(current.getTracks().map(
       (track) => instance.localParticipant.unpublishTrack(track, false),
     ));
@@ -1177,14 +1178,17 @@ async function startShare() {
   const { width } = profiles[height];
   const maxFramerate = priority === 'motion' ? 60 : 30;
   const wantsAudio = Boolean(source.audioMode && voiceElement('share-audio').checked);
+  const capturesSystemAudio = wantsAudio && source.audioMode === 'system';
   let media;
   try {
+    // Windows loopback captures local playback along with the rest of the system mix.
+    if (capturesSystemAudio) callSounds.setSystemAudioCapture(true);
     await api.selectSource({ id: source.id, audio: wantsAudio });
     media = await navigator.mediaDevices.getDisplayMedia({
       video: { width: { ideal: width, max: width }, height: { ideal: height, max: height },
         frameRate: { ideal: maxFramerate, max: maxFramerate } },
       audio: wantsAudio ? { echoCancellation: false, autoGainControl: false, noiseSuppression: false } : false,
-      systemAudio: wantsAudio && source.screen ? 'include' : 'exclude',
+      systemAudio: capturesSystemAudio ? 'include' : 'exclude',
       windowAudio: wantsAudio && !source.screen ? 'window' : 'exclude',
     });
     if (room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
@@ -1238,6 +1242,7 @@ async function startShare() {
     }
     voiceMessage('capture-error', error.message ? locale.error(error) : l('Não foi possível iniciar a transmissão.'));
   } finally {
+    if (capturesSystemAudio && !share) callSounds.setSystemAudioCapture(false);
     busyShare = false;
     voiceElement('start-capture').disabled = !selectedSource;
     updateShareButton();
