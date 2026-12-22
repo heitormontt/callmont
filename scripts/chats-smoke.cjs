@@ -855,6 +855,12 @@ async function run() {
     await sound(c.page, 'screen-share');
     assert.equal(await a.page.evaluate(() => window.qaCallSounds.has('screen-share')), false);
     assert.equal(await b.page.evaluate(() => window.qaCallSounds.has('screen-share')), false);
+    await a.page.locator('#nav-settings').click();
+    await a.page.locator('#settings-nav-audio').click();
+    await a.page.locator('#test-microphone').click();
+    await a.page.locator('#mic-test-note').getByText('O retorno de voz está pausado durante o compartilhamento do áudio do sistema.').waitFor();
+    assert(await a.page.locator('#mic-test-playback').evaluate((audio) => audio.paused && !audio.srcObject));
+    await a.page.locator('#nav-chats').click();
     await b.page.waitForFunction(async () => {
       const audio = [...audioElements.values()].find(({ source }) => source === 'screen_share_audio');
       const report = await audio?.track.getRTCStatsReport();

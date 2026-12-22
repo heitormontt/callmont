@@ -857,16 +857,21 @@ async function switchMicrophone(instance, deviceId) {
 
 async function applyOutput(deviceId) {
   const media = [...audioElements.values()].map((audio) => audio.media);
-  const probe = document.createElement('audio');
+  const playback = voiceElement('mic-test-playback');
   requestedSink = deviceId;
   renderAudioControls();
   try {
-    await probe.setSinkId(deviceId);
-    await Promise.all(media.map((audio) => audio.setSinkId(deviceId)));
+    await playback.setSinkId(deviceId);
+    const changes = await Promise.allSettled(media.map((audio) => audio.setSinkId(deviceId)));
+    const failed = changes.find((change) => change.status === 'rejected');
+    if (failed) throw failed.reason;
     outputSink = deviceId;
     callSounds.setOutput(deviceId);
   } catch (error) {
-    await Promise.allSettled([...audioElements.values()].map((audio) => audio.media.setSinkId(outputSink)));
+    await Promise.allSettled([
+      playback.setSinkId(outputSink),
+      ...[...audioElements.values()].map((audio) => audio.media.setSinkId(outputSink)),
+    ]);
     throw error;
   } finally { requestedSink = undefined; renderAudioControls(); }
 }
@@ -940,6 +945,8 @@ const voiceSettings = (() => {
   const sensitivity = voiceElement('mic-sensitivity');
   const level = voiceElement('mic-level');
   const testButton = voiceElement('test-microphone');
+  const playback = voiceElement('mic-test-playback');
+  playback.volume = .35;
 
   function showSensitivity() {
     locale.setText(voiceElement('mic-sensitivity-value'), () => locale.number(microphoneSensitivity() / 100, { style: 'percent' }));
@@ -949,6 +956,9 @@ const voiceSettings = (() => {
     const current = test;
     test = undefined;
     clearInterval(current?.timer);
+    playback.pause();
+    playback.srcObject = null;
+    current?.playbackStream?.getTracks().forEach((track) => track.stop());
     current?.source?.disconnect();
     if (current?.context) void current.context.close().catch(() => {});
     current?.stream?.getTracks().forEach((track) => track.stop());
@@ -981,11 +991,36 @@ const voiceSettings = (() => {
       current.source = current.context.createMediaStreamSource(new MediaStream([track]));
       const analyser = current.context.createAnalyser();
       analyser.fftSize = 512;
-      current.source.connect(analyser);
+      const gain = current.context.createGain();
+      if (!processor) {
+        current.gain = gain;
+        gain.gain.value = microphoneSensitivity() / 100;
+      }
+      current.source.connect(gain).connect(analyser);
       await current.context.resume();
       if (test !== current) return;
+
+      // Windows system-audio capture would send the local test playback to the call.
+      const monitoring = !share?.getAudioTracks().length || selectedSource?.audioMode !== 'system';
+      if (monitoring) {
+        try {
+          await playback.setSinkId(requestedSink || outputSink);
+          if (test !== current) return;
+          const destination = current.context.createMediaStreamDestination();
+          analyser.connect(destination);
+          current.playbackStream = destination.stream;
+          playback.srcObject = current.playbackStream;
+          await playback.play();
+        } catch {
+          if (test === current) stopTest(l('Não foi possível reproduzir sua voz. Confira a saída de áudio.'));
+          return;
+        }
+        if (test !== current) return;
+      }
       const samples = new Float32Array(analyser.fftSize);
-      voiceMessage('mic-test-note', l('Fale para verificar o nível do microfone.'));
+      voiceMessage('mic-test-note', monitoring
+        ? l('Fale para ouvir sua voz na saída selecionada.')
+        : l('O retorno de voz está pausado durante o compartilhamento do áudio do sistema.'));
       current.timer = setInterval(() => {
         if (track.readyState !== 'live' || (currentTrack && (!room || !currentTrack.mediaStreamTrack.enabled ||
             currentTrack.mediaStreamTrack !== track || currentTrack.isMuted))) {
@@ -995,7 +1030,7 @@ const voiceSettings = (() => {
         analyser.getFloatTimeDomainData(samples);
         let peak = 0;
         for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-        level.value = Math.min(1, peak * (processor ? 1 : microphoneSensitivity() / 100));
+        level.value = Math.min(1, peak);
       }, 80);
     } catch (error) {
       if (test === current) stopTest(error.name === 'NotAllowedError'
@@ -1009,6 +1044,7 @@ const voiceSettings = (() => {
   sensitivity.addEventListener('input', () => {
     store('micSensitivity', sensitivity.value);
     showSensitivity();
+    if (test?.gain) test.gain.gain.setTargetAtTime(microphoneSensitivity() / 100, test.context.currentTime, .015);
     const track = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
     track?.getProcessor()?.setGain?.(microphoneSensitivity() / 100);
   });

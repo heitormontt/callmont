@@ -259,7 +259,7 @@ async function run() {
     await ana.page.locator('#sent-list').getByText('@biasouza').waitFor();
 
     await bia.page.locator('#nav-requests').click();
-    await bia.page.locator('#received-list').getByText('@analima').waitFor();
+    await bia.page.locator('#received-list').getByText('@analima').waitFor({ timeout: 20000 });
     await screenshot(bia.page, 'solicitacoes');
     await bia.page.getByRole('button', { name: 'Aceitar', exact: true }).click();
     await status(bia.page, '#social-status', 'Amizade adicionada.');
@@ -395,10 +395,18 @@ async function run() {
     await screenshot(bia.page, 'configuracoes-audio-760');
     await bia.page.locator('#mic-sensitivity').fill('145');
     await bia.page.locator('#test-microphone').click();
-    await bia.page.waitForFunction(() => document.getElementById('mic-level').value > 0);
+    await bia.page.waitForFunction(() => {
+      const playback = document.getElementById('mic-test-playback');
+      return document.getElementById('mic-level').value > 0 &&
+        !playback.paused && playback.srcObject?.getAudioTracks().some((track) => track.readyState === 'live');
+    });
+    await status(bia.page, '#mic-test-note', 'Fale para ouvir sua voz na saída selecionada.');
+    await bia.page.evaluate(() => { window.qaTestStream = document.getElementById('mic-test-playback').srcObject; });
     await bia.page.locator('#settings-nav-shortcuts').click();
     assert.equal(await bia.page.locator('#test-microphone').getAttribute('aria-pressed'), 'false');
     assert.equal(await bia.page.locator('#mic-level').evaluate((meter) => meter.value), 0);
+    assert(await bia.page.locator('#mic-test-playback').evaluate((audio) => audio.paused && !audio.srcObject &&
+      window.qaTestStream.getAudioTracks().every((track) => track.readyState === 'ended')));
 
     await bia.page.locator('#shortcut-output').click();
     await bia.page.keyboard.press('Control+Shift+KeyM');
@@ -418,7 +426,10 @@ async function run() {
       const setSinkId = HTMLMediaElement.prototype.setSinkId;
       HTMLMediaElement.prototype.setSinkId = function (id) {
         if (id === 'qa-output-unavailable') return Promise.reject(new DOMException('Saída removida.', 'NotFoundError'));
-        if (id === 'qa-output') return Promise.resolve();
+        if (id === 'qa-output') {
+          if (this.id === 'mic-test-playback') this.dataset.testSink = id;
+          return Promise.resolve();
+        }
         return setSinkId.call(this, id);
       };
       navigator.mediaDevices.enumerateDevices = async () => [
@@ -446,12 +457,18 @@ async function run() {
     await bia.page.waitForFunction(() => document.getElementById('microphone').value === 'qa-input');
     await microphone.selectOption('default');
     const speakers = bia.page.locator('#speakers');
+    await bia.page.locator('#test-microphone').click();
+    await bia.page.waitForFunction(() => !document.getElementById('mic-test-playback').paused);
     await speakers.selectOption('qa-output');
     await bia.page.waitForFunction(() => localStorage.getItem('telemont.speakers') === 'qa-output');
+    const playback = bia.page.locator('#mic-test-playback');
+    assert(await playback.evaluate((audio) => audio.dataset.testSink === 'qa-output' && !audio.paused));
     await speakers.selectOption('qa-output-unavailable');
     await status(bia.page, '#device-note', 'A saída de áudio escolhida não está disponível.');
     assert.equal(await speakers.inputValue(), 'qa-output');
     await speakers.selectOption('default');
+    await bia.page.locator('#test-microphone').click();
+    assert(await playback.evaluate((audio) => audio.paused && !audio.srcObject));
 
     await bia.page.locator('#settings-nav-profile').click();
     await bia.page.locator('#settings-name').fill('Nome descartado');
