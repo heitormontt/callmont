@@ -16,6 +16,7 @@
   <script src="call-sounds.js" defer></script>
   <script src="conversations.js" defer></script>
   <script src="renderer.js" defer></script>
+  <script src="settings.js" defer></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -163,6 +164,7 @@
         <button id="nav-friends" class="nav-item" type="button" aria-current="page"><svg class="icon"><use href="#i-friends"></use></svg><span>Amigos</span></button>
         <button id="nav-requests" class="nav-item" type="button"><svg class="icon"><use href="#i-inbox"></use></svg><span>Solicitações</span><span id="requests-badge" class="badge" hidden></span></button>
         <button id="nav-chats" class="nav-item" type="button"><svg class="icon"><use href="#i-room"></use></svg><span>Conversas</span><span id="chats-badge" class="badge" hidden></span></button>
+        <button id="nav-settings" class="nav-item" type="button"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg><span>Configurações</span></button>
       </nav>
       <div id="account-dock" class="account-dock">
         <button id="open-profile" class="account-button" type="button" aria-label="Configurações de perfil">
@@ -186,6 +188,7 @@
               Supressão de ruído
               <span class="noise-switch-track" aria-hidden="true"></span>
             </button>
+            <button id="toggle-output-audio" class="button quiet microphone-settings" type="button" aria-pressed="false">Silenciar áudio recebido</button>
             <button id="open-voice-settings" class="button quiet microphone-settings" type="button">
               <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>Configurações de áudio
             </button>
@@ -200,6 +203,7 @@
         <div id="chat-page-actions" class="chat-page-actions" hidden>
           <button id="new-group" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-add"></use></svg>Novo grupo</button>
         </div>
+        <button id="close-settings" class="button secondary" type="button" hidden>Voltar</button>
         <button id="add-friend" class="button primary" type="button" aria-expanded="false" aria-controls="friend-search">
           <svg class="icon"><use href="#i-add"></use></svg>Adicionar amigo
         </button>
@@ -347,6 +351,108 @@
             </div>
           </section>
 
+          <section id="settings-view" aria-label="Configurações" hidden>
+            <nav class="settings-sections" aria-label="Seções de configurações">
+              <button id="settings-nav-audio" class="button quiet" type="button" aria-controls="voice-settings" aria-pressed="true">Áudio</button>
+              <button id="settings-nav-profile" class="button quiet" type="button" aria-controls="settings" aria-pressed="false">Perfil</button>
+              <button id="settings-nav-shortcuts" class="button quiet" type="button" aria-controls="shortcut-settings" aria-pressed="false">Atalhos</button>
+            </nav>
+
+            <section id="voice-settings" class="settings-panel glass" aria-labelledby="voice-settings-title">
+              <h2 id="voice-settings-title">Áudio</h2>
+              <div class="settings-device-grid">
+                <div>
+                  <label for="microphone">Microfone de entrada</label>
+                  <select id="microphone" class="field"><option value="default">Padrão do Windows</option></select>
+                </div>
+                <div>
+                  <label for="speakers">Saída de áudio</label>
+                  <select id="speakers" class="field"><option value="default">Padrão do Windows</option></select>
+                </div>
+              </div>
+              <p id="device-note" class="hint" role="status" hidden></p>
+
+              <div class="settings-audio-row">
+                <div>
+                  <label for="mic-sensitivity">Sensibilidade do microfone</label>
+                  <p class="hint" id="mic-sensitivity-note">Ajusta o ganho do microfone enviado na chamada.</p>
+                </div>
+                <div class="settings-range">
+                  <input id="mic-sensitivity" type="range" min="0" max="200" step="5" value="100" aria-describedby="mic-sensitivity-note">
+                  <output id="mic-sensitivity-value" for="mic-sensitivity">100%</output>
+                </div>
+              </div>
+              <div class="settings-audio-row settings-test">
+                <div>
+                  <label for="mic-level">Nível do microfone</label>
+                  <meter id="mic-level" min="0" max="1" value="0"></meter>
+                </div>
+                <button id="test-microphone" class="button secondary" type="button" aria-pressed="false">Testar microfone</button>
+              </div>
+              <p id="mic-test-note" class="hint" role="status" hidden></p>
+
+              <div class="settings-audio-row">
+                <div>
+                  <label for="settings-noise-suppression">Supressão de ruído</label>
+                  <p id="noise-support-note" class="hint" hidden></p>
+                </div>
+                <button id="settings-noise-suppression" class="button noise-switch settings-switch" type="button" role="switch" aria-checked="true" aria-label="Supressão de ruído">
+                  <span class="noise-switch-track" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="settings-audio-row">
+                <label class="checkbox" for="call-sounds-enabled"><input id="call-sounds-enabled" type="checkbox" checked> Sons de chamada</label>
+                <button id="system-settings" class="button quiet" type="button">Permissões do Windows</button>
+              </div>
+            </section>
+
+            <section id="settings" class="settings-panel glass" aria-labelledby="settings-title" hidden>
+              <h2 id="settings-title">Seu perfil</h2>
+              <form id="profile-form">
+                <fieldset id="profile-fields">
+                  <div class="photo-row">
+                    <div id="settings-avatar" class="avatar large" aria-hidden="true"></div>
+                    <div>
+                      <button id="choose-profile-photo" type="button" class="button secondary"><svg class="icon" aria-hidden="true"><use href="#i-photo"></use></svg>Trocar foto</button>
+                      <button id="remove-profile-photo" type="button" class="button quiet" hidden>Remover</button>
+                      <input type="file" id="profile-file" accept="image/jpeg,image/png,image/webp" hidden>
+                    </div>
+                  </div>
+                  <label for="settings-name">Nome de exibição</label>
+                  <input id="settings-name" class="field" required minlength="2" maxlength="48" autocomplete="nickname">
+                  <label for="settings-handle">@ de usuário</label>
+                  <input id="settings-handle" class="field" required maxlength="25" autocomplete="off" spellcheck="false" aria-describedby="settings-handle-note">
+                  <p id="settings-handle-note" class="hint">Use de 3 a 24 letras sem acento, números ou _.</p>
+                </fieldset>
+                <p id="profile-error" class="message error" role="alert" hidden></p>
+                <p id="profile-status" class="message status" role="status" hidden></p>
+                <div class="settings-actions">
+                  <button id="logout" type="button" class="button quiet"><svg class="icon" aria-hidden="true"><use href="#i-logout"></use></svg>Sair da conta</button>
+                  <div>
+                    <button id="cancel-profile" type="button" class="button secondary">Cancelar</button>
+                    <button id="save-profile" class="button primary" type="submit">Salvar alterações</button>
+                  </div>
+                </div>
+              </form>
+            </section>
+
+            <section id="shortcut-settings" class="settings-panel glass" aria-labelledby="shortcut-settings-title" hidden>
+              <h2 id="shortcut-settings-title">Atalhos</h2>
+              <p class="hint">Funcionam com o Callmont em foco. Combine Ctrl com Shift ou Alt e uma letra ou número.</p>
+              <div class="settings-shortcut-row">
+                <div><h3>Mutar ou reativar o microfone</h3><kbd id="shortcut-mic-value"></kbd></div>
+                <button id="shortcut-mic" class="button secondary" type="button" aria-label="Alterar atalho do microfone">Alterar</button>
+              </div>
+              <div class="settings-shortcut-row">
+                <div><h3>Silenciar ou reativar o áudio recebido</h3><kbd id="shortcut-output-value"></kbd></div>
+                <button id="shortcut-output" class="button secondary" type="button" aria-label="Alterar atalho do áudio recebido">Alterar</button>
+              </div>
+              <p id="shortcut-error" class="message error" role="alert" hidden></p>
+              <p id="shortcut-status" class="message status" role="status" hidden></p>
+              <button id="reset-shortcuts" class="button quiet" type="button">Restaurar atalhos padrão</button>
+            </section>
+          </section>
+
           <section id="requests-view" aria-label="Solicitações de amizade" hidden>
             <section class="request-group glass" aria-labelledby="received-title">
               <div class="section-heading"><h2 id="received-title">Recebidas</h2><span id="received-count" class="count" hidden></span></div>
@@ -410,39 +516,6 @@
         <button id="group-save" class="button primary" type="submit">Criar grupo</button>
       </div>
     </form>
-  </dialog>
-
-  <dialog id="settings" class="glass glass-dialog" aria-labelledby="settings-title">
-    <div class="dialog-heading">
-      <h2 id="settings-title">Seu perfil</h2>
-      <button id="close-settings" type="button" class="button quiet icon-button" aria-label="Fechar configurações"><svg class="icon"><use href="#i-close"></use></svg></button>
-    </div>
-    <form id="profile-form">
-      <div class="photo-row">
-        <div id="settings-avatar" class="avatar large" aria-hidden="true"></div>
-        <div>
-          <button id="choose-profile-photo" type="button" class="button secondary"><svg class="icon"><use href="#i-photo"></use></svg>Trocar foto</button>
-          <button id="remove-profile-photo" type="button" class="button quiet" hidden>Remover</button>
-          <input type="file" id="profile-file" accept="image/jpeg,image/png,image/webp" hidden>
-        </div>
-      </div>
-      <label for="settings-name">Nome de exibição</label>
-      <input id="settings-name" class="field" required minlength="2" maxlength="48" autocomplete="nickname">
-      <p id="settings-handle" class="hint"></p>
-      <p id="profile-error" class="message error" role="alert" hidden></p>
-      <div class="dialog-actions">
-        <button id="logout" type="button" class="button quiet"><svg class="icon"><use href="#i-logout"></use></svg>Sair da conta</button>
-        <button id="save-profile" class="button primary" type="submit">Salvar alterações</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="voice-settings" class="glass glass-dialog" aria-labelledby="voice-settings-title">
-    <div class="dialog-head"><h2 id="voice-settings-title">Configurações de áudio</h2><button class="button icon-only" data-close="voice-settings" title="Fechar" aria-label="Fechar"><svg class="icon"><use href="#i-close"></use></svg></button></div>
-    <label for="microphone">Microfone</label><select id="microphone" class="field"></select>
-    <label for="speakers">Saída de áudio</label><select id="speakers" class="field"></select>
-    <p id="device-note" class="hint"></p>
-    <label class="checkbox" for="call-sounds-enabled"><input id="call-sounds-enabled" type="checkbox" checked> Sons de chamada</label>
-    <button id="system-settings" class="button secondary">Permissões do Windows</button>
   </dialog>
 
   <dialog id="capture" class="capture glass glass-dialog" aria-labelledby="capture-title">

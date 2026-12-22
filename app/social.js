@@ -13,7 +13,6 @@ let connectionsVersion = '';
 let selectedFriend;
 let searchResult;
 let registerPhoto = null;
-let editedPhoto;
 let connectionsRefresh;
 let connectionsError = '';
 
@@ -194,10 +193,9 @@ function showAuth({ profile: savedProfile, error, reconnect = false } = {}) {
   connectionsRefresh = undefined;
   connectionsError = '';
   selectedFriend = undefined;
-  if ($('settings').open) $('settings').close();
+  settings.leave();
   $('microphone-options').hidePopover();
   $('help-panel').hidePopover();
-  if ($('voice-settings').open) $('voice-settings').close();
   $('workspace').hidden = true;
   $('startup').hidden = true;
   const auth = $('auth');
@@ -351,17 +349,20 @@ bindPhoto({
 function setPage(next, motion = true) {
   const changed = page !== next;
   if (!changed && motion) return;
+  if (changed && page === 'settings') settings.leave();
   page = next;
   $('workspace').dataset.page = page;
   const friends = page === 'friends';
-  $('page-title').textContent = { friends: 'Amigos', requests: 'Solicitações', chats: 'Conversas' }[page];
+  $('page-title').textContent = { friends: 'Amigos', requests: 'Solicitações', chats: 'Conversas', settings: 'Configurações' }[page];
   $('friends-view').hidden = !friends;
   $('requests-view').hidden = page !== 'requests';
   $('chats-view').hidden = page !== 'chats';
   $('chat-page-actions').hidden = page !== 'chats';
-  $('add-friend').hidden = page === 'chats';
+  $('settings-view').hidden = page !== 'settings';
+  $('close-settings').hidden = page !== 'settings';
+  $('add-friend').hidden = page === 'chats' || page === 'settings';
   renderConnectionsLoading();
-  for (const [id, current] of [['nav-friends', friends], ['nav-requests', page === 'requests'], ['nav-chats', page === 'chats']]) {
+  for (const [id, current] of [['nav-friends', friends], ['nav-requests', page === 'requests'], ['nav-chats', page === 'chats'], ['nav-settings', page === 'settings']]) {
     if (current) $(id).setAttribute('aria-current', 'page');
     else $(id).removeAttribute('aria-current');
   }
@@ -472,7 +473,7 @@ function renderConnections(loaded = true) {
 }
 
 function renderConnectionsLoading() {
-  $('connections-loading').hidden = page === 'chats' || !connectionsRefresh || Boolean(connectionsVersion);
+  $('connections-loading').hidden = (page !== 'friends' && page !== 'requests') || !connectionsRefresh || Boolean(connectionsVersion);
 }
 
 function refreshConnections({ report = true, fresh = false } = {}) {
@@ -637,52 +638,6 @@ $('friend-handle').addEventListener('input', () => {
   searchResult = undefined;
   renderSearchResult();
   message('search-error');
-});
-
-function renderSettingsPhoto() {
-  const photo = editedPhoto === undefined ? profile.photo : editedPhoto;
-  avatar($('settings-avatar'), $('settings-name').value, photo);
-  $('remove-profile-photo').hidden = !photo;
-}
-
-$('open-profile').addEventListener('click', () => {
-  editedPhoto = undefined;
-  $('settings-name').value = profile.name;
-  $('settings-handle').textContent = '@' + profile.handle;
-  renderSettingsPhoto();
-  message('profile-error');
-  $('settings').showModal();
-});
-$('close-settings').addEventListener('click', () => $('settings').close());
-$('settings-name').addEventListener('input', renderSettingsPhoto);
-bindPhoto({
-  input: 'profile-file', choose: 'choose-profile-photo', remove: 'remove-profile-photo', save: 'save-profile',
-  error: 'profile-error',
-  setPhoto(photo) { editedPhoto = photo; if (profile) renderSettingsPhoto(); },
-  removePhoto() { editedPhoto = null; renderSettingsPhoto(); },
-});
-
-$('profile-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if ($('save-profile').disabled) return;
-  $('save-profile').disabled = true;
-  $('logout').disabled = true;
-  message('profile-error');
-  try {
-    profile = await account('profile', { name: $('settings-name').value, photo: editedPhoto });
-    renderAccount();
-    $('settings').close();
-    message('social-status', 'Perfil atualizado.');
-  } catch (error) { handleError(error, 'profile-error'); }
-  finally { $('save-profile').disabled = false; $('logout').disabled = false; }
-});
-
-$('logout').addEventListener('click', async () => {
-  $('logout').disabled = true;
-  $('save-profile').disabled = true;
-  try { await account('logout'); showAuth(); }
-  catch (error) { handleError(error, 'profile-error'); }
-  finally { $('logout').disabled = false; $('save-profile').disabled = false; }
 });
 
 function refreshActivity() {

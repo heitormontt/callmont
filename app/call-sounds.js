@@ -5,10 +5,15 @@ const callSounds = (() => {
   const clips = new Map();
   let enabled = localStorage.getItem(preference) !== 'off';
   let ringing;
+  let output = 'default';
   let lastPeerCue = -Infinity;
 
   function clip(name) {
-    if (!clips.has(name)) clips.set(name, new Audio(`call-sounds/${name}.wav`));
+    if (!clips.has(name)) {
+      const audio = new Audio('call-sounds/' + name + '.wav');
+      if (output !== 'default') void audio.setSinkId(output).catch(() => {});
+      clips.set(name, audio);
+    }
     return clips.get(name);
   }
 
@@ -46,6 +51,10 @@ const callSounds = (() => {
   });
 
   return {
+    setOutput(deviceId) {
+      output = deviceId;
+      for (const audio of clips.values()) void audio.setSinkId(deviceId).catch(() => {});
+    },
     ring(name, id, repeat = false) {
       if (ringing?.id === id && ringing?.name === name) return;
       if (ringing) stop('ring');

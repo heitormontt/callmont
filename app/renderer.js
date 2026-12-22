@@ -55,6 +55,7 @@ let remoteScreens = [];
 let avatarRows = new Map();
 let callSilence;
 let microphoneMuted = false;
+let outputMuted = false;
 let audioUpdateRoom;
 const vocals = new Map();
 const mutedParticipants = new Set();
@@ -217,16 +218,22 @@ function renderAudioControls() {
   const mic = voiceElement('toggle-mic');
   mic.setAttribute('aria-pressed', String(isMuted));
   mic.title = isMuted ? 'Ativar microfone' : 'Silenciar microfone';
+  mic.setAttribute('aria-label', mic.title);
   mic.disabled = busy || Boolean(callSilence);
   voiceElement('microphone').disabled = Boolean(room) && busy;
+  voiceElement('speakers').disabled = outputChanging || Boolean(requestedSink);
 
-  const noiseSuppression = voiceElement('toggle-noise-suppression');
   const suppressNoise = supportsNoiseSuppression && noiseSuppressionEnabled();
-  noiseSuppression.disabled = busy || !supportsNoiseSuppression;
-  noiseSuppression.setAttribute('aria-checked', String(suppressNoise));
-  noiseSuppression.title = supportsNoiseSuppression
-    ? (suppressNoise ? 'Supressão de ruído ativada' : 'Supressão de ruído desativada')
-    : 'Supressão de ruído indisponível neste ambiente';
+  for (const id of ['toggle-noise-suppression', 'settings-noise-suppression']) {
+    const control = voiceElement(id);
+    control.disabled = busy || !supportsNoiseSuppression;
+    control.setAttribute('aria-checked', String(suppressNoise));
+  }
+  voiceMessage('noise-support-note', supportsNoiseSuppression ? '' : 'Recurso indisponível neste ambiente.');
+  const output = voiceElement('toggle-output-audio');
+  output.disabled = Boolean(callSilence);
+  output.setAttribute('aria-pressed', String(outputMuted || Boolean(callSilence)));
+  output.textContent = outputMuted || callSilence ? 'Reativar áudio recebido' : 'Silenciar áudio recebido';
 
   const silence = voiceElement('toggle-call-silence');
   silence.disabled = busy;
@@ -293,7 +300,7 @@ function updateRemoteAudioVolume({ track, participant, source }) {
   if (source === Track.Source.ScreenShareAudio) {
     volume = participant.identity === stageIdentity ? Number(voiceElement('screen-volume').value) : 0;
   }
-  track.setVolume(callSilence ? 0 : volume / 100);
+  track.setVolume(callSilence || outputMuted ? 0 : volume / 100);
 }
 
 function setScreenAudio() {
@@ -381,8 +388,8 @@ function subscribeAudio(track, publication, participant) {
   if (source === Track.Source.ScreenShareAudio) setScreenAudio();
   else updateRemoteAudioVolume(audio);
   voiceElement('remote-audio').append(media);
-  const sink = saved('speakers');
-  if (sink) void media.setSinkId(sink).catch(() => {});
+  const sink = requestedSink || outputSink;
+  if (sink !== 'default') void media.setSinkId(sink).catch(() => {});
   void media.play().catch(() => {});
 }
 
@@ -439,9 +446,48 @@ function attachRoomEvents(instance) {
   });
 }
 
+function microphoneSensitivity() {
+  const value = Number(saved('micSensitivity') || 100);
+  return Number.isFinite(value) ? Math.max(0, Math.min(200, value)) : 100;
+}
+
+function microphoneGainProcessor() {
+  return {
+    name: 'callmont-microphone-gain',
+    async init({ track, audioContext }) {
+      this.source = audioContext.createMediaStreamSource(new MediaStream([track]));
+      this.gain = audioContext.createGain();
+      this.gain.gain.value = microphoneSensitivity() / 100;
+      this.destination = audioContext.createMediaStreamDestination();
+      this.source.connect(this.gain).connect(this.destination);
+      [this.processedTrack] = this.destination.stream.getAudioTracks();
+    },
+    async restart(options) {
+      await this.destroy();
+      await this.init(options);
+    },
+    setGain(value) {
+      if (this.gain) this.gain.gain.setTargetAtTime(value, this.gain.context.currentTime, .015);
+    },
+    async destroy() {
+      this.source?.disconnect();
+      this.gain?.disconnect();
+      this.processedTrack?.stop();
+      this.source = this.gain = this.destination = this.processedTrack = undefined;
+    },
+  };
+}
+
+async function syncMicrophoneGain(instance) {
+  const track = instance?.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+  if (!track) return;
+  if (!track.getProcessor() && microphoneSensitivity() !== 100) await track.setProcessor(microphoneGainProcessor());
+  track.getProcessor()?.setGain?.(microphoneSensitivity() / 100);
+}
+
 function microphoneOptions(noiseSuppression = noiseSuppressionEnabled()) {
   return {
-    deviceId: saved('microphone') || 'default',
+    deviceId: preferredDevice('microphone'),
     echoCancellation: true,
     autoGainControl: true,
     noiseSuppression,
@@ -449,11 +495,12 @@ function microphoneOptions(noiseSuppression = noiseSuppressionEnabled()) {
 }
 
 async function restartMicrophone(instance, track, options) {
-  const previous = track.mediaStreamTrack.getSettings();
+  const previous = track.getSourceTrackSettings();
   try {
     // Chromium can ignore processing changes on an already captured microphone.
     await track.restartTrack(options);
-    if (track.mediaStreamTrack.getSettings().noiseSuppression !== options.noiseSuppression) {
+    const noiseSuppression = track.getSourceTrackSettings().noiseSuppression;
+    if (typeof noiseSuppression === 'boolean' && noiseSuppression !== options.noiseSuppression) {
       throw new Error('A supressão de ruído não foi aplicada.');
     }
   } catch (error) {
@@ -475,12 +522,23 @@ async function restartMicrophone(instance, track, options) {
 async function turnOnMicrophone(instance) {
   const options = microphoneOptions();
   const track = instance.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
-  const current = track?.mediaStreamTrack.getSettings().noiseSuppression;
   try {
+    if (track && activeMicrophone !== options.deviceId) await switchMicrophone(instance, options.deviceId);
+    const current = track?.getSourceTrackSettings().noiseSuppression;
     if (typeof current === 'boolean' && current !== options.noiseSuppression) {
       await restartMicrophone(instance, track, options);
     }
-    if (room === instance && !leavingRoom) await instance.localParticipant.setMicrophoneEnabled(true, options);
+    if (room !== instance || leavingRoom) return;
+    try {
+      await instance.localParticipant.setMicrophoneEnabled(true, options);
+      activeMicrophone = options.deviceId;
+    } catch (error) {
+      if (options.deviceId === 'default' || !['NotFoundError', 'OverconstrainedError'].includes(error.name)) throw error;
+      await instance.localParticipant.setMicrophoneEnabled(true, { ...options, deviceId: 'default' });
+      activeMicrophone = 'default';
+      void loadDevices();
+    }
+    await syncMicrophoneGain(instance).catch(() => toast('Não foi possível aplicar a sensibilidade do microfone.'));
   }
   catch (error) {
     if (room === instance) toast(error.name === 'NotFoundError'
@@ -553,6 +611,7 @@ async function connectToRoom(loadCall, context, reveal) {
   } finally {
     connectingToRoom = false;
     renderVoiceWorkspace();
+    void loadDevices();
   }
 }
 
@@ -573,6 +632,7 @@ async function leave(reason, { transitionToChat = false } = {}) {
 
   function clearCall() {
     room = undefined;
+    activeMicrophone = undefined;
     voiceContext = undefined;
   }
 
@@ -648,6 +708,7 @@ async function updateCallAudio(change, errorMessage = 'Não foi possível ajusta
       if (instance) renderParticipants();
       else renderAudioControls();
     }
+    flushDeviceChanges();
   }
 }
 
@@ -667,7 +728,8 @@ voiceElement('toggle-mic').addEventListener('click', () => {
     if (isMuted === mute) microphoneMuted = isMuted;
   });
 });
-voiceElement('toggle-noise-suppression').addEventListener('click', () => {
+function toggleNoiseSuppression() {
+  voiceSettings.stopTest();
   void updateCallAudio(async (instance) => {
     const enabled = !noiseSuppressionEnabled();
     const localParticipant = instance?.localParticipant;
@@ -677,6 +739,15 @@ voiceElement('toggle-noise-suppression').addEventListener('click', () => {
     }
     if (room === instance && !leavingRoom) store('noiseSuppression', enabled ? 'on' : 'off');
   }, 'Não foi possível alterar a supressão de ruído do microfone.');
+}
+for (const id of ['toggle-noise-suppression', 'settings-noise-suppression']) {
+  voiceElement(id).addEventListener('click', toggleNoiseSuppression);
+}
+voiceElement('toggle-output-audio').addEventListener('click', () => {
+  outputMuted = !outputMuted;
+  for (const audio of audioElements.values()) updateRemoteAudioVolume(audio);
+  renderAudioControls();
+  toast(outputMuted ? 'Áudio recebido silenciado.' : 'Áudio recebido reativado.');
 });
 voiceElement('toggle-call-silence').addEventListener('click', () => {
   void updateCallAudio(async (instance) => {
@@ -696,58 +767,243 @@ voiceElement('toggle-call-silence').addEventListener('click', () => {
   });
 });
 
-async function loadDevices() {
-  try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    for (const [id, kind] of [['microphone', 'audioinput'], ['speakers', 'audiooutput']]) {
-      const values = devices.filter((device) => device.kind === kind && device.deviceId && device.deviceId !== 'default' && device.deviceId !== 'communications');
-      const choices = values.map(({ deviceId, label }, index) => new Option(label || `Dispositivo ${index + 1}`, deviceId));
-      const select = voiceElement(id);
-      select.replaceChildren(new Option('Padrão do Windows', 'default'), ...choices);
-      select.value = values.some((device) => device.deviceId === saved(id)) ? saved(id) : 'default';
-    }
-    voiceElement('device-note').textContent = 'O Windows pode pedir acesso ao microfone na primeira chamada.';
-  } catch {
-    voiceElement('device-note').textContent = 'Não foi possível ler os dispositivos de áudio.';
-  }
+const audioDeviceKinds = { microphone: 'audioinput', speakers: 'audiooutput' };
+let availableDevices;
+let deviceScan;
+let activeMicrophone;
+let outputSink = saved('speakers') || 'default';
+let requestedSink;
+let outputChanging = false;
+let reconcilePending = false;
+
+function preferredDevice(id) {
+  const preferred = saved(id) || 'default';
+  if (!availableDevices || preferred === 'default') return preferred;
+  return availableDevices.some((device) => device.kind === audioDeviceKinds[id] && device.deviceId === preferred)
+    ? preferred : 'default';
 }
 
-voiceElement('open-voice-settings').addEventListener('click', () => {
-  voiceElement('microphone-options').hidePopover();
-  voiceElement('voice-settings').showModal();
-  void loadDevices();
-});
-voiceElement('system-settings').addEventListener('click', () => void api.microphoneSettings().catch(() => toast('Não foi possível abrir as configurações do Windows.')));
+function updateDeviceNote() {
+  const missing = Object.keys(audioDeviceKinds).filter((id) => {
+    const preference = saved(id);
+    return preference && preference !== 'default' && preferredDevice(id) === 'default';
+  });
+  const text = missing.length === 2 ? 'Microfone e saída salvos desconectados. Usando o padrão do Windows.'
+    : missing[0] === 'microphone' ? 'Microfone salvo desconectado. Usando o padrão do Windows.'
+    : missing[0] === 'speakers' ? 'Saída salva desconectada. Usando o padrão do Windows.' : '';
+  voiceMessage('device-note', text);
+}
+
+function loadDevices() {
+  if (deviceScan) return deviceScan;
+  if (!availableDevices) voiceMessage('device-note', 'Carregando dispositivos de áudio…');
+  deviceScan = navigator.mediaDevices.enumerateDevices().then((devices) => {
+    availableDevices = devices;
+    for (const [id, kind] of Object.entries(audioDeviceKinds)) {
+      const choices = devices.filter((device) => device.kind === kind && device.deviceId &&
+        device.deviceId !== 'default' && device.deviceId !== 'communications');
+      const select = voiceElement(id);
+      select.replaceChildren(new Option('Padrão do Windows', 'default'),
+        ...choices.map(({ deviceId, label }, index) => new Option(label || 'Dispositivo ' + (index + 1), deviceId)));
+      select.value = preferredDevice(id);
+    }
+    updateDeviceNote();
+    reconcilePending = true;
+  }).catch(() => voiceMessage('device-note', 'Não foi possível ler os dispositivos de áudio.'))
+    .finally(() => { deviceScan = undefined; flushDeviceChanges(); });
+  return deviceScan;
+}
+
+async function switchMicrophone(instance, deviceId) {
+  if (!instance || deviceId === activeMicrophone) return;
+  if (!(await instance.switchActiveDevice('audioinput', deviceId, deviceId !== 'default'))) throw new Error();
+  if (room === instance && !leavingRoom) activeMicrophone = deviceId;
+}
+
+async function applyOutput(deviceId) {
+  const media = [...audioElements.values()].map((audio) => audio.media);
+  const probe = document.createElement('audio');
+  requestedSink = deviceId;
+  renderAudioControls();
+  try {
+    await probe.setSinkId(deviceId);
+    await Promise.all(media.map((audio) => audio.setSinkId(deviceId)));
+    outputSink = deviceId;
+    callSounds.setOutput(deviceId);
+  } catch (error) {
+    await Promise.allSettled([...audioElements.values()].map((audio) => audio.media.setSinkId(outputSink)));
+    throw error;
+  } finally { requestedSink = undefined; renderAudioControls(); }
+}
+
+function flushDeviceChanges() {
+  if (!reconcilePending || connectingToRoom || leavingRoom || audioUpdateRoom || outputChanging || requestedSink) return;
+  const microphone = preferredDevice('microphone');
+  const speakers = preferredDevice('speakers');
+  const changeMicrophone = room?.localParticipant.isMicrophoneEnabled && activeMicrophone !== microphone;
+  const changeSpeakers = outputSink !== speakers;
+  reconcilePending = false;
+  if (!changeMicrophone && !changeSpeakers) return;
+  void updateCallAudio(async (instance) => {
+    if (changeMicrophone) {
+      voiceSettings.stopTest();
+      await switchMicrophone(instance, microphone).catch(() => {
+        voiceMessage('device-note', 'O microfone desconectou. Escolha um dispositivo de entrada.');
+      });
+    }
+    if (changeSpeakers) await applyOutput(speakers).catch(() => {
+      voiceMessage('device-note', 'A saída desconectou. Escolha outro dispositivo de saída.');
+    });
+  });
+}
+
 voiceElement('microphone').addEventListener('change', () => {
-  const deviceId = voiceElement('microphone').value;
-  if (!room) {
-    store('microphone', deviceId);
-    return;
-  }
+  const select = voiceElement('microphone');
+  const deviceId = select.value;
+  voiceSettings.stopTest();
   void updateCallAudio(async (instance) => {
     try {
-      if (!(await instance.switchActiveDevice('audioinput', deviceId, true))) throw new Error();
-      if (room === instance && !leavingRoom) store('microphone', deviceId);
+      await switchMicrophone(instance, deviceId);
+      if (room === instance && !leavingRoom) {
+        store('microphone', deviceId);
+        select.value = preferredDevice('microphone');
+        updateDeviceNote();
+      }
     } catch {
-      if (room !== instance || leavingRoom) return;
-      await loadDevices();
-      voiceElement('device-note').textContent = 'O microfone escolhido não está disponível.';
+      select.value = preferredDevice('microphone');
+      voiceMessage('device-note', 'O microfone escolhido não está disponível.');
     }
   });
 });
 voiceElement('speakers').addEventListener('change', async () => {
-  const deviceId = voiceElement('speakers').value;
-  const elements = [...audioElements.values()].map(({ media }) => media);
+  const select = voiceElement('speakers');
+  if (outputChanging || requestedSink) return;
+  outputChanging = true;
+  select.disabled = true;
   try {
-    await Promise.all(elements.map((audio) => audio.setSinkId(deviceId)));
-    store('speakers', deviceId);
+    await applyOutput(select.value);
+    store('speakers', outputSink);
+    select.value = preferredDevice('speakers');
+    updateDeviceNote();
   } catch {
-    await Promise.allSettled(elements.map((audio) => audio.setSinkId(saved('speakers') || 'default')));
-    await loadDevices();
-    voiceElement('device-note').textContent = 'A saída de áudio escolhida não está disponível.';
+    select.value = preferredDevice('speakers');
+    voiceMessage('device-note', 'A saída de áudio escolhida não está disponível.');
+  } finally {
+    outputChanging = false;
+    select.disabled = false;
+    flushDeviceChanges();
   }
 });
-navigator.mediaDevices.addEventListener('devicechange', () => { if (voiceElement('voice-settings').open) void loadDevices(); });
+callSounds.setOutput(outputSink);
+navigator.mediaDevices.addEventListener('devicechange', () => {
+  if (room || voiceSettings.visible || availableDevices) void loadDevices();
+});
+
+const voiceSettings = (() => {
+  let visible = false;
+  let test;
+  const sensitivity = voiceElement('mic-sensitivity');
+  const level = voiceElement('mic-level');
+  const testButton = voiceElement('test-microphone');
+
+  function showSensitivity() {
+    voiceElement('mic-sensitivity-value').textContent = microphoneSensitivity() + '%';
+  }
+
+  function stopTest(text = '') {
+    const current = test;
+    test = undefined;
+    clearInterval(current?.timer);
+    current?.source?.disconnect();
+    if (current?.context) void current.context.close().catch(() => {});
+    current?.stream?.getTracks().forEach((track) => track.stop());
+    level.value = 0;
+    testButton.textContent = 'Testar microfone';
+    testButton.setAttribute('aria-pressed', 'false');
+    voiceMessage('mic-test-note', text);
+  }
+
+  async function startTest() {
+    const current = {};
+    test = current;
+    testButton.textContent = 'Parar teste';
+    testButton.setAttribute('aria-pressed', 'true');
+    voiceMessage('mic-test-note', 'Preparando o microfone…');
+    try {
+      const currentTrack = room?.localParticipant.isMicrophoneEnabled
+        ? room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack : undefined;
+      const processor = currentTrack?.getProcessor();
+      const options = microphoneOptions();
+      if (!currentTrack) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: options });
+        if (test !== current) { stream.getTracks().forEach((track) => track.stop()); return; }
+        current.stream = stream;
+        void loadDevices();
+      }
+      const track = currentTrack?.mediaStreamTrack || current.stream.getAudioTracks()[0];
+      if (!track) throw new Error('Nenhum microfone disponível.');
+      current.context = new AudioContext();
+      current.source = current.context.createMediaStreamSource(new MediaStream([track]));
+      const analyser = current.context.createAnalyser();
+      analyser.fftSize = 512;
+      current.source.connect(analyser);
+      await current.context.resume();
+      if (test !== current) return;
+      const samples = new Float32Array(analyser.fftSize);
+      voiceMessage('mic-test-note', 'Fale para verificar o nível do microfone.');
+      current.timer = setInterval(() => {
+        if (track.readyState !== 'live' || (currentTrack && (!room || !currentTrack.mediaStreamTrack.enabled ||
+            currentTrack.mediaStreamTrack !== track || currentTrack.isMuted))) {
+          stopTest('O microfone mudou ou foi desligado. Inicie o teste novamente.');
+          return;
+        }
+        analyser.getFloatTimeDomainData(samples);
+        let peak = 0;
+        for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+        level.value = Math.min(1, peak * (processor ? 1 : microphoneSensitivity() / 100));
+      }, 80);
+    } catch (error) {
+      if (test === current) stopTest(error.name === 'NotAllowedError'
+        ? 'Permita o acesso ao microfone nas configurações do Windows.'
+        : 'Não foi possível testar o microfone. Confira o dispositivo selecionado.');
+    }
+  }
+
+  sensitivity.value = String(microphoneSensitivity());
+  showSensitivity();
+  sensitivity.addEventListener('input', () => {
+    store('micSensitivity', sensitivity.value);
+    showSensitivity();
+    const track = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+    track?.getProcessor()?.setGain?.(microphoneSensitivity() / 100);
+  });
+  sensitivity.addEventListener('change', () => {
+    if (room?.localParticipant.isMicrophoneEnabled) {
+      void updateCallAudio(syncMicrophoneGain, 'Não foi possível aplicar a sensibilidade do microfone.');
+    }
+  });
+  testButton.addEventListener('click', () => {
+    if (test) stopTest();
+    else void startTest();
+  });
+  voiceElement('system-settings').addEventListener('click', () => {
+    void api.microphoneSettings().catch(() => toast('Não foi possível abrir as configurações do Windows.'));
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopTest(); });
+  window.addEventListener('pagehide', () => stopTest());
+
+  return {
+    get visible() { return visible; },
+    setVisible(next) {
+      if (visible === next) return;
+      visible = next;
+      if (visible) void loadDevices();
+      else stopTest();
+    },
+    stopTest,
+  };
+})();
+
 for (const button of document.querySelectorAll('[data-close]')) {
   button.addEventListener('click', () => voiceElement(button.dataset.close).close());
 }
