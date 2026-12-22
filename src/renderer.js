@@ -1107,7 +1107,7 @@ function screenEncoding(height, priority, video, hevc = false) {
   const fps = motion ? 60 : 30;
   const capture = video.getSettings();
   const shortSide = Math.min(capture.width || profiles[height].width, capture.height || height);
-  // Keep one spatial fallback in Movimento so the publisher does not encode
+  // Keep one spatial fallback at 60 fps so the publisher does not encode
   // three versions of the desktop while the subscriber is probing for bandwidth.
   const presets = motion
     ? [shortSide > 720 ? new VideoPreset(1280, 720, 2_800_000, 60) : new VideoPreset(640, 360, 850_000, 30)]

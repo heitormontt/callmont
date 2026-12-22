@@ -70,7 +70,6 @@ Mensagem|=|Message|Mensaje|Message|Nachricht
 Mensagens pendentes|=|Pending messages|Mensajes pendientes|Messages en attente|Ausstehende Nachrichten
 Microfone de entrada|=|Input microphone|Micrófono de entrada|Microphone d’entrée|Eingabemikrofon
 Mostrar senha|Mostrar palavra-passe|Show password|Mostrar contraseña|Afficher le mot de passe|Passwort anzeigen
-Movimento · até 60 fps|=|Motion · up to 60 fps|Movimiento · hasta 60 fps|Fluidité · jusqu’à 60 i/s|Bewegung · bis zu 60 fps
 Mutar ou reativar o microfone|Silenciar ou reativar o microfone|Mute or unmute the microphone|Silenciar o reactivar el micrófono|Couper ou réactiver le micro|Mikrofon stumm- oder einschalten
 Nenhuma conversa ainda. Abra o perfil de um amigo para enviar a primeira mensagem.|Ainda não tem conversas. Abra o perfil de um amigo para enviar a primeira mensagem.|No chats yet. Open a friend’s profile to send your first message.|Aún no hay chats. Abre el perfil de un amigo para enviar el primer mensaje.|Aucune conversation pour le moment. Ouvrez le profil d’un ami pour envoyer votre premier message.|Noch keine Chats. Öffne das Profil eines Freundes, um deine erste Nachricht zu senden.
 Nenhuma conversa selecionada|=|No chat selected|Ningún chat seleccionado|Aucune conversation sélectionnée|Kein Chat ausgewählt
@@ -78,7 +77,6 @@ Nenhuma mensagem nesta conversa.|=|No messages in this chat.|No hay mensajes en 
 Nenhuma solicitação enviada.|Nenhum pedido enviado.|No sent requests.|No hay solicitudes enviadas.|Aucune demande envoyée.|Keine gesendeten Anfragen.
 Nenhuma solicitação recebida.|Nenhum pedido recebido.|No incoming requests.|No hay solicitudes recibidas.|Aucune demande reçue.|Keine eingegangenen Anfragen.
 Nenhuma tela compartilhada|Nenhum ecrã partilhado|No screen shared|Ninguna pantalla compartida|Aucun écran partagé|Kein Bildschirm geteilt
-Nitidez · até 30 fps|=|Detail · up to 30 fps|Nitidez · hasta 30 fps|Netteté · jusqu’à 30 i/s|Schärfe · bis zu 30 fps
 Nome de exibição|Nome a apresentar|Display name|Nombre visible|Nom affiché|Anzeigename
 Nome de usuário|Nome de utilizador|Username|Nombre de usuario|Nom d’utilisateur|Benutzername
 Nome do grupo|=|Group name|Nombre del grupo|Nom du groupe|Gruppenname
@@ -91,7 +89,7 @@ Perfil|=|Profile|Perfil|Profil|Profil
 Permissões do Windows|=|Windows permissions|Permisos de Windows|Autorisations Windows|Windows-Berechtigungen
 Pessoas na chamada|=|People in the call|Personas en la llamada|Personnes dans l’appel|Personen im Anruf
 Primeira vez no Callmont?|=|New to Callmont?|¿Es tu primera vez en Callmont?|Vous découvrez Callmont ?|Neu bei Callmont?
-Prioridade|=|Priority|Prioridad|Priorité|Priorität
+Taxa de quadros|Taxa de fotogramas|Frame rate|Tasa de fotogramas|Fréquence d’images|Bildrate
 Páginas|=|Pages|Páginas|Pages|Seiten
 Recebidas|=|Received|Recibidas|Reçues|Empfangen
 Reconectar sessão|Restabelecer sessão|Reconnect session|Reconectar sesión|Reconnecter la session|Sitzung erneut verbinden
