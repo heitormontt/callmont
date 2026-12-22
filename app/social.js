@@ -10,6 +10,7 @@ let mode = 'login';
 let page = 'friends';
 let connections = emptyConnections();
 let connectionsVersion = '';
+let connectionsUpdatedAt = -Infinity;
 let selectedFriend;
 let searchResult;
 let registerPhoto = null;
@@ -191,6 +192,7 @@ function showAuth({ profile: savedProfile, error, reconnect = false } = {}) {
   profile = undefined;
   connections = emptyConnections();
   connectionsVersion = '';
+  connectionsUpdatedAt = -Infinity;
   connectionsRefresh = undefined;
   connectionsError = '';
   selectedFriend = undefined;
@@ -350,6 +352,7 @@ bindPhoto({
 function setPage(next, motion = true) {
   const changed = page !== next;
   if (!changed && motion) return;
+  if (changed && page === 'chats') chats.rememberScroll();
   if (changed && page === 'settings') settings.leave();
   page = next;
   $('workspace').dataset.page = page;
@@ -368,9 +371,9 @@ function setPage(next, motion = true) {
     else $(id).removeAttribute('aria-current');
   }
   message('social-status');
-  if (!friends) showFriend(undefined);
   $('add-friend').setAttribute('aria-expanded', String(friends && !$('friend-search').hidden));
   chats.voiceChanged();
+  if (page === 'chats') chats.view();
   if (changed && motion) {
     const workspace = $('workspace');
     animateView(workspace.querySelector('.page-heading'), 4);
@@ -378,9 +381,9 @@ function setPage(next, motion = true) {
   }
 }
 
-$('nav-friends').addEventListener('click', () => { setPage('friends'); void refreshConnections(); });
-$('nav-requests').addEventListener('click', () => { setPage('requests'); void refreshConnections(); });
-$('nav-chats').addEventListener('click', () => { setPage('chats'); chats.view(); });
+$('nav-friends').addEventListener('click', () => { setPage('friends'); void refreshConnections({ maxAge: 5000 }); });
+$('nav-requests').addEventListener('click', () => { setPage('requests'); void refreshConnections({ maxAge: 5000 }); });
+$('nav-chats').addEventListener('click', () => setPage('chats'));
 $('friend-chat').addEventListener('click', () => { if (selectedFriend) void chats.openFriend(selectedFriend); });
 
 function personRow(person, { select, actions } = {}) {
@@ -477,12 +480,13 @@ function renderConnectionsLoading() {
   $('connections-loading').hidden = (page !== 'friends' && page !== 'requests') || !connectionsRefresh || Boolean(connectionsVersion);
 }
 
-function refreshConnections({ report = true, fresh = false } = {}) {
+function refreshConnections({ report = true, fresh = false, maxAge = 0 } = {}) {
   if (!profile) return;
   if (connectionsRefresh && !fresh) {
     connectionsRefresh.report ||= report;
     return connectionsRefresh.result;
   }
+  if (!fresh && performance.now() - connectionsUpdatedAt < maxAge) return;
   const current = { report };
   connectionsRefresh = current;
   renderConnectionsLoading();
@@ -490,6 +494,7 @@ function refreshConnections({ report = true, fresh = false } = {}) {
     if (current !== connectionsRefresh) return;
     if (connectionsError && $('social-error').textContent === locale.resolve(connectionsError)) message('social-error');
     connectionsError = '';
+    connectionsUpdatedAt = performance.now();
     const version = JSON.stringify(next);
     if (version === connectionsVersion) return;
     connections = next;

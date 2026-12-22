@@ -25,6 +25,7 @@ async function run() {
   let expireConnections = false;
   let dropThread = false;
   let holdThread;
+  let threadDelay = 0;
   let threadRequests = 0;
   server.off('request', handle);
   server.on('request', async (request, response) => {
@@ -45,18 +46,22 @@ async function run() {
       if (slowConnections) await delay(600);
     }
     if (pathname === '/v1/conversations') chats += 1;
-    if (request.method === 'GET' && /^\/v1\/conversations\/[0-9a-f-]+$/.test(pathname) && !request.url.includes('after=')) {
-      threadRequests += 1;
+    const isThreadRead = request.method === 'GET' && /^\/v1\/conversations\/[0-9a-f-]+$/.test(pathname);
+    if (isThreadRead) {
       if (pathname === holdThread?.pathname) {
         response.once('finish', holdThread.delivered);
         holdThread.started();
         await holdThread.wait;
       }
-      if (dropThread) {
-        await delay(300);
-        response.destroy();
-        return;
+      if (!request.url.includes('after=')) {
+        threadRequests += 1;
+        if (dropThread) {
+          await delay(300);
+          response.destroy();
+          return;
+        }
       }
+      if (threadDelay) await delay(threadDelay);
     }
     if (!response.destroyed) await handle(request, response);
   });
@@ -138,11 +143,53 @@ async function run() {
     const switchRequests = connections - beforeSwitch;
     console.log('METRICA 6 trocas de aba', JSON.stringify({ requests: switchRequests }));
     assert(chats > 0);
-    if (measuring) return;
+    if (measuring) {
+      slowConnections = false;
+      const tabTimes = [];
+      const tabRequests = connections;
+      for (const tab of ['friends', 'requests', 'friends', 'requests', 'friends', 'chats']) {
+        const started = performance.now();
+        await page.locator('#nav-' + tab).evaluate((button) => button.click());
+        await page.locator('#' + tab + '-view').waitFor();
+        tabTimes.push(Math.round(performance.now() - started));
+        await page.waitForFunction(() => !connectionsRefresh);
+      }
+      console.log('METRICA abas com dados já carregados', JSON.stringify({
+        medianMs: tabTimes.sort((a, b) => a - b)[Math.floor(tabTimes.length / 2)], requests: connections - tabRequests,
+      }));
+      threadDelay = 500;
+      await send(groupId, 'Histórico do grupo', b.token);
+      async function openTime(button, text) {
+        const started = performance.now();
+        await button.evaluate((element) => element.click());
+        await page.locator('#chat-messages').getByText(text, { exact: true }).waitFor();
+        return Math.round(performance.now() - started);
+      }
+      const firstMs = await openTime(chat, 'Olá do teste');
+      await openTime(group, 'Histórico do grupo');
+      const revisits = [];
+      for (let index = 0; index < 3; index++) {
+        revisits.push(await openTime(chat, 'Olá do teste'));
+        revisits.push(await openTime(group, 'Histórico do grupo'));
+      }
+      revisits.sort((a, b) => a - b);
+      console.log('METRICA histórico com 500 ms de rede', JSON.stringify({
+        firstMs, revisitMedianMs: revisits[Math.floor(revisits.length / 2)],
+      }));
+      return;
+    }
 
     assert.equal(startup.sdk, false, 'A abertura não deve carregar o SDK de voz.');
     assert(searchMs < connectionsMs, 'A busca deve concluir antes da resposta lenta de amigos.');
     assert(switchRequests <= 1, 'A troca rápida de abas deve compartilhar a atualização de amigos.');
+    const friend = page.locator('#friend-list button').first();
+    await page.locator('#nav-friends').evaluate((button) => button.click());
+    await friend.click();
+    await page.locator('#nav-requests').evaluate((button) => button.click());
+    await page.locator('#nav-friends').evaluate((button) => button.click());
+    assert.equal(await friend.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#friend-name').textContent(), bia.name);
+    await page.locator('#nav-chats').evaluate((button) => button.click());
     slowConnections = false;
     dropThread = true;
     const beforeThread = threadRequests;
@@ -180,6 +227,40 @@ async function run() {
     await Promise.race([delivered.promise, wait(5000, undefined, { ref: false }).then(() => { throw new Error('A leitura atrasada do grupo não terminou.'); })]);
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
     assert.equal(await page.locator('#chat-name').textContent(), bia.name);
+
+    for (let number = 1; number <= 22; number++) await send(id, 'Linha para rolagem ' + number, b.token);
+    await page.locator('#chat-messages').getByText('Linha para rolagem 22', { exact: true }).waitFor();
+    const draft = 'Rascunho preservado ao navegar';
+    await page.locator('#chat-input').fill(draft);
+    const scroll = page.locator('#chat-scroll');
+    const position = await scroll.evaluate((element) => {
+      element.scrollTop = 140;
+      return element.scrollTop;
+    });
+    assert(position > 0);
+    await page.locator('#nav-requests').evaluate((button) => button.click());
+    await page.locator('#nav-chats').evaluate((button) => button.click());
+    assert.equal(await scroll.evaluate((element) => element.scrollTop), position);
+    await group.evaluate((button) => button.click());
+    await page.locator('#chat-messages').getByText('Mensagem no grupo', { exact: true }).waitFor();
+    const cachedRead = Promise.withResolvers();
+    const resumeRead = Promise.withResolvers();
+    const cachedDelivered = Promise.withResolvers();
+    holdThread = { pathname: '/v1/conversations/' + id, started: cachedRead.resolve, wait: resumeRead.promise, delivered: cachedDelivered.resolve };
+    try {
+      await chat.evaluate((button) => button.click());
+      await page.locator('#chat-messages').getByText('Linha para rolagem 22', { exact: true }).waitFor();
+      assert.equal(await page.locator('#chat-input').inputValue(), draft);
+      assert.equal(await scroll.evaluate((element) => element.scrollTop), position);
+      await Promise.race([cachedRead.promise, wait(5000, undefined, { ref: false }).then(() => { throw new Error('O cache não foi revalidado.'); })]);
+      await send(id, 'Mensagem recebida durante a revalidação', b.token);
+    } finally {
+      holdThread = undefined;
+      resumeRead.resolve();
+    }
+    await cachedDelivered.promise;
+    await page.locator('#chat-messages').getByText('Mensagem recebida durante a revalidação', { exact: true }).waitFor();
+    assert.equal(await scroll.evaluate((element) => element.scrollTop), position);
     const oldRequest = Promise.withResolvers();
     const oldResponse = Promise.withResolvers();
     holdConnections = { started: oldRequest.resolve, wait: oldResponse.promise };
@@ -208,7 +289,7 @@ async function run() {
     });
     assert.equal(unknown, 404, 'O status HTTP deve chegar ao renderer.');
     expireConnections = true;
-    await page.locator('#nav-friends').evaluate((button) => button.click());
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.locator('#auth-enter').waitFor();
     assert.match(await page.locator('#auth-welcome-error').textContent(), /sessão expirou/i);
     assert.deepEqual(errors, []);

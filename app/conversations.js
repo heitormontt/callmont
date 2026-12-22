@@ -8,6 +8,7 @@ const chats = (() => {
   let selected;
   let thread;
   let history = [];
+  let scrollPosition;
   let more = false;
   let selecting = 0;
   let readThrough = 0;
@@ -31,6 +32,7 @@ const chats = (() => {
   const leftGroupCalls = new Set();
   const chatRows = new Map();
   const drafts = new Map();
+  const threadCache = new Map();
   const outbox = new Map();
 
   function problem(error) {
@@ -60,6 +62,7 @@ const chats = (() => {
     dismissedCalls.clear();
     leftGroupCalls.clear();
     history = [];
+    scrollPosition = undefined;
     list = [];
     pendingOpen = threadUpdate = undefined;
     setOpenStatus();
@@ -68,6 +71,7 @@ const chats = (() => {
     watchError = '';
     outbox.clear();
     drafts.clear();
+    threadCache.clear();
     $('chat-input').value = '';
     showIncomingBanner(false, false);
     void window.callmont.showCallAlert(null).catch(() => {});
@@ -262,13 +266,37 @@ const chats = (() => {
 
   function bottom() { $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight; }
 
+  function rememberScroll() {
+    const scroll = $('chat-scroll');
+    if (!thread || !scroll.clientHeight) return;
+    scrollPosition = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 6 ? null : scroll.scrollTop;
+  }
+
+  function restoreScroll() {
+    const scroll = $('chat-scroll');
+    if (!scroll.clientHeight || scrollPosition === undefined) return;
+    if (scrollPosition === null) bottom();
+    else scroll.scrollTop = scrollPosition;
+    scrollPosition = undefined;
+  }
+
+  function rememberThread() {
+    if (!thread) return;
+    rememberScroll();
+    threadCache.set(selected, { thread, history, more, scrollPosition });
+    if (threadCache.size > 8) threadCache.delete(threadCache.keys().next().value);
+  }
+
   function markRead() {
     const current = selected;
     const seq = history.at(-1)?.seq;
     if (page !== 'chats' || document.hidden || !document.hasFocus() || !thread ||
         !$('chat-text').getClientRects().length || !seq || seq <= readThrough) return;
+    const selection = selecting;
     readThrough = seq;
-    void account('readConversation', { id: current, seq }).catch(() => { if (selected === current && readThrough === seq) readThrough = 0; });
+    void account('readConversation', { id: current, seq }).catch(() => {
+      if (selecting === selection && readThrough === seq) readThrough = 0;
+    });
   }
 
   function rememberDraft() {
@@ -327,6 +355,7 @@ const chats = (() => {
     selecting += 1;
     selected = thread = undefined;
     history = [];
+    scrollPosition = undefined;
     readThrough = 0;
     $('chat-input').value = '';
     setThreadVisible(false);
@@ -336,11 +365,14 @@ const chats = (() => {
 
   function selectThread(id) {
     rememberDraft();
+    rememberThread();
+    threadCache.delete(id);
     selecting += 1;
     selected = id;
     updateChatSelection();
     thread = undefined;
     history = [];
+    scrollPosition = undefined;
     readThrough = 0;
     $('chat-input').value = drafts.get(id) || '';
     $('chat-older').disabled = false;
@@ -348,23 +380,32 @@ const chats = (() => {
     message('chats-error');
   }
 
-  function displayThread(next, focus, motion = true) {
+  function displayThread(next, focus, motion = true, cached) {
     thread = next;
-    more = next.hasMore;
+    more = cached?.more ?? next.hasMore;
     $('chat-messages').replaceChildren();
     $('chat-older').hidden = !more;
-    appendMessages(next.messages);
+    appendMessages(cached?.history ?? next.messages);
     setThreadVisible(true, motion);
     voiceChanged();
-    bottom();
+    scrollPosition = cached?.scrollPosition ?? null;
+    restoreScroll();
     if (focus && page === 'chats') $('chat-name').focus({ preventScroll: true });
-    markRead();
+    if (!cached) markRead();
   }
 
   async function open(id, focus = false) {
     if (selected === id && thread) { setThreadVisible(true); voiceChanged(); return; }
     if (selected === id && pendingOpen?.selection === selecting) return;
+    const cached = threadCache.get(id);
     selectThread(id);
+    if (cached) {
+      const entry = list.find((item) => item.id === id);
+      const next = entry ? { ...cached.thread, call: entry.call } : cached.thread;
+      displayThread(next, focus, true, cached);
+      void updateThread();
+      return;
+    }
     const current = selecting;
     const observedRevision = revision;
     pendingOpen = { selection: current };
@@ -400,7 +441,7 @@ const chats = (() => {
         next = await account('conversation', { id, after: history.at(-1)?.seq || 0 });
         if (current !== selecting) return;
         const scroll = $('chat-scroll');
-        const nearBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 55;
+        const nearBottom = scroll.clientHeight && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 55;
         thread = next;
         renderHeader();
         updateOutgoing(id, next.call, observedDialing);
@@ -410,7 +451,7 @@ const chats = (() => {
       markRead();
     } catch (error) {
       if (current === selecting) {
-        if (error.status === 404) unselect();
+        if (error.status === 404 || error.status === 403) unselect();
         problem(error);
       }
     } finally {
@@ -571,6 +612,10 @@ const chats = (() => {
         revision = next.version;
         $('chat-list-loading').hidden = true;
         if (next.conversations) {
+          const knownIds = new Set(next.conversations.map((entry) => entry.id));
+          for (const id of threadCache.keys()) {
+            if (!knownIds.has(id)) threadCache.delete(id);
+          }
           list = next.conversations;
           for (const callId of dismissedCalls) {
             if (!list.some((entry) => entry.call?.id === callId)) dismissedCalls.delete(callId);
@@ -949,10 +994,13 @@ const chats = (() => {
       void watch(session);
       if (id) void open(id);
     },
-    view() { markRead(); },
+    rememberScroll,
+    view() { restoreScroll(); markRead(); },
     async openFriend(friendId) {
       if (pendingOpen?.friendId === friendId) { setPage('chats'); return; }
       setPage('chats');
+      const existing = list.find((entry) => entry.kind === 'direct' && entry.peer?.id === friendId);
+      if (existing) return open(existing.id, true);
       unselect();
       const current = selecting;
       pendingOpen = { selection: current, friendId };
