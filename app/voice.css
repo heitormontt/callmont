@@ -60,31 +60,74 @@
 .microphone-options .button { width: 100%; min-height: 42px; justify-content: flex-start; padding-inline: 9px; font-size: 13px; }
 .microphone-settings { border-radius: 7px; }
 .noise-switch:hover:not(:disabled) { background: var(--raised); }
-.noise-switch-track {
-  margin-inline-start: auto;
-  flex: 0 0 38px;
-  height: 22px;
+.switch-track {
+  --track-width: 38px;
+  --track-height: 22px;
+  --thumb-size: 16px;
+  display: block;
+  flex: none;
+  width: var(--track-width);
+  height: var(--track-height);
   position: relative;
   border-radius: 999px;
   background: #3a505e;
 }
-.noise-switch-track::before {
+.switch-track::before {
   content: "";
   position: absolute;
-  inset: 3px auto auto 3px;
-  width: 16px;
-  height: 16px;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
   border-radius: 50%;
   background: var(--text);
 }
-.noise-switch[aria-checked="true"] .noise-switch-track { background: #24828d; }
-.noise-switch[aria-checked="true"] .noise-switch-track::before { translate: 16px 0; }
+.noise-switch .switch-track { margin-inline-start: auto; }
+.noise-switch[aria-checked="true"] .switch-track,
+.audio-toggle-control input:checked + .switch-track { background: #24828d; }
+.noise-switch[aria-checked="true"] .switch-track::before,
+.audio-toggle-control input:checked + .switch-track::before {
+  inset-inline-start: calc(var(--track-width) - var(--thumb-size) - 3px);
+}
+
+.audio-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 42px;
+  margin: 0;
+  cursor: pointer;
+}
+.audio-toggle-control { position: relative; display: grid; flex: none; }
+.audio-toggle-control input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.audio-toggle-control .switch-track {
+  --track-width: 44px;
+  --track-height: 26px;
+  --thumb-size: 20px;
+}
+.audio-toggle:has(input:disabled) { cursor: default; }
+.audio-toggle-control input:disabled + .switch-track { opacity: .48; }
+.audio-toggle:hover input:not(:disabled) + .switch-track { filter: brightness(1.15); }
+.audio-toggle-control input:focus-visible + .switch-track { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.audio-toggle-copy { display: grid; gap: 2px; min-width: 0; }
+.audio-toggle-copy .hint { margin: 0; font-weight: 550; }
+.capture-audio-toggle { margin-top: 12px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .audio-control .icon { transition: scale 160ms ease-out, rotate 160ms ease-out; }
   .audio-control .audio-slash { transition: stroke-dashoffset 175ms ease-out; }
-  .noise-switch-track { transition: background-color 160ms ease-out; }
-  .noise-switch-track::before { transition: translate 170ms cubic-bezier(.16, 1, .3, 1); }
+  .switch-track { transition: background-color 160ms ease-out; }
+  .switch-track::before { transition: inset-inline-start 170ms cubic-bezier(.16, 1, .3, 1); }
 }
 .icon-only{padding:0;width:38px;min-height:38px}
 .stage{--glass-fill:linear-gradient(150deg,#0b202a9e,#050c14d9);min-width:0;min-height:0;display:grid;position:relative;overflow:hidden;align-content:stretch}
@@ -115,9 +158,6 @@
 .source img,.source-placeholder{display:grid;place-items:center;width:100%;aspect-ratio:16/9;object-fit:contain;background:#0d1318;border-radius:4px}
 .source span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .capture-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.checkbox{display:flex;justify-content:flex-start;align-items:center}
-.checkbox input{width:16px;height:16px;margin:0}
 #toast{position:fixed;bottom:79px;left:50%;transform:translateX(-50%);max-width:min(540px,calc(100vw - 40px));padding:9px 14px;border-radius:8px;border:1px solid #4e6270;background:var(--rail);color:var(--text);z-index:3;text-align:center}
 .icon-only:hover:not(:disabled) { background: var(--raised); color: var(--text); }
-.screen-actions, .screen-volume, .checkbox { align-items: center; }
 #toast { z-index: 8; }

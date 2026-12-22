@@ -506,7 +506,7 @@ button.person-core[aria-pressed="true"] {
 .settings-panel fieldset { min-width: 0; padding: 0; border: 0; }
 .settings-panel .photo-row { margin-top: 0; }
 .settings-panel .field { width: 100%; }
-.settings-panel label:not(.checkbox) { display: block; margin-bottom: 5px; }
+.settings-panel label:not(.audio-toggle) { display: block; margin-bottom: 5px; }
 .settings-panel .hint { margin: 4px 0 0; }
 .settings-panel #settings-name { margin-bottom: 12px; }
 .settings-actions, .settings-actions > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

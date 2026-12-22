@@ -201,7 +201,7 @@
           <div id="microphone-options" class="glass microphone-options" popover="auto" role="group" aria-label="Opções do microfone">
             <button id="toggle-noise-suppression" class="button noise-switch" type="button" role="switch" aria-checked="true" disabled>
               Supressão de ruído
-              <span class="noise-switch-track" aria-hidden="true"></span>
+              <span class="switch-track" aria-hidden="true"></span>
             </button>
             <button id="toggle-output-audio" class="button quiet microphone-settings" type="button" aria-pressed="false">Silenciar áudio recebido</button>
             <button id="open-voice-settings" class="button quiet microphone-settings" type="button">
@@ -411,11 +411,17 @@
                   <p id="noise-support-note" class="hint" hidden></p>
                 </div>
                 <button id="settings-noise-suppression" class="button noise-switch settings-switch" type="button" role="switch" aria-checked="true" aria-label="Supressão de ruído">
-                  <span class="noise-switch-track" aria-hidden="true"></span>
+                  <span class="switch-track" aria-hidden="true"></span>
                 </button>
               </div>
               <div class="settings-audio-row">
-                <label class="checkbox" for="call-sounds-enabled"><input id="call-sounds-enabled" type="checkbox" checked> Sons de chamada</label>
+                <label class="audio-toggle" for="call-sounds-enabled">
+                  <span>Sons de chamada</span>
+                  <span class="audio-toggle-control">
+                    <input id="call-sounds-enabled" type="checkbox" checked>
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </span>
+                </label>
                 <button id="system-settings" class="button quiet" type="button">Permissões do Windows</button>
               </div>
             </section>
@@ -545,8 +551,16 @@
       <div><label for="resolution">Resolução máxima</label><select id="resolution" class="field"><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K</option><option value="720">720p</option></select></div>
       <div><label for="profile">Prioridade</label><select id="profile" class="field"><option value="motion">Movimento · até 60 fps</option><option value="detail">Nitidez · até 30 fps</option></select></div>
     </div>
-    <label class="checkbox" for="share-audio"><input id="share-audio" type="checkbox" checked> <span id="share-audio-label">Compartilhar áudio</span></label>
-    <p id="share-audio-note" class="hint">Escolha uma fonte para ver as opções de áudio.</p>
+    <label class="audio-toggle capture-audio-toggle" for="share-audio">
+      <span class="audio-toggle-copy">
+        <span id="share-audio-label">Compartilhar áudio</span>
+        <span id="share-audio-note" class="hint">Escolha uma fonte para ver as opções de áudio.</span>
+      </span>
+      <span class="audio-toggle-control">
+        <input id="share-audio" type="checkbox" aria-labelledby="share-audio-label" aria-describedby="share-audio-note" checked>
+        <span class="switch-track" aria-hidden="true"></span>
+      </span>
+    </label>
     <div class="dialog-actions"><button class="button quiet" data-close="capture">Cancelar</button><button id="start-capture" class="button primary" disabled>Iniciar transmissão</button></div>
   </dialog>
 
