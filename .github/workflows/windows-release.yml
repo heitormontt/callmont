@@ -38,6 +38,7 @@ jobs:
           "CALLMONT_TAG=v$version" >> $env:GITHUB_ENV
           "CALLMONT_SETUP=dist/Callmont-Setup-$version-x64.exe" >> $env:GITHUB_ENV
       - run: npm ci
+      - run: node node_modules/electron/install.js
       - run: npm run dist -- --publish never
       - name: Instalar e abrir o Callmont
         run: |

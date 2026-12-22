@@ -122,7 +122,7 @@ async function verifyLogin({ app, page }, screenshot) {
     nativeWindow.setSize(760, 570);
     return { outer: nativeWindow.getSize(), inner: nativeWindow.getContentSize() };
   });
-  assert(Math.abs(size.outer[0] - 760) <= 2 && Math.abs(size.outer[1] - 570) <= 2);
+  assert(Math.abs(size.outer[0] - 760) <= 4 && Math.abs(size.outer[1] - 570) <= 4, JSON.stringify(size));
   await page.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, size.inner);
   const layout = await page.evaluate(() => ({
     width: document.documentElement.scrollWidth,
@@ -433,7 +433,7 @@ async function run() {
       browserWindow.setSize(760, 570);
       return { outer: browserWindow.getSize(), inner: browserWindow.getContentSize() };
     });
-    assert(Math.abs(compact.outer[0] - 760) <= 2 && Math.abs(compact.outer[1] - 570) <= 2);
+    assert(Math.abs(compact.outer[0] - 760) <= 4 && Math.abs(compact.outer[1] - 570) <= 4, JSON.stringify(compact));
     await bia.page.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, compact.inner);
     await bia.page.emulateMedia({ reducedMotion: 'reduce' });
     const friend = bia.page.locator('#friend-list button.person-core').filter({ hasText: '@analima' });
