@@ -119,6 +119,7 @@ async function verifyLogin({ app, page }, screenshot) {
   await page.locator('#show-login').click();
 
   const size = await window.evaluate((nativeWindow) => {
+    nativeWindow.unmaximize();
     nativeWindow.setSize(760, 570);
     return { outer: nativeWindow.getSize(), inner: nativeWindow.getContentSize() };
   });
@@ -189,8 +190,7 @@ async function verifyWindowChrome({ app, page }, scale, screenshot) {
   assert(layout.helpEnd <= layout.captionStart);
   assert.equal(layout.drag, 'drag');
   assert.equal(layout.interactive, 'no-drag');
-  await native.evaluate((window) => window.maximize());
-  assert(await native.evaluate((window) => window.isMaximized()));
+  assert(await native.evaluate((window) => window.isMaximized()), 'O Callmont deve iniciar maximizado.');
   await native.evaluate((window) => window.unmaximize());
   assert.equal(await native.evaluate((window) => window.isMaximized()), false);
   await native.evaluate((window) => window.minimize());
@@ -430,6 +430,7 @@ async function run() {
 
     const window = await bia.app.browserWindow(bia.page);
     const compact = await window.evaluate((browserWindow) => {
+      browserWindow.unmaximize();
       browserWindow.setSize(760, 570);
       return { outer: browserWindow.getSize(), inner: browserWindow.getContentSize() };
     });

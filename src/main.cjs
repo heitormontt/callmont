@@ -223,7 +223,10 @@ function createWindow() {
   window.setMenu(null);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
-  window.once('ready-to-show', () => window.show());
+  window.once('ready-to-show', () => {
+    if (process.platform === 'win32') window.maximize();
+    window.show();
+  });
   window.on('close', (event) => {
     if (!tray || quitting) return;
     event.preventDefault();

@@ -190,7 +190,11 @@ async function shareQuality({ sender, receiver, mode }) {
     if (process.env.CALLMONT_QA_FULLSCREEN !== '1') {
       await delay(18000);
       recorded.push(await measurements(a, b, mode + '/embutida'));
-      const size = await native.evaluate((win) => { win.setSize(760, 570); return win.getContentSize(); });
+      const size = await native.evaluate((win) => {
+        win.unmaximize();
+        win.setSize(760, 570);
+        return win.getContentSize();
+      });
       await b.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, size);
       await delay(4000);
       recorded.push(await measurements(a, b, mode + '/janela-minima'));

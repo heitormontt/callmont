@@ -82,7 +82,10 @@ async function run() {
     await page.locator('#auth-password').fill(ana.password);
     await page.locator('#auth-submit').click();
     const native = await app.browserWindow(page);
-    await native.evaluate((win) => win.setSize(760, 570));
+    await native.evaluate((win) => {
+      win.unmaximize();
+      win.setSize(760, 570);
+    });
     await page.waitForFunction(() => innerWidth < 930);
     await page.locator('#nav-chats').click();
     await page.locator('#chat-list button').filter({ hasText: bia.name }).click();

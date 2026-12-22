@@ -521,7 +521,11 @@ async function run() {
 
   async function compactWindow(client) {
     const native = await client.app.browserWindow(client.page);
-    const compact = await native.evaluate((window) => { window.setSize(760, 570); return window.getContentSize(); });
+    const compact = await native.evaluate((window) => {
+      window.unmaximize();
+      window.setSize(760, 570);
+      return window.getContentSize();
+    });
     await client.page.waitForFunction(([width, height]) => Math.abs(innerWidth - width) <= 3 && Math.abs(innerHeight - height) <= 3, compact);
     return native;
   }
