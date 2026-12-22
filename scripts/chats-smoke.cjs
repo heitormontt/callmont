@@ -142,6 +142,7 @@ async function run() {
     windows.add(app);
     const page = await app.firstWindow();
     page.setDefaultTimeout(12000);
+    page.on('pageerror', (error) => console.error(profile.handle, error));
     await page.waitForURL(/social\.html(?:$|#)/);
     await page.evaluate(() => {
       window.qaCallSounds = new Map();
@@ -466,6 +467,12 @@ async function run() {
     const popup = await popupEvent;
     await popup.locator('#caller-name').getByText('Ana Lima', { exact: true }).waitFor();
     assert.equal(await popup.locator('#caller-handle').innerText(), '@analima');
+    await b.page.evaluate(() => locale.select('fr-FR'));
+    await popup.getByRole('button', { name: 'Accepter', exact: true }).waitFor();
+    assert.equal(await popup.locator('html').getAttribute('lang'), 'fr-FR');
+    assert.equal(await popup.locator('#caller-name').textContent(), 'Ana Lima');
+    await b.page.evaluate(() => locale.select('pt-BR'));
+    await popup.getByRole('button', { name: 'Aceitar', exact: true }).waitFor();
     assert(await popup.locator('#caller-photo img').count());
     assert(await original.evaluate((window) => window.isMinimized()));
     await sound(b.page, 'ring', 3);
@@ -560,7 +567,20 @@ async function run() {
     await b.page.waitForFunction(() => !room.remoteParticipants.values().next().value.isMicrophoneEnabled);
     await a.page.keyboard.press('Control+Shift+KeyM');
     await b.page.waitForFunction(() => room.remoteParticipants.values().next().value.isMicrophoneEnabled);
+    await a.page.evaluate(() => { window.qaRoomBeforeLanguageChange = room; });
     await a.page.locator('#nav-settings').click();
+    await a.page.locator('#settings-nav-language').click();
+    await a.page.locator('[data-language="en-US"]').click();
+    assert.equal(await a.page.locator('#page-title').textContent(), 'Settings');
+    assert(await a.page.evaluate(() => room === window.qaRoomBeforeLanguageChange &&
+      room.state === 'connected' && room.localParticipant.isMicrophoneEnabled));
+    await a.page.locator('#close-settings').click();
+    await a.page.getByText('In call', { exact: true }).waitFor();
+    assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
+    await a.page.locator('#nav-settings').click();
+    await a.page.locator('#settings-nav-language').click();
+    await a.page.locator('[data-language="pt-BR"]').click();
+    await a.page.locator('#settings-nav-audio').click();
     await a.page.locator('#mic-sensitivity').fill('65');
     await a.page.waitForFunction(() => {
       const publication = room.localParticipant.getTrackPublication('microphone');
@@ -762,7 +782,21 @@ async function run() {
       .some(({ source, media }) => source === 'screen_share_audio' && media.volume === 0.35));
     await b.page.locator('#expand').click();
     await b.page.waitForFunction(() => !document.fullscreenElement);
-    await c.page.getByRole('button', { name: 'Ver chat' }).click();
+    const compactSwitch = c.page.locator('#voice-switch');
+    try {
+      await c.page.waitForFunction(() => {
+        const button = document.getElementById('voice-switch');
+        return button.getClientRects().length && button.textContent === 'Ver chat';
+      });
+    } catch (error) {
+      const state = await compactSwitch.evaluate((button) => ({
+        text: button.textContent, hidden: button.hidden, display: getComputedStyle(button).display,
+        language: document.documentElement.lang, width: innerWidth, panes: { ...document.getElementById('voice-panes').dataset },
+        videoWidth: document.getElementById('screen-video').videoWidth,
+      }));
+      throw new Error('O botão de alternar para o chat não ficou disponível: ' + JSON.stringify(state), { cause: error });
+    }
+    await compactSwitch.click();
     assert(await c.page.locator('#chat-input').isVisible());
     assert(await c.page.locator('#share-screen').isVisible());
     const screenEnabled = (enabled) => c.page.waitForFunction((value) => [...room.remoteParticipants.values()]

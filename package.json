@@ -16,6 +16,7 @@
     "test:desktop": "node scripts/social-smoke.cjs",
     "test:chats": "node scripts/chats-smoke.cjs",
     "test:responsiveness": "node scripts/responsiveness-smoke.cjs",
+    "test:locale": "node scripts/localization-smoke.cjs",
     "dist": "npm run bundle && electron-builder --win nsis --x64"
   },
   "dependencies": {
