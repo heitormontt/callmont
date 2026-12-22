@@ -8,8 +8,8 @@
   min-height: 43px;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px 3px 6px 6px;
+  gap: 3px;
+  padding: 5px 3px 6px 5px;
   border-bottom: 1px solid var(--line);
 }
 .voice-dock-status {
@@ -17,15 +17,22 @@
   flex: 1;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   color: var(--success);
 }
-.voice-dock-status > .icon { width: 18px; height: 18px; flex: none; }
+.voice-dock-status > .icon { width: 16px; height: 16px; flex: none; }
 .voice-dock-status .identity { gap: 0; }
 .voice-dock-status b { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .voice-dock-status[data-connecting] { color: var(--cyan); }
 .voice-dock-status[data-reconnecting] { color: var(--warning); }
+.voice-dock-leave { flex: 0 0 30px; min-height: 36px; padding: 0; }
+.voice-dock-leave .icon { width: 16px; height: 16px; }
+@media (max-width: 930px) {
+  .voice-dock:has(#return-voice:not([hidden])) .voice-dock-status > .icon { display: none; }
+}
 .audio-control { width: 30px; min-height: 36px; padding: 0; color: var(--muted); }
+#return-voice { flex: 0 0 24px; width: 24px; }
+#return-voice .icon { width: 15px; height: 15px; }
 .audio-control:hover:not(:disabled) { background: var(--raised); color: var(--text); }
 .audio-control[aria-pressed="true"] { color: var(--error); background: #392628; }
 .audio-control[aria-pressed="true"] .icon { scale: .9; }

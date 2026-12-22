@@ -920,7 +920,10 @@ async function run() {
     await waitForAnaMicrophone(true);
     await sound(a.page, 'mic-unmute', cuesBeforeSharing[1] + 1);
     await participants(2, a.page, b.page);
-    await b.page.locator('#leave-room').click();
+    await b.page.locator('#nav-friends').click();
+    await b.page.locator('#voice-dock #leave-voice').click();
+    await b.page.locator('#voice-dock').waitFor({ state: 'hidden' });
+    assert.equal(await b.page.locator('#page-title').textContent(), 'Amigos');
     await participants(1, a.page);
     await a.page.locator('#leave-room').click();
     await a.page.locator('#chat-messages').getByText('Chamada encerrada').waitFor();
@@ -977,8 +980,13 @@ async function run() {
     }
     await directConnection(acceptedDirect.id, a.page, b.page);
     assert.equal(await b.page.locator('#chat-name').textContent(), 'Ana Lima');
-    await a.page.locator('#leave-room').click();
+    await a.page.locator('#nav-settings').click();
+    await a.page.locator('#voice-dock #leave-voice').click();
+    await a.page.locator('#voice-dock').waitFor({ state: 'hidden' });
+    assert.equal(await a.page.locator('#page-title').textContent(), 'Configurações');
+    assert.equal(await a.page.evaluate(() => document.activeElement.id), 'nav-settings');
     await b.page.locator('#in-call').waitFor({ state: 'hidden', timeout: 18000 });
+    await a.page.locator('#nav-chats').click();
 
     // Se o carregamento falhar após o aceite, ainda é possível entrar na mesma chamada ativa.
     await openChat(b.page, 'Amigos da noite');

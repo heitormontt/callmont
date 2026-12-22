@@ -575,11 +575,12 @@ let connectingToRoom = false;
 let leavingRoom;
 let voiceContext;
 let connectGeneration = 0;
+const hangupButtons = [voiceElement('leave-room'), voiceElement('leave-voice')];
 
 function renderVoiceWorkspace() {
   renderAudioControls();
   voiceElement('share-screen').disabled = connectingToRoom || Boolean(leavingRoom) || busyShare;
-  voiceElement('leave-room').disabled = connectingToRoom || Boolean(leavingRoom);
+  for (const button of hangupButtons) button.disabled = connectingToRoom || Boolean(leavingRoom);
   chats.voiceChanged();
 }
 
@@ -650,7 +651,8 @@ async function leave(reason, { transitionToChat = false } = {}) {
   if (context?.connected && context.kind === 'group') chats.markGroupCallLeft(context.callId);
   const returnToChat = transitionToChat && context?.conversationId &&
     !voiceElement('voice-controls').hidden && !document.fullscreenElement;
-  const focusChat = returnToChat && document.activeElement === voiceElement('leave-room');
+  const wasHangupFocused = hangupButtons.includes(document.activeElement);
+  for (const button of hangupButtons) button.disabled = true;
 
   function clearCall() {
     room = undefined;
@@ -660,20 +662,21 @@ async function leave(reason, { transitionToChat = false } = {}) {
 
   try {
     if (returnToChat) {
-      voiceElement('leave-room').disabled = true;
       const transition = chats.transitionCallView('call-exit', () => {
         clearCall();
         for (const { track } of current?.localParticipant.trackPublications.values() || []) {
           if (track?.mediaStreamTrack) track.mediaStreamTrack.enabled = false;
         }
         renderVoiceWorkspace();
-        if (focusChat && !voiceElement('chat-thread').hidden) {
+        if (wasHangupFocused && !voiceElement('chat-thread').hidden) {
           voiceElement('chat-name').focus({ preventScroll: true });
         }
       }, true);
       if (transition) await transition.finished.catch(() => {});
     } else {
       clearCall();
+      renderVoiceWorkspace();
+      if (wasHangupFocused) document.querySelector('.navigation [aria-current="page"]')?.focus({ preventScroll: true });
     }
 
     await stopShare(current);
@@ -736,7 +739,9 @@ async function updateCallAudio(change, errorMessage = l('Não foi possível ajus
   }
 }
 
-voiceElement('leave-room').addEventListener('click', () => void leave(undefined, { transitionToChat: true }));
+for (const button of hangupButtons) {
+  button.addEventListener('click', () => void leave(undefined, { transitionToChat: true }));
+}
 voiceElement('toggle-mic').addEventListener('click', () => {
   if (callSilence) return;
   void updateCallAudio(async (instance) => {
