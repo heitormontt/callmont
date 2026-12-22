@@ -358,7 +358,7 @@ async function run() {
     return native;
   }
 
-  async function shareTestScreen(page) {
+  async function shareTestScreen(page, withAudio = true) {
     await page.evaluate(() => {
       navigator.mediaDevices.getDisplayMedia = async ({ audio }) => {
         const canvas = document.createElement('canvas');
@@ -404,7 +404,7 @@ async function run() {
     });
     await page.locator('#share-screen').click();
     await page.locator('.source[data-screen="true"]').first().click();
-    await page.locator('#share-audio').check();
+    await page.locator('#share-audio').setChecked(withAudio);
     await page.locator('#start-capture').click();
     await page.locator('#capture').waitFor({ state: 'hidden' });
   }
@@ -852,6 +852,9 @@ async function run() {
     assert.deepEqual(await microphoneSounds(a.page), cuesBeforeSharing);
     await b.page.waitForFunction(() => document.getElementById('screen-video').videoWidth > 0);
     await c.page.waitForFunction(() => document.getElementById('screen-video').videoWidth > 0);
+    await sound(c.page, 'screen-share');
+    assert.equal(await a.page.evaluate(() => window.qaCallSounds.has('screen-share')), false);
+    assert.equal(await b.page.evaluate(() => window.qaCallSounds.has('screen-share')), false);
     await b.page.waitForFunction(async () => {
       const audio = [...audioElements.values()].find(({ source }) => source === 'screen_share_audio');
       const report = await audio?.track.getRTCStatsReport();
@@ -903,6 +906,7 @@ async function run() {
     await b.page.locator('#chat-messages').getByText('Também funciona na janela menor.').waitFor();
     await c.page.getByRole('button', { name: 'Ver transmissão' }).click();
     await screenEnabled(true);
+    assert.equal(await c.page.evaluate(() => window.qaCallSounds.get('screen-share').count), 1);
     const activeCall = (await api('conversations/' + group.id, { token: ana.token })).call.id;
     const groupReturn = await observeCallTransition(c.page, 'call-exit');
     await c.page.locator('#leave-room').click();
@@ -919,6 +923,21 @@ async function run() {
     await mic.click();
     await waitForAnaMicrophone(true);
     await sound(a.page, 'mic-unmute', cuesBeforeSharing[1] + 1);
+    await b.page.locator('#nav-settings').click();
+    await b.page.locator('#settings-nav-audio').click();
+    await b.page.locator('#call-sounds-enabled').uncheck();
+    await b.page.locator('#nav-chats').click();
+    await shareTestScreen(a.page, false);
+    await sound(a.page, 'screen-share');
+    await b.page.waitForFunction(() => {
+      const video = document.getElementById('screen-video');
+      return !video.hidden && !video.paused && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+    });
+    await soundStopped(a.page, 'screen-share');
+    assert.equal(await a.page.evaluate(() => window.qaCallSounds.get('screen-share').count), 1);
+    assert.equal(await b.page.evaluate(() => window.qaCallSounds.has('screen-share')), false);
+    await a.page.locator('#share-screen').click();
+    await b.page.locator('#screen-video').waitFor({ state: 'hidden' });
     await participants(2, a.page, b.page);
     await b.page.locator('#nav-friends').click();
     await b.page.locator('#voice-dock #leave-voice').click();

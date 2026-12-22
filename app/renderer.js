@@ -57,6 +57,7 @@ let stageTrack;
 let stageIdentity;
 let videoSample;
 let remoteScreens = [];
+const announcedScreens = new WeakSet();
 let avatarRows = new Map();
 let callSilence;
 let microphoneMuted = false;
@@ -338,6 +339,11 @@ function updateScreenSubscriptions() {
     if (selected) {
       publication.setVideoQuality(VideoQuality.HIGH);
       publication.setVideoFPS(60);
+      if (voiceContext?.connected && publication.track &&
+          video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !announcedScreens.has(publication)) {
+        announcedScreens.add(publication);
+        if (!callSilence && !outputMuted) callSounds.screenShare();
+      }
     }
     publication.setEnabled(selected);
   }
@@ -1244,6 +1250,7 @@ async function startShare() {
     stageIdentity = instance.localParticipant.identity;
     voiceElement('capture').close();
     renderStage();
+    if (!callSilence && !outputMuted) callSounds.screenShare();
   } catch (error) {
     if (media) {
       if (share === media) await stopShare(instance);
@@ -1269,6 +1276,7 @@ voiceElement('share-screen').addEventListener('click', () => {
 voiceElement('stream-picker').addEventListener('change', () => { stageIdentity = voiceElement('stream-picker').value; renderStage(); });
 voiceElement('screen-volume').addEventListener('input', setScreenAudio);
 voiceElement('screen-video').addEventListener('resize', updateVideoDetails);
+voiceElement('screen-video').addEventListener('playing', updateScreenSubscriptions);
 new ResizeObserver(updateScreenSubscriptions).observe(voiceElement('screen-video'));
 document.addEventListener('visibilitychange', updateScreenSubscriptions);
 window.addEventListener('focus', updateScreenPlayback);

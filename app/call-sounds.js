@@ -67,11 +67,15 @@ const callSounds = (() => {
       stop(muted ? 'mic-unmute' : 'mic-mute');
       play(muted ? 'mic-mute' : 'mic-unmute', .32);
     },
+    screenShare() {
+      if (!capturingSystemAudio) play('screen-share', .32);
+    },
     setSystemAudioCapture(active) {
       capturingSystemAudio = active;
       if (active) {
         stop('mic-mute');
         stop('mic-unmute');
+        stop('screen-share');
       }
     },
     cue(name, peer = false) {
