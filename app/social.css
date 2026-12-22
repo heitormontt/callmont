@@ -78,6 +78,7 @@ body:has(.auth:not([hidden])) .top { display: none; }
 
 .auth-content {
   --auth-mark-intro-time: 1500ms;
+  --auth-mark-finish-time: 120ms;
   position: relative;
   display: grid;
   justify-items: center;
@@ -90,14 +91,19 @@ body:has(.auth:not([hidden])) .top { display: none; }
   display: block;
   width: min(68vw, clamp(148px, 38vh, 294px));
   overflow: visible;
-  color: #08d4ef;
+  color: #00f5f9;
   fill: currentColor;
   transform-origin: 0 0;
 }
-.auth-mark-handset { visibility: hidden; }
-.auth-mark-handset, .auth-mark-cutout { transform-origin: 246px 189px; }
+.auth-mark-handset, .auth-mark-body { visibility: hidden; }
+.auth-mark-handset, .auth-mark-cutout { transform-origin: 246px 188px; }
 .auth-mark-intro .auth-mark-body {
-  animation: auth-mark-reveal var(--auth-mark-intro-time) cubic-bezier(.3, .05, .26, 1) both;
+  visibility: visible;
+  animation: auth-mark-reveal var(--auth-mark-intro-time) cubic-bezier(.3, .05, .26, 1) both,
+    auth-mark-body-hide var(--auth-mark-finish-time) step-end var(--auth-mark-intro-time) forwards;
+}
+.auth-mark-intro .auth-mark-art {
+  animation: auth-mark-art-appear var(--auth-mark-finish-time) linear var(--auth-mark-intro-time) both;
 }
 .auth-mark-intro .auth-mark-cutout {
   animation: auth-handset-seat var(--auth-mark-intro-time) ease-in-out both;
@@ -106,7 +112,7 @@ body:has(.auth:not([hidden])) .top { display: none; }
   visibility: visible;
   animation: auth-handset-seat var(--auth-mark-intro-time) ease-in-out both,
     auth-handset-light var(--auth-mark-intro-time) ease-in-out both,
-    auth-handset-exit 760ms ease-in-out calc(var(--auth-mark-intro-time) + 120ms) forwards;
+    auth-handset-exit 760ms ease-in-out calc(var(--auth-mark-intro-time) + var(--auth-mark-finish-time)) forwards;
 }
 
 @keyframes auth-handset-seat {
@@ -136,11 +142,13 @@ body:has(.auth:not([hidden])) .top { display: none; }
   /* A compact outline grows into the SVG's original path. */
   0%, 48% {
     opacity: 0;
-    d: path("M104 178C104 167 118 160 140 160C162 160 173 165 182 171L237 182Q246 185 255 182L310 171C319 165 331 160 352 160C374 160 388 167 388 178V209Q388 218 379 218H354Q345 218 345 209V194H147V209Q147 218 138 218H113Q104 218 104 209Z");
+    d: path("M104 178C104 167 118 160 140 160C162 160 173 165 182 171L237 182Q246 185 255 182L310 171C319 165 331 160 352 160C374 160 388 167 388 178V209C388 215 385 218 379 218C372 218 362 218 354 218V194H138V218C129 218 120 218 113 218C107 218 104 215 104 209Z");
   }
   65% { opacity: .86; }
   100% { opacity: 1; }
 }
+@keyframes auth-mark-body-hide { to { visibility: hidden; } }
+@keyframes auth-mark-art-appear { from { opacity: 0; } }
 
 .auth-welcome { display: grid; justify-items: center; gap: 20px; text-align: center; }
 .auth-wordmark {
@@ -299,7 +307,8 @@ body:has(.auth:not([hidden])) .top { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .auth-mark-intro :is(.auth-mark-body, .auth-mark-cutout, .auth-mark-handset) { animation: none; }
+  .auth-mark-intro :is(.auth-mark-body, .auth-mark-cutout, .auth-mark-handset, .auth-mark-art) { animation: none; }
+  .auth-mark-intro :is(.auth-mark-body, .auth-mark-handset) { visibility: hidden; }
   .auth-content:has(.auth-mark-intro) .auth-wordmark { animation: none; }
 }
 

@@ -60,11 +60,14 @@ async function verifyLogin({ app, page }, screenshot) {
   await mark.evaluate((element) => Promise.all(
     element.getAnimations({ subtree: true }).map((animation) => animation.finished),
   ));
+  assert.equal(await mark.locator('.auth-mark-art').getAttribute('href'), 'brand-mark.png');
+  assert.equal(await mark.locator('.auth-mark-handset').evaluate((element) => getComputedStyle(element).visibility), 'hidden');
   await screenshot(page, 'boas-vindas');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await nextPaint();
   const accessibleFrame = await frame();
+  assert.equal(await mark.locator('.auth-mark-art').evaluate((element) => getComputedStyle(element).opacity), '1');
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 180)));
   assert.equal(await frame(), accessibleFrame, 'O modo de movimento reduzido deve ser estático.');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -215,7 +218,7 @@ async function run() {
     let ana = await launch(accounts[0]);
     assert.equal(await ana.page.title(), 'Callmont');
     await ana.page.locator('#auth-enter').waitFor();
-    await ana.page.locator('.brand img[src="icon.png"]').evaluate((image) => image.decode());
+    await ana.page.locator('.brand-mark[src="brand-mark.png"]').evaluate((image) => image.decode());
     await verifyLogin(ana, screenshot);
     let bia = await launch(accounts[1]);
     const photo = path.join(root, 'app', 'icon.png');

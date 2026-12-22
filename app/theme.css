@@ -52,8 +52,8 @@ button:active:not(:disabled) { filter: brightness(.9); }
 .icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .knob { fill: var(--header); }
 .brand { display: inline-flex; align-items: center; gap: 10px; }
-.brand img { width: 36px; height: 36px; object-fit: contain; border-radius: 8px; }
-.brand .brand-wordmark { width: 104px; height: auto; border-radius: 0; }
+.brand-mark { width: 36px; height: 36px; padding: 3px; object-fit: contain; }
+.brand-wordmark { width: 104px; height: auto; }
 
 .button {
   min-height: 42px;
