@@ -21,6 +21,8 @@ async function run() {
   let connections = 0;
   let chats = 0;
   let slowConnections = false;
+  let holdConnections;
+  let expireConnections = false;
   let dropThread = false;
   let holdThread;
   let threadRequests = 0;
@@ -29,6 +31,17 @@ async function run() {
     const pathname = new URL(request.url, 'http://localhost').pathname;
     if (pathname === '/v1/connections') {
       connections += 1;
+      if (expireConnections) {
+        response.writeHead(401, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ error: 'Sessão expirada no teste.' }));
+        return;
+      }
+      if (holdConnections) {
+        const held = holdConnections;
+        holdConnections = undefined;
+        held.started();
+        await held.wait;
+      }
       if (slowConnections) await delay(600);
     }
     if (pathname === '/v1/conversations') chats += 1;
@@ -90,10 +103,14 @@ async function run() {
       domMs: performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd,
     }));
     console.log('METRICA abertura', JSON.stringify({ ...startup, readyMs: Math.round(performance.now() - start) }));
-    await page.locator('#auth-enter').evaluate((button) => button.click());
-    await page.locator('#auth-email').fill(ana.email);
-    await page.locator('#auth-password').fill(ana.password);
-    await page.locator('#auth-form').evaluate((form) => form.requestSubmit());
+    async function login(user) {
+      await page.locator('#auth-enter').evaluate((button) => button.click());
+      await page.locator('#auth-email').fill(user.email);
+      await page.locator('#auth-password').fill(user.password);
+      await page.locator('#auth-form').evaluate((form) => form.requestSubmit());
+      await page.locator('#nav-chats').waitFor();
+    }
+    await login(ana);
     const chat = page.locator('#chat-list button[data-chat="' + id + '"]');
     const group = page.locator('#chat-list button[data-chat="' + groupId + '"]');
     await chat.waitFor();
@@ -103,8 +120,8 @@ async function run() {
     slowConnections = true;
     const { searchMs, connectionsMs } = await page.evaluate(async (handle) => {
       const started = performance.now();
-      const connection = window.callmont.accounts('connections').then(() => Math.round(performance.now() - started));
-      const search = window.callmont.accounts('search', { handle }).then(() => Math.round(performance.now() - started));
+      const connection = account('connections').then(() => Math.round(performance.now() - started));
+      const search = account('search', { handle }).then(() => Math.round(performance.now() - started));
       const [connectionsMs, searchMs] = await Promise.all([connection, search]);
       return { searchMs, connectionsMs };
     }, bia.handle);
@@ -163,8 +180,39 @@ async function run() {
     await Promise.race([delivered.promise, wait(5000, undefined, { ref: false }).then(() => { throw new Error('A leitura atrasada do grupo não terminou.'); })]);
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
     assert.equal(await page.locator('#chat-name').textContent(), bia.name);
+    const oldRequest = Promise.withResolvers();
+    const oldResponse = Promise.withResolvers();
+    holdConnections = { started: oldRequest.resolve, wait: oldResponse.promise };
+    const oldRead = page.evaluate(async () => {
+      try { await account('connections'); return 'success'; }
+      catch (error) { return error.code; }
+    });
+    // Attach a rejection handler while the renderer is performing the account change.
+    void oldRead.catch(() => {});
+    try {
+      await Promise.race([oldRequest.promise, wait(5000, undefined, { ref: false }).then(() => { throw new Error('A consulta da conta anterior não começou.'); })]);
+      await page.locator('#open-profile').evaluate((button) => button.click());
+      await page.locator('#logout').evaluate((button) => button.click());
+      await page.locator('#auth-enter').waitFor();
+      await login(bia);
+    } finally {
+      holdConnections = undefined;
+      oldResponse.resolve();
+    }
+    assert.equal(await oldRead, 'SESSION_CHANGED');
+    const current = await page.evaluate(() => account('bootstrap'));
+    assert.equal(current.profile?.handle, bia.handle, 'A resposta 401 atrasada não deve invalidar a nova sessão.');
+    const unknown = await page.evaluate(async () => {
+      try { await account('search', { handle: 'containexistente' }); }
+      catch (error) { return error.status; }
+    });
+    assert.equal(unknown, 404, 'O status HTTP deve chegar ao renderer.');
+    expireConnections = true;
+    await page.locator('#nav-friends').evaluate((button) => button.click());
+    await page.locator('#auth-enter').waitFor();
+    assert.match(await page.locator('#auth-welcome-error').textContent(), /sessão expirou/i);
     assert.deepEqual(errors, []);
-    console.log('OK carregamento, navegação rápida, rede lenta e nova tentativa');
+    console.log('OK carregamento, navegação rápida, rede lenta, nova tentativa e troca de conta');
   } finally {
     try { await app?.close(); }
     finally {

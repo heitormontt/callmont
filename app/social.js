@@ -1,7 +1,6 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const account = (operation, data) => window.callmont.accounts(operation, data);
 const svgNamespace = 'http://www.w3.org/2000/svg';
 const emptyConnections = () => ({ friends: [], received: [], sent: [] });
 const compactLayout = matchMedia('(max-width: 930px)');
@@ -17,6 +16,12 @@ let registerPhoto = null;
 let editedPhoto;
 let connectionsRefresh;
 let connectionsError = '';
+
+async function account(operation, data) {
+  const { value, error, code, status } = await window.callmont.accounts(operation, data);
+  if (error) throw Object.assign(new Error(error), { code, status });
+  return value;
+}
 
 function icon(name) {
   const svg = document.createElementNS(svgNamespace, 'svg');

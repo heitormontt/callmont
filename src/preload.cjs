@@ -16,7 +16,8 @@ contextBridge.exposeInMainWorld('telemont', {
 });
 
 contextBridge.exposeInMainWorld('callmont', {
-  accounts: (operation, data) => call('accounts:run', { operation, data }),
+  // Keep the error metadata in the reply until the renderer creates the Error.
+  accounts: (operation, data) => ipcRenderer.invoke('accounts:run', { operation, data }),
   openSupportEmail: () => call('support:email'),
   openChatCall: (data) => call('rooms:open-chat', data),
   showCallAlert: (incoming) => call('rooms:alert', incoming),
