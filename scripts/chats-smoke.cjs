@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { Readable } = require('node:stream');
 const { setTimeout: delay } = require('node:timers/promises');
 const { _electron: electron } = require('playwright-core');
 const { createAccountsServer } = require('../src/accounts-server.cjs');
@@ -18,6 +19,7 @@ const demo = [
   ['Ana Lima', 'analima'], ['Bia Souza', 'biasouza'], ['Cris Santos', 'crissantos'], ['Dani Melo', 'danimelo'],
 ].map(([name, handle]) => ({ name, handle, email: handle + '@example.test', password: 'senha-de-teste-local' }));
 demo[0].photo = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQ36JUuv+BiOh/AAA=';
+demo[1].photo = 'data:image/webp;base64,UklGRhwAAABXRUJQVlA4TBAAAAAvAUAAAAfQ0v5H/wMR0f8A';
 
 async function observeCallExit(page, selector) {
   const marker = 'Exit animation ' + selector + ' ' + Date.now();
@@ -106,6 +108,9 @@ async function run() {
   let failSend = false;
   let alertFailure;
   let detailGate;
+  let messageLatency;
+  let historyGate;
+  let leaveGate;
   const [handle] = server.listeners('request');
   server.removeListener('request', handle);
   function unavailable(response) {
@@ -114,12 +119,44 @@ async function run() {
   }
 
   server.on('request', async (request, response) => {
+    const [pathname, query] = request.url.split('?', 2);
+    if (historyGate && request.method === 'GET' && pathname === historyGate.pathname && query?.startsWith('after=')) {
+      await historyGate.release.promise;
+    }
+    if (historyGate?.posts && request.method === 'POST' && pathname === historyGate.pathname + '/messages') {
+      await historyGate.posts.promise;
+    }
+    if (leaveGate && request.method === 'POST' && pathname === leaveGate.pathname) {
+      const gate = leaveGate;
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const action = JSON.parse(Buffer.concat(chunks));
+      if (action.action === 'leave' && (!gate.lease || gate.lease === action.lease)) {
+        gate.attempts.push(action);
+        if (gate.attempts.length === 1) {
+          gate.lease = action.lease;
+          gate.requested.resolve(action);
+          await gate.release.promise;
+          return unavailable(response);
+        }
+      }
+      return handle(Object.assign(Readable.from(chunks), {
+        headers: request.headers, method: request.method, url: request.url, socket: request.socket,
+      }), response);
+    }
+    if (messageLatency) {
+      if (request.method === 'PATCH' && pathname === '/v1/profile') {
+        messageLatency.profileStarted.resolve();
+        await delay(650);
+      }
+      if (request.method === 'GET' && query?.startsWith('after=')) await delay(250);
+      if (request.method === 'POST' && pathname.endsWith('/messages')) await delay(120);
+    }
     if (failSend && request.method === 'POST' && request.url.endsWith('/messages')) {
       failSend = false;
       return unavailable(response);
     }
     if (request.method === 'GET') {
-      const [pathname, query] = request.url.split('?', 2);
       if (alertFailure?.pathname === pathname && query === 'after=' + Number.MAX_SAFE_INTEGER) {
         alertFailure.attempts += 1;
         if (alertFailure.attempts === 1) return unavailable(response);
@@ -140,6 +177,18 @@ async function run() {
     const gate = { pathname: '/v1/conversations/' + id, requested: Promise.withResolvers(), release: Promise.withResolvers() };
     detailGate = gate;
     return gate;
+  }
+
+  function failFirstDeparture(id) {
+    leaveGate = { pathname: '/v1/conversations/' + id + '/calls', attempts: [],
+      requested: Promise.withResolvers(), release: Promise.withResolvers() };
+    return leaveGate;
+  }
+
+  async function waitForDepartureRequest(gate) {
+    return Promise.race([gate.requested.promise, delay(8000, undefined, { ref: false }).then(() => {
+      throw new Error('O cliente não enviou a saída da chamada.');
+    })]);
   }
 
   function waitForConversation(gate) {
@@ -237,6 +286,21 @@ async function run() {
   async function send(page, text) {
     await page.locator('#chat-input').fill(text);
     await page.locator('#chat-input').press('Enter');
+  }
+
+  function chatRow(page, text, list = '#chat-messages') {
+    return page.locator(list).getByText(text, { exact: true }).locator('..');
+  }
+
+  async function messageAvatar(page, text, photo, initials, list) {
+    const mark = chatRow(page, text, list).locator('.chat-message-avatar');
+    await mark.waitFor();
+    if (photo) {
+      const image = mark.locator('img');
+      await image.waitFor();
+      assert.equal(await image.getAttribute('src'), photo);
+      await image.evaluate((element) => element.decode());
+    } else assert.equal(await mark.textContent(), initials);
   }
 
   async function participants(num, ...pages) {
@@ -532,6 +596,33 @@ async function run() {
     }
     const a = await launch(demo[0]);
     const b = await launch(demo[1]);
+    if (process.env.CALLMONT_QA_CHAT_LATENCY === '1') {
+      await openFriend(a.page, 'Bia Souza');
+      await openChat(b.page, 'Ana Lima');
+      const samples = [];
+      for (let n = 1; n <= 3; n++) {
+        messageLatency = { profileStarted: Promise.withResolvers() };
+        const text = 'Medição de envio ' + n;
+        await a.page.locator('#chat-input').fill(text);
+        const profileWrite = a.page.evaluate(() => account('profile', { name: 'Ana Lima' }));
+        void profileWrite.catch(() => {});
+        await Promise.race([messageLatency.profileStarted.promise, delay(5000, undefined, { ref: false }).then(() => {
+          throw new Error('A edição de perfil não chegou ao serviço de testes.');
+        })]);
+        const start = performance.now();
+        const arrival = [a.page, b.page].map(async (page) => {
+          await page.locator('#chat-messages').getByText(text, { exact: true }).waitFor();
+          return Math.round(performance.now() - start);
+        });
+        await a.page.locator('#chat-input').press('Enter');
+        const [sender, receiver] = await Promise.all(arrival);
+        await profileWrite;
+        samples.push({ sender, receiver });
+      }
+      console.log('Chat (ms): ' + JSON.stringify(samples));
+      await screenshot(a.page, 'envio-e-avatares');
+      return;
+    }
     const benchmark = process.env.CALLMONT_QA_SHARE;
     const windowAudio = process.env.CALLMONT_QA_WINDOW_AUDIO === '1';
     if (benchmark || windowAudio) {
@@ -563,6 +654,36 @@ async function run() {
     await b.page.getByRole('button', { name: 'Tentar novamente' }).click();
     await a.page.locator('#chat-messages').getByText('Sim, vou estar por aqui.').waitFor();
     assert.equal(await a.page.locator('#chat-messages').getByText('Sim, vou estar por aqui.').count(), 1);
+    await messageAvatar(b.page, 'Oi, Bia! Vamos conversar à noite?', ana.profile.photo);
+    await messageAvatar(a.page, 'Oi, Bia! Vamos conversar à noite?', ana.profile.photo);
+    await messageAvatar(a.page, 'Sim, vou estar por aqui.', bia.profile.photo);
+    const historyId = await directContact.getAttribute('data-chat');
+    await openFriend(a.page, 'Cris Santos');
+    await openChat(a.page, 'Bia Souza');
+    const gap = { pathname: '/v1/conversations/' + historyId, release: Promise.withResolvers() };
+    historyGate = gap;
+    try {
+      await api('conversations/' + historyId + '/messages', { method: 'POST', token: bia.token,
+        data: { clientId: randomUUID(), text: 'Mensagem anterior ainda por sincronizar' } });
+      gap.posts = Promise.withResolvers();
+      await send(a.page, 'Primeiro envio rápido');
+      await send(a.page, 'Segundo envio rápido');
+      await messageAvatar(a.page, 'Segundo envio rápido', ana.profile.photo, undefined, '#chat-outbox');
+      await openFriend(a.page, 'Cris Santos');
+      gap.posts.resolve();
+      await a.page.locator('#chat-list').getByText('Segundo envio rápido', { exact: true }).waitFor();
+      await openChat(a.page, 'Bia Souza');
+      await messageAvatar(a.page, 'Segundo envio rápido', ana.profile.photo);
+      assert.equal(await chatRow(a.page, 'Mensagem anterior ainda por sincronizar').count(), 0);
+    } finally {
+      historyGate = undefined;
+      gap.posts?.resolve();
+      gap.release.resolve();
+    }
+    await chatRow(a.page, 'Mensagem anterior ainda por sincronizar').waitFor();
+    const sequence = await a.page.locator('#chat-messages .chat-body').allTextContents();
+    assert.deepEqual(sequence.slice(-3), ['Mensagem anterior ainda por sincronizar', 'Primeiro envio rápido', 'Segundo envio rápido']);
+    await messageAvatar(b.page, 'Segundo envio rápido', ana.profile.photo);
     await screenshot(a.page, 'chat-individual');
     await a.page.locator('#chat-call').click();
     await b.page.locator('#chat-ring-name').getByText('Ana Lima', { exact: true }).waitFor();
@@ -842,12 +963,30 @@ async function run() {
     await muteAll.click();
     assert.equal(await a.page.evaluate(() => room.localParticipant.isMicrophoneEnabled), false);
     const directReturn = await observeCallTransition(a.page, 'call-exit');
+    const directDeparture = failFirstDeparture(directId);
     await a.page.locator('#leave-room').click();
+    await waitForDepartureRequest(directDeparture);
     assertCallReturn(await directReturn.state, 'Bia Souza', 'call-panel-in');
+    await a.page.locator('#chat-call').click();
+    await a.page.locator('#toast').getByText('Aguarde a saída da chamada anterior.').waitFor();
+    directDeparture.release.resolve();
     await a.page.locator('#chat-messages').getByText('Chamada encerrada').waitFor();
     await b.page.locator('#voice-controls').waitFor({ state: 'hidden', timeout: 18000 });
     await Promise.all([a.page, b.page].map((page) => page.locator('#voice-dock').waitFor({ state: 'hidden' })));
     await Promise.all([sound(a.page, 'disconnect'), sound(b.page, 'disconnect')]);
+    await b.page.locator('#chat-ring-accept').waitFor();
+    const nextDirect = await api('conversations/' + directId, { token: ana.token });
+    await b.page.locator('#chat-ring-accept').click();
+    assert.notEqual(nextDirect.call.id, incomingDirect.id);
+    await directConnection(nextDirect.call.id, a.page, b.page);
+    assert.deepEqual(directDeparture.attempts, [directDeparture.attempts[0], directDeparture.attempts[0]]);
+    leaveGate = undefined;
+    await a.page.emulateMedia({ reducedMotion: 'reduce' });
+    await a.page.locator('#leave-room').click();
+    await a.page.locator('#in-call').waitFor({ state: 'hidden' });
+    await b.page.locator('#in-call').waitFor({ state: 'hidden' });
+    await a.page.waitForFunction(() => !callVoice.leaving());
+    await a.page.emulateMedia({ reducedMotion: 'no-preference' });
     assert.equal(await a.page.locator('#chat-input').inputValue(), 'Rascunho durante a chamada');
     assert.equal(await mic.getAttribute('aria-pressed'), 'true');
     await mic.click();
@@ -889,6 +1028,14 @@ async function run() {
     await send(a.page, 'Agora temos um lugar para conversar sempre.');
     await c.page.locator('#chat-list').getByRole('button', { name: /Amigos da noite/ })
       .getByText('Agora temos um lugar para conversar sempre.').waitFor();
+    await send(b.page, 'Mensagem de Bia no grupo');
+    await send(c.page, 'Mensagem de Cris no grupo');
+    await messageAvatar(c.page, 'Agora temos um lugar para conversar sempre.', ana.profile.photo);
+    await messageAvatar(a.page, 'Mensagem de Bia no grupo', bia.profile.photo);
+    await messageAvatar(a.page, 'Mensagem de Cris no grupo', null, 'CS');
+    await chatRow(a.page, 'Mensagem de Bia no grupo').locator('.chat-message-avatar img')
+      .evaluate((image) => image.dispatchEvent(new Event('error')));
+    await chatRow(a.page, 'Mensagem de Bia no grupo').locator('.chat-message-avatar').getByText('BS', { exact: true }).waitFor();
     const listing = await api('conversations', { token: ana.token });
     const group = listing.conversations.find((entry) => entry.kind === 'group');
     await api('conversations/' + group.id, { token: outsider.token, expected: 404 });
@@ -1039,11 +1186,26 @@ async function run() {
     await editTestShare(a.page, c.page);
     const activeCall = (await api('conversations/' + group.id, { token: ana.token })).call.id;
     const groupReturn = await observeCallTransition(c.page, 'call-exit');
+    const groupDeparture = failFirstDeparture(group.id);
     await c.page.locator('#leave-room').click();
+    const oldLease = await waitForDepartureRequest(groupDeparture);
     assertCallReturn(await groupReturn.state, 'Amigos da noite', 'call-workspace-in');
     await c.page.locator('#voice-controls').waitFor({ state: 'hidden' });
     await sound(c.page, 'disconnect');
     await c.page.getByRole('button', { name: 'Voltar à chamada', exact: true }).waitFor();
+    await c.page.getByRole('button', { name: 'Voltar à chamada', exact: true }).click();
+    await c.page.locator('#toast').getByText('Aguarde a saída da chamada anterior.').waitFor();
+    groupDeparture.release.resolve();
+    await participants(3, a.page, b.page, c.page);
+    await c.page.waitForFunction(() => callVoice.state()?.connected);
+    assert.deepEqual(groupDeparture.attempts, [oldLease, oldLease]);
+    await api('conversations/' + group.id + '/calls', { method: 'POST', token: cris.token, data: oldLease });
+    const currentGroup = (await api('conversations/' + group.id, { token: cris.token })).call;
+    assert.equal(currentGroup.id, activeCall);
+    assert(currentGroup.participantIds.includes(cris.profile.id));
+    leaveGate = undefined;
+    await c.page.locator('#leave-room').click();
+    await participants(2, a.page, b.page);
     await a.page.locator('#share-screen').click();
     await b.page.locator('#screen-video').waitFor({ state: 'hidden' });
     await mic.click();

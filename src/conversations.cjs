@@ -69,7 +69,7 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
   const messageByClient = db.prepare('SELECT * FROM conversation_messages WHERE conversation_id = ? AND author_id = ? AND client_id = ?');
   const markRead = db.prepare(`UPDATE conversation_members SET last_read = ? WHERE conversation_id = ? AND user_id = ? AND last_read < ?`);
   const messageExists = db.prepare('SELECT seq FROM conversation_messages WHERE conversation_id = ? AND seq = ?');
-  const authorName = db.prepare('SELECT name FROM users WHERE id = ?');
+  const authorProfile = db.prepare('SELECT name, photo FROM users WHERE id = ?');
   const forUser = db.prepare(`
     SELECT c.*, peer.name AS peer_name, peer.handle AS peer_handle, peer.id AS peer_id, peer.photo AS peer_photo,
       latest.body AS last_body, latest.kind AS last_kind, latest.created_at AS last_at,
@@ -249,7 +249,18 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
     if (!Number.isSafeInteger(cursor) || cursor < 0 || (raw !== null && !/^\d+$/.test(raw))) fail(400, 'Página de mensagens inválida.');
     const query = after ? historyAfter : historyBefore;
     const rows = query.all(id, cursor, pageSize + 1);
-    const messages = rows.slice(0, pageSize).map((row) => ({ ...publicMessage(row), authorName: authorName.get(row.author_id).name }));
+    const profiles = memberProfiles.all(id);
+    const byAuthor = new Map(profiles.map((author) => [author.id, author]));
+    const authors = [];
+    const messages = rows.slice(0, pageSize).map((row) => {
+      let author = byAuthor.get(row.author_id);
+      if (!author) {
+        author = authorProfile.get(row.author_id);
+        byAuthor.set(row.author_id, author);
+        authors.push({ id: row.author_id, name: author.name, photo: photoData(author.photo) });
+      }
+      return { ...publicMessage(row), authorName: author.name };
+    });
     if (!after) messages.reverse();
     return {
       id,
@@ -258,10 +269,11 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
       ownerId: conversation.owner_id,
       creatorId: conversation.creator_id,
       photo: photoData(conversation.photo),
-      members: memberProfiles.all(id).map((row) => ({
+      members: profiles.map((row) => ({
         ...publicProfile(row),
         role: row.id === conversation.owner_id ? 'owner' : row.is_admin ? 'admin' : 'member',
       })),
+      authors,
       call: calls.state(id),
       messages,
       hasMore: rows.length > pageSize,

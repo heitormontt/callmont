@@ -39,7 +39,7 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
   const pendingCleanup = db.prepare('SELECT * FROM conversation_media_cleanup ORDER BY rowid LIMIT 50');
   const hasCleanup = db.prepare('SELECT 1 FROM conversation_media_cleanup WHERE call_id = ? AND user_id = ?');
   const removeCleanup = db.prepare('DELETE FROM conversation_media_cleanup WHERE call_id = ? AND user_id = ?');
-  let cleaning = false;
+  let cleaning;
   let closed = false;
 
   function state(id) {
@@ -62,10 +62,10 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
     return true;
   }
 
-  async function cleanMedia() {
-    if (!media || cleaning || closed) return;
-    cleaning = true;
-    try {
+  function cleanMedia() {
+    if (!media || closed) return;
+    cleaning ??= Promise.resolve().then(async () => {
+      if (closed) return;
       for (const job of pendingCleanup.all()) {
         try {
           if (job.user_id) await media.remove(job.call_id, job.user_id);
@@ -74,7 +74,8 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
           removeCleanup.run(job.call_id, job.user_id);
         } catch (error) { console.error('Callmont LiveKit:', error.message); }
       }
-    } finally { cleaning = false; }
+    }).finally(() => { cleaning = undefined; });
+    return cleaning;
   }
 
   function sweep() {
@@ -106,7 +107,7 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
     void cleanMedia();
   }
 
-  function change(conversation, user, action, { callId, lease: previousLease }) {
+  async function change(conversation, user, action, { callId, lease: previousLease }) {
     if (!media) fail(503, 'O serviço de voz ainda não foi configurado.');
     sweep();
     const id = conversation.id;
@@ -141,7 +142,10 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
         return { lease, connection: { id: callId, title, ...media.credentials(callId, user) } };
       }
       const previous = member.get(callId, user.id);
-      if (action === 'leave') return { changed: previous?.lease === previousLease && depart(current, user.id) };
+      if (action === 'leave') {
+        const changed = Boolean(previous && previous.lease === previousLease && depart(current, user.id));
+        return { changed, call: state(id) };
+      }
       if (action === 'presence') {
         if (!previous || previous.lease !== previousLease) fail(409, 'A conexão com a chamada expirou.');
         renew.run(Date.now() + leaseTime, callId, user.id, previousLease);
@@ -150,11 +154,15 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
       fail(400, 'Ação de chamada inválida.');
     });
     if (result.changed) notifyUsers(members(id));
-    void cleanMedia();
+    const cleanup = cleanMedia();
+    if (action === 'leave' && typeof callId === 'string' && hasCleanup.get(callId, user.id)) {
+      await cleanup;
+      if (hasCleanup.get(callId, user.id)) fail(503, 'Aguarde a saída da chamada anterior.');
+    }
     return result;
   }
 
   return { state, change, sweep, invalidateMembers, close: () => { closed = true; } };
 }
 
-module.exports = { createConversationCalls };
+module.exports = { createConversationCalls, leaseTime };

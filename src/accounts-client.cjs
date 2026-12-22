@@ -3,6 +3,7 @@ const { readFile, writeFile, rename, mkdir } = require('node:fs/promises');
 const { dirname } = require('node:path');
 
 const concurrentOperations = new Set(['connections', 'conversation', 'search', 'readConversation']);
+const sessionOperations = new Set(['register', 'login', 'logout']);
 const hostedServer = 'https://callmont-convites.workspace-de-2878.chatgpt.site';
 
 function serverOrigin(value) {
@@ -46,7 +47,9 @@ function createAccountsClient(file, configuredServer = hostedServer) {
   let state;
   let loading;
   let queue = Promise.resolve();
+  let sessionQueue = Promise.resolve();
   let writes = Promise.resolve();
+  const messageQueues = new Map();
 
   async function readState() {
     let server;
@@ -84,8 +87,10 @@ function createAccountsClient(file, configuredServer = hostedServer) {
     return result;
   }
 
-  async function withSession(pathname, options) {
+  async function withSession(pathname, options, expected) {
     const current = await load();
+    const changed = () => Object.assign(new Error('A conta mudou durante esta ação. Tente novamente.'), { code: 'SESSION_CHANGED' });
+    if (expected && current !== expected) throw changed();
     const { server, token } = current;
     if (token) {
       try {
@@ -96,13 +101,13 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         else if (state === current) throw error;
       }
       if (state.token) {
-        throw Object.assign(new Error('A conta mudou durante esta ação. Tente novamente.'), { code: 'SESSION_CHANGED' });
+        throw changed();
       }
     }
     throw Object.assign(new Error('Sua sessão expirou. Entre novamente.'), { code: 'SESSION_EXPIRED' });
   }
 
-  async function execute(operation, data) {
+  async function execute(operation, data, expected) {
     const conversation = '/v1/conversations/' + encodeURIComponent(data.id);
     switch (operation) {
       case 'bootstrap': {
@@ -160,11 +165,14 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         return withSession(conversation + '?' + query);
       }
       case 'sendMessage':
-        return withSession(conversation + '/messages', { method: 'POST', data: { clientId: data.clientId, text: data.text } });
+        return withSession(conversation + '/messages', { method: 'POST', data: { clientId: data.clientId, text: data.text } }, expected);
       case 'readConversation':
         return withSession(conversation + '/read', { method: 'POST', data: { seq: data.seq } });
       case 'conversationCall':
-        return withSession(conversation + '/calls', { method: 'POST', data: { action: data.action, callId: data.callId, lease: data.lease } });
+        return withSession(conversation + '/calls', {
+          method: 'POST', data: { action: data.action, callId: data.callId, lease: data.lease },
+          timeout: expected && data.action === 'leave' ? 2500 : undefined,
+        }, expected);
       case 'search':
         return withSession('/v1/people?handle=' + encodeURIComponent(data.handle));
       case 'add':
@@ -176,16 +184,36 @@ function createAccountsClient(file, configuredServer = hostedServer) {
     }
   }
 
-  return (operation, data = {}) => {
+  const run = (operation, data = {}, expected) => {
     if (operation === 'conversations') {
       const since = encodeURIComponent(data.since || '');
       return withSession('/v1/conversations?since=' + since, { timeout: 23000 });
     }
-    const result = queue.then(() => execute(operation, data));
+    if (operation === 'sendMessage') {
+      // Keep each chat ordered without letting other writes block this session's messages.
+      const current = run.session();
+      const prior = messageQueues.get(data.id);
+      const result = Promise.all([current, prior]).then(([origin]) => execute(operation, data, origin));
+      const settled = result.catch(() => {}).finally(() => {
+        if (messageQueues.get(data.id) === settled) messageQueues.delete(data.id);
+      });
+      messageQueues.set(data.id, settled);
+      return result;
+    }
+    if (operation === 'conversationCall' && expected && (data.action === 'leave' || data.action === 'presence')) {
+      return execute(operation, data, expected);
+    }
+    const result = queue.then(() => execute(operation, data, expected));
     // Read receipts only advance the server cursor, so they can run without blocking other operations.
     if (!concurrentOperations.has(operation)) queue = result.catch(() => {});
+    if (sessionOperations.has(operation)) {
+      sessionQueue = queue;
+      messageQueues.clear();
+    }
     return result;
   };
+  run.session = () => sessionQueue.then(load);
+  return run;
 }
 
 module.exports = { createAccountsClient };

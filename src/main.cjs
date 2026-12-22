@@ -1,8 +1,10 @@
 const { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, session, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { setTimeout: delay } = require('node:timers/promises');
 const { createAccountsClient } = require('./accounts-client.cjs');
 const { createCallAlert } = require('./call-alert.cjs');
+const { leaseTime } = require('./conversation-calls.cjs');
 const { sameWindow, supportsWindowAudio, windowAudioDevice } = require('./window-audio.cjs');
 
 if (process.platform === 'win32') {
@@ -25,6 +27,7 @@ let window;
 let callAlert;
 let roomOpening = false;
 let chatCall;
+let endingChatCall;
 let selectedSource;
 
 function handle(channel, callback) {
@@ -37,47 +40,70 @@ function handle(channel, callback) {
   });
 }
 
-async function leaveChatCall() {
+function matchesCall(active, access) {
+  return active && (!access || (active.access.callId === access.callId && active.access.lease === access.lease));
+}
+
+async function releaseChatCall(active) {
+  const deadline = Date.now() + leaseTime + 8000;
+  for (let wait = 200; ; wait = Math.min(wait * 2, 2000)) {
+    try {
+      return await accounts('conversationCall', { ...active.access, action: 'leave' }, active.session);
+    } catch (error) {
+      const retry = error.code === 'SERVICE_UNREACHABLE' || error.status === 408 ||
+        error.status === 429 || error.status >= 500;
+      if (!retry || Date.now() + wait >= deadline) throw error;
+      await delay(wait);
+    }
+  }
+}
+
+function leaveChatCall(access) {
+  if (matchesCall(endingChatCall, access)) return endingChatCall.result;
   const active = chatCall;
-  if (!active) return;
+  if (!matchesCall(active, access)) return;
   chatCall = undefined;
   clearInterval(active.timer);
-  await accounts('conversationCall', { ...active.access, action: 'leave' }).catch(() => {});
+  endingChatCall = active;
+  active.result = releaseChatCall(active).finally(() => { endingChatCall = undefined; });
+  return active.result;
 }
 
 async function openChatCall({ id, callId }) {
   if (roomOpening || chatCall) throw new Error('Já existe uma chamada sendo aberta.');
   roomOpening = true;
   const source = window;
+  let active;
   try {
-    const { connection, lease } = await accounts('conversationCall', { id, callId, action: 'join' });
+    if (endingChatCall) await endingChatCall.result;
+    const accountSession = await accounts.session();
+    const { connection, lease } = await accounts('conversationCall', { id, callId, action: 'join' }, accountSession);
     const access = { id, callId, lease };
-    chatCall = { access };
+    active = chatCall = { access, session: accountSession };
     const address = new URL(connection.url);
     if (!(address.protocol === 'wss:' || (address.protocol === 'ws:' && ['localhost', '127.0.0.1', '[::1]'].includes(address.hostname))) ||
       address.username || address.password || typeof connection.token !== 'string') throw new Error('O serviço retornou uma chamada inválida.');
     if (window !== source || !window || window.webContents.getURL().split('#', 1)[0] !== socialUrl) {
-      await leaveChatCall();
       throw new Error('A conversa foi fechada antes de conectar.');
     }
-    return connection;
+    return { ...connection, lease };
   } catch (error) {
-    await leaveChatCall();
+    if (active) await leaveChatCall(active.access)?.catch(() => {});
     throw error;
   } finally { roomOpening = false; }
 }
 
-async function startChatPresence() {
+async function startChatPresence(access) {
   const active = chatCall;
-  if (!active || active.timer) return;
-  const update = () => accounts('conversationCall', { ...active.access, action: 'presence' });
+  if (!matchesCall(active, access) || active.timer) return;
+  const update = () => accounts('conversationCall', { ...active.access, action: 'presence' }, active.session);
   await update();
   if (chatCall !== active) return;
   active.timer = setInterval(() => {
     void update().catch((error) => {
       if (chatCall === active && (error.status === 404 || error.status === 409 || error.code === 'SESSION_EXPIRED')) {
         clearInterval(active.timer);
-        if (window && !window.isDestroyed()) window.webContents.send('rooms:chat-ended');
+        if (window && !window.isDestroyed()) window.webContents.send('rooms:chat-ended', active.access);
       }
     });
   }, 9000);
@@ -90,8 +116,8 @@ function setupHandlers() {
   handle('rooms:alert', (incoming) => callAlert.show(incoming));
   handle('rooms:dismiss-alert', (callId) => callAlert.dismissCall(callId));
   handle('rooms:open-chat', openChatCall);
-  handle('rooms:chat-connected', startChatPresence);
-  handle('rooms:leave-chat', leaveChatCall);
+  handle('rooms:chat-connected', (access) => access && startChatPresence(access));
+  handle('rooms:leave-chat', (access) => access && leaveChatCall(access));
   handle('system:audio', () => shell.openExternal('ms-settings:privacy-microphone'));
   handle('support:email', (subject) => {
     const title = typeof subject === 'string' && subject.length <= 80 ? subject : 'Problema no Callmont';
@@ -137,7 +163,7 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.once('ready-to-show', () => window.show());
-  window.on('closed', () => { window = undefined; callAlert?.close(); void leaveChatCall(); });
+  window.on('closed', () => { window = undefined; callAlert?.close(); void leaveChatCall()?.catch(() => {}); });
   void window.loadFile(socialFile);
 }
 

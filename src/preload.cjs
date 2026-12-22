@@ -7,9 +7,9 @@ async function call(channel, data) {
 }
 
 contextBridge.exposeInMainWorld('telemont', {
-  leaveChatCall: () => call('rooms:leave-chat'),
-  chatConnected: () => call('rooms:chat-connected'),
-  onChatEnded: (listener) => ipcRenderer.on('rooms:chat-ended', () => listener()),
+  leaveChatCall: (access) => call('rooms:leave-chat', access),
+  chatConnected: (access) => call('rooms:chat-connected', access),
+  onChatEnded: (listener) => ipcRenderer.on('rooms:chat-ended', (_event, access) => listener(access)),
   microphoneSettings: () => call('system:audio'),
   sources: () => call('display:list'),
   selectSource: (data) => call('display:select', data),

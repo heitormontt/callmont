@@ -617,11 +617,13 @@ async function connectToRoom(loadCall, context, reveal) {
     if (generation !== connectGeneration || voiceContext !== context) return;
     await loadVoiceSdk();
     if (generation !== connectGeneration) return;
-    const [call] = await Promise.all([loadCall(), transition?.finished]);
+    const [call] = await Promise.all([loadCall(), transition?.finished.catch(() => {})]);
+    const access = { callId: context.callId, lease: call.lease };
     if (generation !== connectGeneration) {
-      await api.leaveChatCall();
+      await api.leaveChatCall(access);
       return;
     }
+    context.access = access;
     // The SFU still lowers quality for congestion. DOM dimensions would cap a visible
     // screen share even on a good connection, so pause offscreen video explicitly.
     instance = new Room({ adaptiveStream: false, dynacast: true });
@@ -629,7 +631,7 @@ async function connectToRoom(loadCall, context, reveal) {
     attachRoomEvents(instance);
     await instance.connect(call.url, call.token, { autoSubscribe: true, websocketTimeout: 8000 });
     if (generation !== connectGeneration) return;
-    await api.chatConnected();
+    await api.chatConnected(access);
     if (generation !== connectGeneration) return;
     context.connected = true;
     setConnectionStatus(false);
@@ -648,8 +650,10 @@ async function connectToRoom(loadCall, context, reveal) {
   }
 }
 
-api.onChatEnded(() => {
-  if (voiceContext?.conversationId) void leave(l('A chamada foi encerrada.'), { transitionToChat: true });
+api.onChatEnded(({ callId, lease }) => {
+  if (voiceContext?.access?.callId === callId && voiceContext.access.lease === lease) {
+    void leave(l('A chamada foi encerrada.'), { transitionToChat: true });
+  }
 });
 
 async function leave(reason, { transitionToChat = false } = {}) {
@@ -657,59 +661,87 @@ async function leave(reason, { transitionToChat = false } = {}) {
   connectGeneration += 1;
   const current = room;
   const context = voiceContext;
-  leavingRoom = { conversationId: context?.conversationId };
+  const departure = Promise.withResolvers();
+  leavingRoom = { conversationId: context?.conversationId, settled: departure.promise };
   if (context?.connected && context.kind === 'group') chats.markGroupCallLeft(context.callId);
   const returnToChat = transitionToChat && context?.conversationId &&
     !voiceElement('voice-controls').hidden && !document.fullscreenElement;
   const wasHangupFocused = hangupButtons.includes(document.activeElement);
   for (const button of hangupButtons) button.disabled = true;
 
-  function clearCall() {
-    room = undefined;
-    activeMicrophone = undefined;
-    voiceContext = undefined;
+  room = undefined;
+  activeMicrophone = undefined;
+  voiceContext = undefined;
+  for (const { track } of current?.localParticipant.trackPublications.values() || []) {
+    if (track?.mediaStreamTrack) track.mediaStreamTrack.enabled = false;
+  }
+  for (const { track } of audioElements.values()) removeAudio(track);
+  loudSpeakers.clear();
+  vocals.clear();
+  mutedParticipants.clear();
+  stageIdentity = undefined;
+  void stopShare(current);
+  void current?.disconnect().catch(() => {});
+  voiceElement('capture').close();
+  if (context?.connected) callSounds.cue('disconnect');
+
+  const view = Promise.withResolvers();
+  let updated = false;
+  function updateView() {
+    if (updated) return;
+    updated = true;
+    renderStage();
+    renderVoiceWorkspace();
+    if (wasHangupFocused && !room) {
+      const target = returnToChat && !voiceElement('chat-thread').hidden
+        ? voiceElement('chat-name')
+        : document.querySelector('.navigation [aria-current="page"]');
+      target?.focus({ preventScroll: true });
+    }
+    view.resolve();
   }
 
+  const release = context?.access ? api.leaveChatCall(context.access) : undefined;
   try {
-    if (returnToChat) {
-      const transition = chats.transitionCallView('call-exit', () => {
-        clearCall();
-        for (const { track } of current?.localParticipant.trackPublications.values() || []) {
-          if (track?.mediaStreamTrack) track.mediaStreamTrack.enabled = false;
-        }
-        renderVoiceWorkspace();
-        if (wasHangupFocused && !voiceElement('chat-thread').hidden) {
-          voiceElement('chat-name').focus({ preventScroll: true });
-        }
-      }, true);
-      if (transition) await transition.finished.catch(() => {});
-    } else {
-      clearCall();
-      renderVoiceWorkspace();
-      if (wasHangupFocused) document.querySelector('.navigation [aria-current="page"]')?.focus({ preventScroll: true });
+    const transition = returnToChat && chats.transitionCallView('call-exit', updateView, true);
+    if (transition) {
+      const fallback = setTimeout(() => {
+        if (updated) return;
+        transition.skipTransition();
+        updateView();
+      }, 120);
+      void transition.updateCallbackDone.then(() => clearTimeout(fallback), () => {
+        clearTimeout(fallback);
+        updateView();
+      });
+    } else updateView();
+  } catch {
+    updateView();
+  }
+  let released = false;
+  try {
+    const result = await release;
+    await view.promise;
+    if (context?.access && profile) {
+      chats.confirmCallLeft(context, result);
     }
-
-    await stopShare(current);
-    await current?.disconnect().catch(() => {});
-    if (context?.connected) callSounds.cue('disconnect');
-    if (context?.conversationId) await api.leaveChatCall();
-    for (const { track } of audioElements.values()) removeAudio(track);
-    loudSpeakers.clear();
-    vocals.clear();
-    mutedParticipants.clear();
-    stageIdentity = undefined;
-    renderStage();
-    voiceElement('capture').close();
+    released = true;
     if (reason) toast(reason);
+  } catch (error) {
+    updateView();
+    if (profile && error.code !== 'SESSION_CHANGED') toast(locale.error(error));
   } finally {
+    await view.promise;
     leavingRoom = undefined;
     renderVoiceWorkspace();
+    departure.resolve(released);
   }
 }
 
 const callVoice = {
   state: () => voiceContext && { ...voiceContext, sharing: Boolean(stageIdentity) },
   leaving: (id) => Boolean(leavingRoom && (id === undefined || leavingRoom.conversationId === id)),
+  departure: () => leavingRoom?.settled,
   join(conversation, callId, reveal) {
     const { id, kind, members, creatorId } = conversation;
     const conversationName = kind === 'group' ? conversation.name : members.find(({ id }) => id !== profile?.id)?.name;
