@@ -2,7 +2,7 @@ const { safeStorage } = require('electron');
 const { readFile, writeFile, rename, mkdir } = require('node:fs/promises');
 const { dirname } = require('node:path');
 
-const reads = new Set(['connections', 'conversation', 'search']);
+const concurrentOperations = new Set(['connections', 'conversation', 'search', 'readConversation']);
 const hostedServer = 'https://callmont-convites.workspace-de-2878.chatgpt.site';
 
 function serverOrigin(value) {
@@ -182,8 +182,8 @@ function createAccountsClient(file, configuredServer = hostedServer) {
       return withSession('/v1/conversations?since=' + since, { timeout: 23000 });
     }
     const result = queue.then(() => execute(operation, data));
-    // Reads respect writes already queued and do not delay other requests.
-    if (!reads.has(operation)) queue = result.catch(() => {});
+    // Read receipts only advance the server cursor, so they can run without blocking other operations.
+    if (!concurrentOperations.has(operation)) queue = result.catch(() => {});
     return result;
   };
 }

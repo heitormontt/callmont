@@ -27,6 +27,7 @@ async function run() {
   let holdThread;
   let threadDelay = 0;
   let threadRequests = 0;
+  let holdReadReceipt;
   server.off('request', handle);
   server.on('request', async (request, response) => {
     const pathname = new URL(request.url, 'http://localhost').pathname;
@@ -46,6 +47,12 @@ async function run() {
       if (slowConnections) await delay(600);
     }
     if (pathname === '/v1/conversations') chats += 1;
+    if (holdReadReceipt && request.method === 'POST' && /^\/v1\/conversations\/[0-9a-f-]+\/read$/.test(pathname)) {
+      const receipt = holdReadReceipt;
+      holdReadReceipt = undefined;
+      receipt.started();
+      await receipt.wait;
+    }
     const isThreadRead = request.method === 'GET' && /^\/v1\/conversations\/[0-9a-f-]+$/.test(pathname);
     if (isThreadRead) {
       if (pathname === holdThread?.pathname) {
@@ -261,6 +268,24 @@ async function run() {
     await cachedDelivered.promise;
     await page.locator('#chat-messages').getByText('Mensagem recebida durante a revalidação', { exact: true }).waitFor();
     assert.equal(await scroll.evaluate((element) => element.scrollTop), position);
+
+    const receiptStarted = Promise.withResolvers();
+    const resumeReceipt = Promise.withResolvers();
+    holdReadReceipt = { started: receiptStarted.resolve, wait: resumeReceipt.promise };
+    const receipt = page.evaluate(({ id, seq }) => account('readConversation', { id, seq }), { id, seq: firstMessage.seq });
+    void receipt.catch(() => {});
+    try {
+      await Promise.race([receiptStarted.promise, wait(5000, undefined, { ref: false }).then(() => { throw new Error('A confirmação de leitura não começou.'); })]);
+      const lookupStarted = performance.now();
+      const lookup = page.evaluate((handle) => account('search', { handle }), bia.handle);
+      const result = await Promise.race([lookup, wait(1500, undefined, { ref: false })]);
+      assert.equal(result?.profile.handle, bia.handle, 'Confirmar leitura em rede lenta não deve bloquear uma busca.');
+      console.log('METRICA busca com confirmação de leitura retida', JSON.stringify({ searchMs: Math.round(performance.now() - lookupStarted) }));
+    } finally {
+      holdReadReceipt = undefined;
+      resumeReceipt.resolve();
+      await receipt;
+    }
     const oldRequest = Promise.withResolvers();
     const oldResponse = Promise.withResolvers();
     holdConnections = { started: oldRequest.resolve, wait: oldResponse.promise };
