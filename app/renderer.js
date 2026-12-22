@@ -28,10 +28,15 @@ const voiceElement = (id) => document.getElementById(id);
 const api = window.telemont;
 const element = (tag, text, className) => {
   const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
+  if (text !== undefined) locale.setText(node, text);
   if (className) node.className = className;
   return node;
 };
+function voiceOption(text, value) {
+  const option = new Option('', value);
+  locale.setText(option, text);
+  return option;
+}
 function voiceIcon(name) {
   const ns = 'http://www.w3.org/2000/svg';
   const node = document.createElementNS(ns, 'svg');
@@ -69,8 +74,8 @@ const supportsNoiseSuppression = Boolean(navigator.mediaDevices.getSupportedCons
 const noiseSuppressionEnabled = () => saved('noiseSuppression') !== 'off';
 
 function voiceMessage(id, value) {
-  voiceElement(id).textContent = value || '';
-  voiceElement(id).hidden = !value;
+  locale.setText(voiceElement(id), value);
+  voiceElement(id).hidden = !locale.resolve(value);
 }
 
 function toast(value) {
@@ -92,12 +97,13 @@ function renderParticipantAudio() {
   }
   const volume = vocals.get(participantAudioIdentity) ?? 100;
   const muted = mutedParticipants.has(participantAudioIdentity);
-  voiceElement('participant-audio-name').textContent = row.querySelector('.call-participant-name').textContent;
+  const label = row.querySelector('.call-participant-name');
+  locale.setText(voiceElement('participant-audio-name'), () => label.textContent);
   voiceElement('participant-volume').value = String(volume);
   voiceElement('participant-volume-value').value = volume + '%';
   const button = voiceElement('participant-mute');
   button.setAttribute('aria-pressed', String(muted));
-  button.textContent = muted ? 'Reativar voz' : 'Silenciar voz';
+  locale.setText(button, muted ? l('Reativar voz') : l('Silenciar voz'));
 }
 
 function updateParticipantVoice() {
@@ -130,11 +136,11 @@ function renderParticipants() {
     for (const [identity, row] of previousRows) positions.set(identity, row.getBoundingClientRect());
   }
   avatarRows = new Map();
-  voiceElement('participant-count').textContent = entries.length;
+  locale.setText(voiceElement('participant-count'), () => locale.number(entries.length));
   const nodes = entries.map((participant) => {
     const local = participant === room.localParticipant;
     const person = voiceContext?.profiles.get(participant.identity);
-    const name = person?.name || participant.name || 'Participante';
+    const name = person?.name || participant.name || l('Participante');
     const row = previousRows.get(participant.identity) || element('li', undefined, 'call-participant');
     row.dataset.participant = participant.identity;
     const portrait = element('span', undefined, 'call-portrait');
@@ -143,18 +149,19 @@ function renderParticipants() {
     avatar(picture, name, person?.photo);
     const label = element('span', undefined, 'call-participant-label');
     const nameText = element('span', name, 'call-participant-name');
-    nameText.title = name;
+    locale.attr(nameText, 'title', name);
     label.append(nameText);
     if (participant.identity === voiceContext?.creatorId) label.append(creatorCrown());
     const isMuted = !participant.isMicrophoneEnabled;
     const indicator = voiceIcon(isMuted ? 'mic-off' : 'mic');
     indicator.setAttribute('role', 'img');
     indicator.setAttribute('aria-hidden', 'false');
-    indicator.setAttribute('aria-label', isMuted ? 'Microfone silenciado' : 'Microfone ativo');
+    const microphoneState = l(isMuted ? 'Microfone silenciado' : 'Microfone ativo');
+    locale.attr(indicator, 'aria-label', microphoneState);
     indicator.classList.add('call-microphone-status');
     portrait.append(picture, indicator);
     if (local) {
-      row.replaceChildren(portrait, label, element('span', 'Você', 'call-participant-self'));
+      row.replaceChildren(portrait, label, element('span', l('Você'), 'call-participant-self'));
     } else {
       let trigger = row.firstElementChild;
       if (!trigger) {
@@ -174,12 +181,13 @@ function renderParticipants() {
         });
         row.append(trigger);
       }
-      trigger.title = `Ajustar áudio de ${name}`;
-      trigger.setAttribute('aria-label', trigger.title);
+      const controlName = l('Ajustar áudio de {name}', { name });
+      locale.attr(trigger, 'title', controlName);
+      locale.attr(trigger, 'aria-label', controlName);
       const description = participant.identity === voiceContext?.creatorId
-        ? 'Criador do grupo. ' + indicator.getAttribute('aria-label')
-        : indicator.getAttribute('aria-label');
-      trigger.setAttribute('aria-description', description);
+        ? () => locale.translate('Criador do grupo. {description}', { description: microphoneState() })
+        : microphoneState;
+      locale.attr(trigger, 'aria-description', description);
       trigger.replaceChildren(portrait, label);
     }
     avatarRows.set(participant.identity, row);
@@ -217,8 +225,9 @@ function renderAudioControls() {
   const isMuted = Boolean(callSilence) || (room ? !room.localParticipant.isMicrophoneEnabled : microphoneMuted);
   const mic = voiceElement('toggle-mic');
   mic.setAttribute('aria-pressed', String(isMuted));
-  mic.title = isMuted ? 'Ativar microfone' : 'Silenciar microfone';
-  mic.setAttribute('aria-label', mic.title);
+  const microphoneAction = l(isMuted ? 'Ativar microfone' : 'Silenciar microfone');
+  locale.attr(mic, 'title', microphoneAction);
+  locale.attr(mic, 'aria-label', microphoneAction);
   mic.disabled = busy || Boolean(callSilence);
   voiceElement('microphone').disabled = Boolean(room) && busy;
   voiceElement('speakers').disabled = outputChanging || Boolean(requestedSink);
@@ -229,16 +238,18 @@ function renderAudioControls() {
     control.disabled = busy || !supportsNoiseSuppression;
     control.setAttribute('aria-checked', String(suppressNoise));
   }
-  voiceMessage('noise-support-note', supportsNoiseSuppression ? '' : 'Recurso indisponível neste ambiente.');
+  voiceMessage('noise-support-note', supportsNoiseSuppression ? '' : l('Recurso indisponível neste ambiente.'));
   const output = voiceElement('toggle-output-audio');
   output.disabled = Boolean(callSilence);
   output.setAttribute('aria-pressed', String(outputMuted || Boolean(callSilence)));
-  output.textContent = outputMuted || callSilence ? 'Reativar áudio recebido' : 'Silenciar áudio recebido';
+  locale.setText(output, outputMuted || callSilence ? l('Reativar áudio recebido') : l('Silenciar áudio recebido'));
 
   const silence = voiceElement('toggle-call-silence');
   silence.disabled = busy;
   silence.setAttribute('aria-pressed', String(Boolean(callSilence)));
-  silence.title = callSilence ? 'Restaurar o áudio da chamada' : 'Silenciar o microfone e o áudio da chamada';
+  const silenceAction = l(callSilence ? 'Restaurar o áudio da chamada' : 'Silenciar o microfone e o áudio da chamada');
+  locale.attr(silence, 'title', silenceAction);
+  locale.attr(silence, 'aria-label', silenceAction);
 }
 
 function setCallSilence(state) {
@@ -252,13 +263,19 @@ function updateVideoDetails() {
   const local = stageIdentity === room?.localParticipant.identity;
   const width = videoSample?.width || video.videoWidth;
   const height = videoSample?.height || video.videoHeight;
-  const info = [width && height ? `${width} × ${height}` : 'Aguardando vídeo'];
-  if (Number.isFinite(videoSample?.fps)) info.push(`${Math.round(videoSample.fps)} fps`);
+  const info = [width && height ? () => locale.number(width, { useGrouping: false }) + ' × ' + locale.number(height, { useGrouping: false }) : l('Aguardando vídeo')];
+  if (Number.isFinite(videoSample?.fps)) info.push(l('{rate} fps', { rate: Math.round(videoSample.fps) }));
   if (!local && document.fullscreenElement === voiceElement('stage') && Number.isFinite(videoSample?.displayedFps)) {
-    info.push(`${Math.round(videoSample.displayedFps)} fps na tela`);
+    info.push(l('{rate} fps na tela', { rate: Math.round(videoSample.displayedFps) }));
   }
-  if (videoSample?.bitrate > 0) info.push(`${(videoSample.bitrate / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} Mb/s`);
-  voiceElement('screen-details').textContent = `${local ? 'Ao vivo · ' : ''}${info.join(' · ')}`;
+  if (videoSample?.bitrate > 0) {
+    const bitrate = videoSample.bitrate / 1e6;
+    info.push(() => locale.translate('{rate} Mb/s', { rate: locale.number(bitrate, { maximumFractionDigits: 1 }) }));
+  }
+  locale.setText(voiceElement('screen-details'), () => {
+    const details = info.map(locale.resolve).join(' · ');
+    return local ? locale.translate('Ao vivo · {details}', { details }) : details;
+  });
 }
 
 async function sampleVideo() {
@@ -350,7 +367,7 @@ function renderStage() {
   const selected = screens.find(({ participant }) => participant.identity === stageIdentity) || screens[0];
   stageIdentity = selected?.participant.identity;
   const picker = voiceElement('stream-picker');
-  picker.replaceChildren(...screens.map(({ participant }) => new Option(participant.name || 'Participante', participant.identity)));
+  picker.replaceChildren(...screens.map(({ participant }) => voiceOption(participant.name || l('Participante'), participant.identity)));
   if (selected) picker.value = stageIdentity;
   voiceElement('stream-list').hidden = screens.length < 2;
   const track = selected?.publication.track;
@@ -371,8 +388,8 @@ function renderStage() {
   }
   updateScreenPlayback();
   if (selected) {
-    const name = selected.participant.name || 'Participante';
-    voiceElement('screen-owner').textContent = name;
+    const name = selected.participant.name || l('Participante');
+    locale.setText(voiceElement('screen-owner'), name);
   }
   updateVideoDetails();
   setScreenAudio();
@@ -405,7 +422,7 @@ function setConnectionStatus(connecting) {
   const status = voiceElement('call-status');
   status.removeAttribute('data-connecting');
   status.toggleAttribute('data-reconnecting', connecting);
-  status.querySelector('b').textContent = connecting ? 'Reconectando…' : 'Em chamada';
+  locale.setText(status.querySelector('b'), connecting ? l('Reconectando…') : l('Em chamada'));
 }
 
 function attachRoomEvents(instance) {
@@ -441,7 +458,7 @@ function attachRoomEvents(instance) {
   instance.on(RoomEvent.Reconnected, () => { setConnectionStatus(false); refresh(); });
   instance.on(RoomEvent.Disconnected, () => {
     if (room === instance && !connectingToRoom) {
-      void leave('A conexão com a chamada foi encerrada.', { transitionToChat: true });
+      void leave(l('A conexão com a chamada foi encerrada.'), { transitionToChat: true });
     }
   });
 }
@@ -538,12 +555,12 @@ async function turnOnMicrophone(instance) {
       activeMicrophone = 'default';
       void loadDevices();
     }
-    await syncMicrophoneGain(instance).catch(() => toast('Não foi possível aplicar a sensibilidade do microfone.'));
+    await syncMicrophoneGain(instance).catch(() => toast(l('Não foi possível aplicar a sensibilidade do microfone.')));
   }
   catch (error) {
     if (room === instance) toast(error.name === 'NotFoundError'
-      ? 'Nenhum microfone disponível. Você ainda pode ouvir a sala.'
-      : 'Não foi possível ativar o microfone. Confira o dispositivo e as permissões do Windows.');
+      ? l('Nenhum microfone disponível. Você ainda pode ouvir a sala.')
+      : l('Não foi possível ativar o microfone. Confira o dispositivo e as permissões do Windows.'));
   } finally {
     if (room === instance) renderParticipants();
   }
@@ -570,7 +587,7 @@ async function connectToRoom(loadCall, context, reveal) {
     const status = voiceElement('call-status');
     status.setAttribute('data-connecting', '');
     status.removeAttribute('data-reconnecting');
-    status.querySelector('b').textContent = 'Conectando…';
+    locale.setText(status.querySelector('b'), l('Conectando…'));
     renderParticipants();
     renderStage();
     renderVoiceWorkspace();
@@ -616,7 +633,7 @@ async function connectToRoom(loadCall, context, reveal) {
 }
 
 api.onChatEnded(() => {
-  if (voiceContext?.conversationId) void leave('A chamada foi encerrada.', { transitionToChat: true });
+  if (voiceContext?.conversationId) void leave(l('A chamada foi encerrada.'), { transitionToChat: true });
 });
 
 async function leave(reason, { transitionToChat = false } = {}) {
@@ -693,7 +710,7 @@ const callVoice = {
   leave,
 };
 
-async function updateCallAudio(change, errorMessage = 'Não foi possível ajustar o áudio da chamada.') {
+async function updateCallAudio(change, errorMessage = l('Não foi possível ajustar o áudio da chamada.')) {
   const instance = room;
   if (leavingRoom || (instance && audioUpdateRoom === instance)) return;
   audioUpdateRoom = instance;
@@ -738,7 +755,7 @@ function toggleNoiseSuppression() {
       await restartMicrophone(instance, track, microphoneOptions(enabled));
     }
     if (room === instance && !leavingRoom) store('noiseSuppression', enabled ? 'on' : 'off');
-  }, 'Não foi possível alterar a supressão de ruído do microfone.');
+  }, l('Não foi possível alterar a supressão de ruído do microfone.'));
 }
 for (const id of ['toggle-noise-suppression', 'settings-noise-suppression']) {
   voiceElement(id).addEventListener('click', toggleNoiseSuppression);
@@ -747,7 +764,7 @@ voiceElement('toggle-output-audio').addEventListener('click', () => {
   outputMuted = !outputMuted;
   for (const audio of audioElements.values()) updateRemoteAudioVolume(audio);
   renderAudioControls();
-  toast(outputMuted ? 'Áudio recebido silenciado.' : 'Áudio recebido reativado.');
+  toast(outputMuted ? l('Áudio recebido silenciado.') : l('Áudio recebido reativado.'));
 });
 voiceElement('toggle-call-silence').addEventListener('click', () => {
   void updateCallAudio(async (instance) => {
@@ -788,28 +805,28 @@ function updateDeviceNote() {
     const preference = saved(id);
     return preference && preference !== 'default' && preferredDevice(id) === 'default';
   });
-  const text = missing.length === 2 ? 'Microfone e saída salvos desconectados. Usando o padrão do Windows.'
-    : missing[0] === 'microphone' ? 'Microfone salvo desconectado. Usando o padrão do Windows.'
-    : missing[0] === 'speakers' ? 'Saída salva desconectada. Usando o padrão do Windows.' : '';
+  const text = missing.length === 2 ? l('Microfone e saída salvos desconectados. Usando o padrão do Windows.')
+    : missing[0] === 'microphone' ? l('Microfone salvo desconectado. Usando o padrão do Windows.')
+    : missing[0] === 'speakers' ? l('Saída salva desconectada. Usando o padrão do Windows.') : '';
   voiceMessage('device-note', text);
 }
 
 function loadDevices() {
   if (deviceScan) return deviceScan;
-  if (!availableDevices) voiceMessage('device-note', 'Carregando dispositivos de áudio…');
+  if (!availableDevices) voiceMessage('device-note', l('Carregando dispositivos de áudio…'));
   deviceScan = navigator.mediaDevices.enumerateDevices().then((devices) => {
     availableDevices = devices;
     for (const [id, kind] of Object.entries(audioDeviceKinds)) {
       const choices = devices.filter((device) => device.kind === kind && device.deviceId &&
         device.deviceId !== 'default' && device.deviceId !== 'communications');
       const select = voiceElement(id);
-      select.replaceChildren(new Option('Padrão do Windows', 'default'),
-        ...choices.map(({ deviceId, label }, index) => new Option(label || 'Dispositivo ' + (index + 1), deviceId)));
+      select.replaceChildren(voiceOption(l('Padrão do Windows'), 'default'),
+        ...choices.map(({ deviceId, label }, index) => voiceOption(label || l('Dispositivo {number}', { number: index + 1 }), deviceId)));
       select.value = preferredDevice(id);
     }
     updateDeviceNote();
     reconcilePending = true;
-  }).catch(() => voiceMessage('device-note', 'Não foi possível ler os dispositivos de áudio.'))
+  }).catch(() => voiceMessage('device-note', l('Não foi possível ler os dispositivos de áudio.')))
     .finally(() => { deviceScan = undefined; flushDeviceChanges(); });
   return deviceScan;
 }
@@ -848,11 +865,11 @@ function flushDeviceChanges() {
     if (changeMicrophone) {
       voiceSettings.stopTest();
       await switchMicrophone(instance, microphone).catch(() => {
-        voiceMessage('device-note', 'O microfone desconectou. Escolha um dispositivo de entrada.');
+        voiceMessage('device-note', l('O microfone desconectou. Escolha um dispositivo de entrada.'));
       });
     }
     if (changeSpeakers) await applyOutput(speakers).catch(() => {
-      voiceMessage('device-note', 'A saída desconectou. Escolha outro dispositivo de saída.');
+      voiceMessage('device-note', l('A saída desconectou. Escolha outro dispositivo de saída.'));
     });
   });
 }
@@ -871,7 +888,7 @@ voiceElement('microphone').addEventListener('change', () => {
       }
     } catch {
       select.value = preferredDevice('microphone');
-      voiceMessage('device-note', 'O microfone escolhido não está disponível.');
+      voiceMessage('device-note', l('O microfone escolhido não está disponível.'));
     }
   });
 });
@@ -887,7 +904,7 @@ voiceElement('speakers').addEventListener('change', async () => {
     updateDeviceNote();
   } catch {
     select.value = preferredDevice('speakers');
-    voiceMessage('device-note', 'A saída de áudio escolhida não está disponível.');
+    voiceMessage('device-note', l('A saída de áudio escolhida não está disponível.'));
   } finally {
     outputChanging = false;
     select.disabled = false;
@@ -907,7 +924,7 @@ const voiceSettings = (() => {
   const testButton = voiceElement('test-microphone');
 
   function showSensitivity() {
-    voiceElement('mic-sensitivity-value').textContent = microphoneSensitivity() + '%';
+    locale.setText(voiceElement('mic-sensitivity-value'), () => locale.number(microphoneSensitivity() / 100, { style: 'percent' }));
   }
 
   function stopTest(text = '') {
@@ -918,7 +935,7 @@ const voiceSettings = (() => {
     if (current?.context) void current.context.close().catch(() => {});
     current?.stream?.getTracks().forEach((track) => track.stop());
     level.value = 0;
-    testButton.textContent = 'Testar microfone';
+    locale.setText(testButton, l('Testar microfone'));
     testButton.setAttribute('aria-pressed', 'false');
     voiceMessage('mic-test-note', text);
   }
@@ -926,9 +943,9 @@ const voiceSettings = (() => {
   async function startTest() {
     const current = {};
     test = current;
-    testButton.textContent = 'Parar teste';
+    locale.setText(testButton, l('Parar teste'));
     testButton.setAttribute('aria-pressed', 'true');
-    voiceMessage('mic-test-note', 'Preparando o microfone…');
+    voiceMessage('mic-test-note', l('Preparando o microfone…'));
     try {
       const currentTrack = room?.localParticipant.isMicrophoneEnabled
         ? room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack : undefined;
@@ -950,11 +967,11 @@ const voiceSettings = (() => {
       await current.context.resume();
       if (test !== current) return;
       const samples = new Float32Array(analyser.fftSize);
-      voiceMessage('mic-test-note', 'Fale para verificar o nível do microfone.');
+      voiceMessage('mic-test-note', l('Fale para verificar o nível do microfone.'));
       current.timer = setInterval(() => {
         if (track.readyState !== 'live' || (currentTrack && (!room || !currentTrack.mediaStreamTrack.enabled ||
             currentTrack.mediaStreamTrack !== track || currentTrack.isMuted))) {
-          stopTest('O microfone mudou ou foi desligado. Inicie o teste novamente.');
+          stopTest(l('O microfone mudou ou foi desligado. Inicie o teste novamente.'));
           return;
         }
         analyser.getFloatTimeDomainData(samples);
@@ -964,8 +981,8 @@ const voiceSettings = (() => {
       }, 80);
     } catch (error) {
       if (test === current) stopTest(error.name === 'NotAllowedError'
-        ? 'Permita o acesso ao microfone nas configurações do Windows.'
-        : 'Não foi possível testar o microfone. Confira o dispositivo selecionado.');
+        ? l('Permita o acesso ao microfone nas configurações do Windows.')
+        : l('Não foi possível testar o microfone. Confira o dispositivo selecionado.'));
     }
   }
 
@@ -979,7 +996,7 @@ const voiceSettings = (() => {
   });
   sensitivity.addEventListener('change', () => {
     if (room?.localParticipant.isMicrophoneEnabled) {
-      void updateCallAudio(syncMicrophoneGain, 'Não foi possível aplicar a sensibilidade do microfone.');
+      void updateCallAudio(syncMicrophoneGain, l('Não foi possível aplicar a sensibilidade do microfone.'));
     }
   });
   testButton.addEventListener('click', () => {
@@ -987,7 +1004,7 @@ const voiceSettings = (() => {
     else void startTest();
   });
   voiceElement('system-settings').addEventListener('click', () => {
-    void api.microphoneSettings().catch(() => toast('Não foi possível abrir as configurações do Windows.'));
+    void api.microphoneSettings().catch(() => toast(l('Não foi possível abrir as configurações do Windows.')));
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopTest(); });
   window.addEventListener('pagehide', () => stopTest());
@@ -1012,13 +1029,13 @@ function chooseSource(source, button) {
   selectedSource = source;
   for (const option of voiceElement('sources').querySelectorAll('button')) option.setAttribute('aria-pressed', String(option === button));
   voiceElement('share-audio').disabled = !source.audioMode;
-  voiceElement('share-audio-label').textContent = source.screen ? 'Compartilhar áudio do sistema' : 'Compartilhar áudio do aplicativo';
+  locale.setText(voiceElement('share-audio-label'), source.screen ? l('Compartilhar áudio do sistema') : l('Compartilhar áudio do aplicativo'));
   if (source.audioMode === 'system') {
-    voiceElement('share-audio-note').textContent = 'Inclui o som que estiver tocando no Windows.';
+    locale.setText(voiceElement('share-audio-note'), l('Inclui o som que estiver tocando no Windows.'));
   } else if (source.audioMode === 'application') {
-    voiceElement('share-audio-note').textContent = 'Inclui o som do aplicativo selecionado, inclusive de outras janelas dele.';
+    locale.setText(voiceElement('share-audio-note'), l('Inclui o som do aplicativo selecionado, inclusive de outras janelas dele.'));
   } else {
-    voiceElement('share-audio-note').textContent = 'O áudio isolado não está disponível para esta janela. Você pode transmitir a imagem.';
+    locale.setText(voiceElement('share-audio-note'), l('O áudio isolado não está disponível para esta janela. Você pode transmitir a imagem.'));
   }
   voiceElement('start-capture').disabled = false;
 }
@@ -1028,9 +1045,9 @@ async function openCapture() {
   selectedSource = undefined;
   voiceElement('start-capture').disabled = true;
   voiceElement('share-audio').disabled = true;
-  voiceElement('share-audio-note').textContent = 'Escolha uma fonte para ver as opções de áudio.';
+  locale.setText(voiceElement('share-audio-note'), l('Escolha uma fonte para ver as opções de áudio.'));
   voiceMessage('capture-error', '');
-  voiceElement('sources').replaceChildren(element('p', 'Procurando telas e janelas…'));
+  voiceElement('sources').replaceChildren(element('p', l('Procurando telas e janelas…')));
   voiceElement('capture').showModal();
   try {
     const sources = await api.sources();
@@ -1056,8 +1073,8 @@ async function openCapture() {
     });
     voiceElement('sources').replaceChildren(...choices);
     if (sources.length) chooseSource(sources[0], choices[0]);
-    else voiceMessage('capture-error', 'Nenhuma tela ou janela de aplicativo está disponível.');
-  } catch { voiceMessage('capture-error', 'Não foi possível listar as telas do Windows.'); }
+    else voiceMessage('capture-error', l('Nenhuma tela ou janela de aplicativo está disponível.'));
+  } catch { voiceMessage('capture-error', l('Não foi possível listar as telas do Windows.')); }
 }
 
 const profiles = {
@@ -1104,11 +1121,9 @@ function updateShareButton() {
   button.classList.toggle('danger', Boolean(share));
   button.classList.toggle('primary', !share);
   button.disabled = busyShare;
-  const base = share ? 'Parar' : 'Compartilhar';
-  const detail = share ? ' transmissão' : ' tela';
-  const label = element('span', base);
-  label.append(element('span', detail, 'voice-room-label'));
-  button.setAttribute('aria-label', base + detail);
+  const action = l(share ? 'Parar transmissão' : 'Compartilhar tela');
+  const label = element('span', action);
+  locale.attr(button, 'aria-label', action);
   button.replaceChildren(voiceIcon(share ? 'stop' : 'screen'), label);
 }
 
@@ -1221,7 +1236,7 @@ async function startShare() {
         await Promise.allSettled(media.getTracks().map((track) => instance.localParticipant.unpublishTrack(track, false)));
       }
     }
-    voiceMessage('capture-error', error.message || 'Não foi possível iniciar a transmissão.');
+    voiceMessage('capture-error', error.message ? locale.error(error) : l('Não foi possível iniciar a transmissão.'));
   } finally {
     busyShare = false;
     voiceElement('start-capture').disabled = !selectedSource;
@@ -1254,6 +1269,6 @@ voiceElement('expand').addEventListener('click', async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await voiceElement('stage').requestFullscreen();
-  } catch { toast('Não foi possível abrir em tela cheia.'); }
+  } catch { toast(l('Não foi possível abrir em tela cheia.')); }
 });
 renderAudioControls();

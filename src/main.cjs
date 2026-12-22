@@ -85,13 +85,17 @@ async function startChatPresence() {
 function setupHandlers() {
   handle('accounts:run', ({ operation, data }) => accounts(operation, data));
   callAlert = createCallAlert({ mainWindow: () => window, accounts });
+  handle('locale:set', (language) => callAlert.setLocale(language));
   handle('rooms:alert', (incoming) => callAlert.show(incoming));
   handle('rooms:dismiss-alert', (callId) => callAlert.dismissCall(callId));
   handle('rooms:open-chat', openChatCall);
   handle('rooms:chat-connected', startChatPresence);
   handle('rooms:leave-chat', leaveChatCall);
   handle('system:audio', () => shell.openExternal('ms-settings:privacy-microphone'));
-  handle('support:email', () => shell.openExternal('mailto:callmont.app@gmail.com?subject=Problema%20no%20Callmont'));
+  handle('support:email', (subject) => {
+    const title = typeof subject === 'string' && subject.length <= 80 ? subject : 'Problema no Callmont';
+    return shell.openExternal('mailto:callmont.app@gmail.com?subject=' + encodeURIComponent(title));
+  });
   const audioModeFor = (source) => {
     if (source.id.startsWith('screen:')) return 'system';
     const ownWindow = BrowserWindow.getAllWindows().some((candidate) => sameWindow(candidate.getMediaSourceId(), source.id));

@@ -1,7 +1,7 @@
 'use strict';
 
 const settings = (() => {
-  const panels = { audio: 'voice-settings', profile: 'settings', shortcuts: 'shortcut-settings' };
+  const panels = { audio: 'voice-settings', profile: 'settings', shortcuts: 'shortcut-settings', language: 'language-settings' };
   const shortcutActions = { mic: 'toggle-mic', output: 'toggle-output-audio' };
   const defaultShortcuts = { mic: 'Control+Shift+KeyM', output: 'Control+Shift+KeyO' };
   const shortcutKey = 'callmont.shortcuts';
@@ -20,6 +20,29 @@ const settings = (() => {
   const handleInput = $('settings-handle');
   const profileFields = $('profile-fields');
 
+  for (const { id, name, flag } of languages) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button secondary language-option';
+    button.dataset.language = id;
+    button.setAttribute('aria-pressed', String(locale.current === id));
+    const image = document.createElement('img');
+    image.className = 'language-flag';
+    image.src = 'flags/' + flag + '.png';
+    image.alt = '';
+    const label = document.createElement('span');
+    label.lang = id;
+    label.textContent = name;
+    button.append(image, label);
+    button.addEventListener('click', () => locale.select(id));
+    $('language-options').append(button);
+  }
+  document.addEventListener('callmont-language-change', () => {
+    for (const button of $('language-options').children) {
+      button.setAttribute('aria-pressed', String(button.dataset.language === locale.current));
+    }
+  });
+
   try {
     const savedShortcuts = JSON.parse(localStorage.getItem(shortcutKey));
     if (validShortcut(savedShortcuts?.mic) && validShortcut(savedShortcuts?.output) &&
@@ -33,7 +56,7 @@ const settings = (() => {
   function showShortcuts() {
     for (const [action, id] of Object.entries(shortcutActions)) {
       $('shortcut-' + action + '-value').textContent = shortcutLabel(shortcuts[action]);
-      $('shortcut-' + action).textContent = recording === action ? 'Cancelar' : 'Alterar';
+      locale.setText($('shortcut-' + action), recording === action ? l('Cancelar') : l('Alterar'));
       $(id).setAttribute('aria-keyshortcuts', shortcuts[action].replace(/(?:Key|Digit)/, ''));
     }
   }
@@ -42,15 +65,15 @@ const settings = (() => {
     recording = action;
     showShortcuts();
     message('shortcut-error');
-    message('shortcut-status', action ? 'Pressione a nova combinação ou Esc para cancelar.' : '');
+    message('shortcut-status', action ? l('Pressione a nova combinação ou Esc para cancelar.') : '');
   }
 
   function saveShortcuts(next) {
     try { localStorage.setItem(shortcutKey, JSON.stringify(next)); }
-    catch { message('shortcut-error', 'Não foi possível salvar os atalhos. Tente novamente.'); return; }
+    catch { message('shortcut-error', l('Não foi possível salvar os atalhos. Tente novamente.')); return; }
     shortcuts = next;
     setRecording();
-    message('shortcut-status', 'Atalhos atualizados.');
+    message('shortcut-status', l('Atalhos atualizados.'));
   }
 
   for (const action of Object.keys(shortcutActions)) {
@@ -72,11 +95,11 @@ const settings = (() => {
     const combination = modified ? 'Control+' + (event.shiftKey ? 'Shift+' : 'Alt+') + event.code : '';
     if (recording) {
       if (!validShortcut(combination)) {
-        message('shortcut-error', 'Escolha uma combinação disponível com Ctrl e Shift ou Alt, mais uma letra ou número.');
+        message('shortcut-error', l('Escolha uma combinação disponível com Ctrl e Shift ou Alt, mais uma letra ou número.'));
         return;
       }
       if (Object.entries(shortcuts).some(([action, value]) => action !== recording && value === combination)) {
-        message('shortcut-error', 'Essa combinação já está em uso por outro atalho do Callmont.');
+        message('shortcut-error', l('Essa combinação já está em uso por outro atalho do Callmont.'));
         return;
       }
       saveShortcuts({ ...shortcuts, [recording]: combination });
@@ -146,7 +169,7 @@ const settings = (() => {
       const photo = await resizePhoto(file);
       if (draft === current) { current.photo = photo; renderProfilePhoto(); }
     } catch (error) {
-      if (draft === current) message('profile-error', error.message);
+      if (draft === current) message('profile-error', locale.error(error));
     } finally {
       if (draft === current) { photoLoading = false; renderProfileControls(); }
     }
@@ -166,14 +189,14 @@ const settings = (() => {
     message('profile-status');
     message('profile-error');
     if (!/^[a-z0-9_]{3,24}$/.test(handle)) {
-      handleProblem('Use de 3 a 24 letras sem acento, números ou _ no @.');
+      handleProblem(l('Use de 3 a 24 letras sem acento, números ou _ no @.'));
       handleInput.focus();
       return;
     }
     const changedHandle = handle !== user.handle;
     saving = true;
     renderProfileControls();
-    $('save-profile').textContent = 'Salvando…';
+    locale.setText($('save-profile'), l('Salvando…'));
     try {
       const updated = await account('profile', {
         name: $('settings-name').value, handle: changedHandle ? handle : undefined, photo: current.photo,
@@ -183,19 +206,19 @@ const settings = (() => {
       renderAccount();
       if (draft === current) {
         resetProfile();
-        message('profile-status', 'Perfil atualizado.');
-      } else message('social-status', 'Perfil atualizado.');
+        message('profile-status', l('Perfil atualizado.'));
+      } else message('social-status', l('Perfil atualizado.'));
     } catch (error) {
       if (profile !== user) return;
       if (error.code === 'SESSION_EXPIRED') handleError(error, 'profile-error');
       else if (draft === current) {
-        if (error.status === 409 && changedHandle) handleProblem(error.message);
-        else if (error.status === 404 && changedHandle) message('profile-error', 'O serviço de contas precisa ser atualizado para aceitar a troca de @.');
-        else message('profile-error', error.message);
+        if (error.status === 409 && changedHandle) handleProblem(locale.error(error));
+        else if (error.status === 404 && changedHandle) message('profile-error', l('O serviço de contas precisa ser atualizado para aceitar a troca de @.'));
+        else message('profile-error', locale.error(error));
       }
     } finally {
       saving = false;
-      $('save-profile').textContent = 'Salvar alterações';
+      locale.setText($('save-profile'), l('Salvar alterações'));
       renderProfileControls();
       if (draft === current && handleInput.getAttribute('aria-invalid') === 'true') handleInput.focus();
     }

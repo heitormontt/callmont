@@ -497,6 +497,12 @@ button.person-core[aria-pressed="true"] {
 .settings-panel { padding: clamp(15px, 2.3vw, 24px); }
 .settings-panel h2 { margin-bottom: 14px; font-size: 20px; }
 .settings-panel h3 { font-size: 14px; }
+.language-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.language-option { min-width: 0; text-align: start; justify-content: flex-start; min-height: 46px; }
+.language-option[aria-pressed="true"] { background: var(--cyan-tint); border-color: #357484; color: var(--cyan); }
+.language-option span { min-width: 0; overflow-wrap: anywhere; }
+.language-flag { width: 24px; height: 24px; object-fit: cover; border-radius: 50%; flex: 0 0 24px; box-shadow: 0 0 0 1px #ffffff36; }
+@media (max-width: 700px) { .language-options { grid-template-columns: minmax(0, 1fr); } }
 .settings-panel fieldset { min-width: 0; padding: 0; border: 0; }
 .settings-panel .photo-row { margin-top: 0; }
 .settings-panel .field { width: 100%; }

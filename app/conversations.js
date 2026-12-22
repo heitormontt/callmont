@@ -32,11 +32,10 @@ const chats = (() => {
   const chatRows = new Map();
   const drafts = new Map();
   const outbox = new Map();
-  const timestamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
   function problem(error) {
     if (error.code === 'SESSION_EXPIRED') handleError(error, 'chats-error');
-    else message(page === 'chats' ? 'chats-error' : 'social-error', error.message);
+    else message(page === 'chats' ? 'chats-error' : 'social-error', locale.error(error));
   }
 
   function setThreadVisible(open, motion = true) {
@@ -100,19 +99,22 @@ const chats = (() => {
     if (entry.call) {
       button.dataset.call = entry.call.state;
       preview.className = 'chat-contact-call';
-      let label = 'Chamada em andamento';
-      if (entry.call.state === 'ringing') label = entry.call.callerId === user.id ? 'Ligando…' : 'Chamada recebida';
-      preview.append(icon('phone'), label);
+      let label = l('Chamada em andamento');
+      if (entry.call.state === 'ringing') label = entry.call.callerId === user.id ? l('Ligando…') : l('Chamada recebida');
+      preview.append(icon('phone'));
+      locale.appendText(preview, label);
     } else {
-      preview.textContent = entry.lastText || (entry.kind === 'group' ? 'Grupo' : '@' + entry.peer.handle);
+      const previewText = entry.lastKind === 'call' ? l(entry.lastText) : entry.lastText;
+      locale.setText(preview, previewText || (entry.kind === 'group' ? l('Grupo') : '@' + entry.peer.handle));
     }
     identity.append(title, preview);
     button.append(mark, identity);
     if (entry.unread) {
       const badge = document.createElement('span');
       badge.className = 'badge';
-      badge.textContent = entry.unread > 99 ? '99+' : String(entry.unread);
-      badge.setAttribute('aria-label', entry.unread + ' mensagens não lidas');
+      locale.setText(badge, () => entry.unread > 99 ? locale.number(99) + '+' : locale.number(entry.unread));
+      locale.attr(badge, 'aria-label', l(entry.unread === 1 ? '{count} mensagem não lida' : '{count} mensagens não lidas',
+        { count: entry.unread }));
       button.append(badge);
     }
     button.addEventListener('click', () => void open(entry.id, true));
@@ -123,7 +125,7 @@ const chats = (() => {
   function sameChatRow(a, b) {
     return a.name === b.name && a.kind === b.kind && a.photo === b.photo &&
       a.peer?.photo === b.peer?.photo && a.peer?.handle === b.peer?.handle &&
-      a.lastText === b.lastText && a.unread === b.unread &&
+      a.lastText === b.lastText && a.lastKind === b.lastKind && a.unread === b.unread &&
       a.call?.state === b.call?.state && a.call?.callerId === b.call?.callerId;
   }
 
@@ -153,7 +155,7 @@ const chats = (() => {
     if (active && document.activeElement !== active) active.focus({ preventScroll: true });
     $('chat-list-empty').hidden = revision === undefined || list.length > 0;
     const unread = list.reduce((total, entry) => total + entry.unread, 0);
-    $('chats-badge').textContent = unread > 99 ? '99+' : String(unread);
+    locale.setText($('chats-badge'), () => unread > 99 ? locale.number(99) + '+' : locale.number(unread));
     $('chats-badge').hidden = !unread;
   }
 
@@ -168,9 +170,10 @@ const chats = (() => {
     if (!thread || !user) return;
     const group = thread.kind === 'group';
     const peer = thread.members.find((member) => member.id !== user.id);
-    $('chat-name').textContent = group ? thread.name : peer?.name || 'Conversa';
+    locale.setText($('chat-name'), group ? thread.name : peer?.name || l('Conversa'));
     const size = thread.members.length;
-    $('chat-subtitle').textContent = group ? `${size} ${size === 1 ? 'participante' : 'participantes'}` : peer ? '@' + peer.handle : '';
+    locale.setText($('chat-subtitle'), group ? l(size === 1 ? '{count} participante' : '{count} participantes', { count: size })
+      : peer ? '@' + peer.handle : '');
     if (group) avatar($('chat-avatar'), '', thread.photo, 'friends');
     else avatar($('chat-avatar'), peer?.name, peer?.photo);
     callVoice.updateParticipants(thread);
@@ -186,8 +189,8 @@ const chats = (() => {
     const outgoing = waiting && caller;
     $('chat-call').hidden = incomingShown || inThisCall || leavingThisCall || outgoing || startingHere;
     $('chat-call').disabled = joining || callVoice.leaving() || Boolean(activeVoice) || Boolean(starting);
-    const joinLabel = group && leftGroupCalls.has(call?.id) ? 'Voltar à chamada' : 'Entrar na chamada';
-    $('chat-call').textContent = call?.state === 'active' ? joinLabel : waiting ? 'Aceitar chamada' : group ? 'Iniciar chamada' : 'Ligar';
+    const joinLabel = group && leftGroupCalls.has(call?.id) ? l('Voltar à chamada') : l('Entrar na chamada');
+    locale.setText($('chat-call'), call?.state === 'active' ? joinLabel : waiting ? l('Aceitar chamada') : group ? l('Iniciar chamada') : l('Ligar'));
     const notice = $('chat-call-notice');
     notice.hidden = (!call && !startingHere) || incomingShown || inThisCall || leavingThisCall;
     notice.dataset.ringing = String(Boolean(waiting || startingHere));
@@ -196,15 +199,15 @@ const chats = (() => {
     let title = '';
     let detail = '';
     if (startingHere || waiting) {
-      if (group) title = 'Iniciando chamada no grupo…';
-      else if (startingHere || caller) title = peer ? `Ligando para ${peer.name}…` : 'Ligando…';
-      else title = peer ? `${peer.name} está ligando` : 'Chamada recebida';
-      if (outgoing) detail = 'Aguardando atendimento';
+      if (group) title = l('Iniciando chamada no grupo…');
+      else if (startingHere || caller) title = peer ? l('Ligando para {name}…', { name: peer.name }) : l('Ligando…');
+      else title = peer ? l('{name} está ligando', { name: peer.name }) : l('Chamada recebida');
+      if (outgoing) detail = l('Aguardando atendimento');
     } else if (call) {
       const organizer = thread.members.find((member) => member.id === call.callerId);
       const names = call.participantIds.map((id) => thread.members.find((member) => member.id === id)?.name).filter(Boolean);
-      title = group && organizer && !caller ? organizer.name + ' iniciou a chamada' : 'Chamada em andamento';
-      detail = names.length ? 'Na chamada · ' + names.join(', ') : '';
+      title = group && organizer && !caller ? l('{name} iniciou a chamada', { name: organizer.name }) : l('Chamada em andamento');
+      detail = names.length ? () => locale.translate('Na chamada · {names}', { names: new Intl.ListFormat(locale.current).format(names) }) : '';
     }
     message('chat-call-state', title);
     message('chat-call-detail', detail);
@@ -217,25 +220,25 @@ const chats = (() => {
     item.dataset.kind = entry.kind || 'text';
     const body = document.createElement('p');
     body.className = 'chat-body';
-    body.textContent = entry.text;
+    locale.setText(body, entry.kind === 'call' ? l(entry.text) : entry.text);
     const details = document.createElement('span');
     details.className = 'chat-meta';
     if (!pending && thread.kind === 'group' && entry.kind !== 'call' && entry.authorId !== user.id) {
       const author = document.createElement('strong');
-      author.textContent = entry.authorName || thread.members.find((member) => member.id === entry.authorId)?.name || 'Participante';
+      locale.setText(author, entry.authorName || thread.members.find((member) => member.id === entry.authorId)?.name || l('Participante'));
       details.append(author);
     }
     const time = document.createElement('span');
-    time.textContent = pending ? entry.error ? 'Envio pendente' : 'Enviando…' : timestamp.format(entry.createdAt);
+    locale.setText(time, pending ? entry.error ? l('Envio pendente') : l('Enviando…') : () => locale.date(entry.createdAt));
     details.append(time);
     item.append(body, details);
     if (pending && entry.error) {
       time.className = 'chat-send-error';
-      time.title = entry.error;
+      locale.attr(time, 'title', entry.error);
       const retry = document.createElement('button');
       retry.className = 'button quiet chat-retry';
       retry.type = 'button';
-      retry.textContent = 'Tentar novamente';
+      locale.setText(retry, l('Tentar novamente'));
       retry.addEventListener('click', () => void send(entry));
       details.append(retry);
     }
@@ -285,7 +288,7 @@ const chats = (() => {
       panes.dataset.view = 'chat';
       panes.dataset.focus = 'false';
       $('focus-transmission').setAttribute('aria-pressed', 'false');
-      $('focus-transmission').textContent = 'Ampliar';
+      locale.setText($('focus-transmission'), l('Ampliar'));
     }
     sharing = receivingScreen;
     viewingVoice = viewing;
@@ -297,7 +300,7 @@ const chats = (() => {
     $('call-status').hidden = !viewing;
     $('leave-room').hidden = !viewing;
     $('voice-switch').hidden = !receivingScreen;
-    $('voice-switch').textContent = panes.dataset.view === 'screen' ? 'Ver chat' : 'Ver transmissão';
+    locale.setText($('voice-switch'), panes.dataset.view === 'screen' ? l('Ver chat') : l('Ver transmissão'));
     $('return-voice').hidden = !state || viewing;
     const transitioning = document.documentElement.matches(':active-view-transition-type(call-view)');
     if (!transitioning) {
@@ -365,7 +368,7 @@ const chats = (() => {
     const current = selecting;
     const observedRevision = revision;
     pendingOpen = { selection: current };
-    setOpenStatus('Carregando conversa…');
+    setOpenStatus(l('Carregando conversa…'));
     setThreadVisible(false, false);
     try {
       const next = await account('conversation', { id });
@@ -377,7 +380,7 @@ const chats = (() => {
       if (current !== selecting) return;
       if (error.code === 'SESSION_EXPIRED') problem(error);
       else if (error.status === 404 || error.status === 403) { unselect(); problem(error); }
-      else setOpenStatus(error.message, () => open(id, focus));
+      else setOpenStatus(locale.error(error), () => open(id, focus));
     } finally {
       if (pendingOpen?.selection === current) pendingOpen = undefined;
     }
@@ -447,7 +450,7 @@ const chats = (() => {
       if (current === session && entry.id !== selected) outbox.delete(entry.clientId);
     } catch (error) {
       if (current !== session || !outbox.has(entry.clientId)) return;
-      entry.error = error.message;
+      entry.error = locale.error(error);
       renderOutbox();
       if (error.code === 'SESSION_EXPIRED') problem(error);
     }
@@ -479,11 +482,11 @@ const chats = (() => {
   function renderIncomingCopy() {
     if (!incoming) return;
     const group = incoming.kind === 'group';
-    message('chat-ring-name', incomingCaller?.name || (group ? 'Chamada em grupo' : incoming.name));
-    const groupContext = incomingCaller ? 'Iniciou uma chamada em ' : 'Chamada em ';
-    message('chat-ring-detail', group ? groupContext + incoming.name : 'Está ligando para você.');
-    $('chat-ring-accept').lastElementChild.textContent = group ? 'Participar' : 'Aceitar';
-    $('chat-ring-decline').textContent = group ? 'Agora não' : 'Recusar';
+    message('chat-ring-name', incomingCaller?.name || (group ? l('Chamada em grupo') : incoming.name));
+    const groupContext = l(incomingCaller ? 'Iniciou uma chamada em {name}' : 'Chamada em {name}', { name: incoming.name });
+    message('chat-ring-detail', group ? groupContext : l('Está ligando para você.'));
+    locale.setText($('chat-ring-accept').lastElementChild, group ? l('Participar') : l('Aceitar'));
+    locale.setText($('chat-ring-decline'), group ? l('Agora não') : l('Recusar'));
   }
 
   function showIncomingBanner(show, animate = true) {
@@ -580,13 +583,13 @@ const chats = (() => {
           updateOutgoing(dialing?.id, list.find((entry) => entry.id === dialing?.id)?.call, observedDialing);
           if (thread) void updateThread();
         }
-        if (watchError && $('chats-error').textContent === watchError) message('chats-error');
+        if (watchError && $('chats-error').textContent === locale.resolve(watchError)) message('chats-error');
         watchError = '';
       } catch (error) {
         if (current !== session) return;
         if (error.code === 'SESSION_EXPIRED') { problem(error); return; }
         $('chat-list-loading').hidden = true;
-        watchError = error.status === 404 ? 'Atualize o serviço de contas para usar conversas.' : error.message;
+        watchError = error.status === 404 ? l('Atualize o serviço de contas para usar conversas.') : locale.error(error);
         message('chats-error', watchError);
         await new Promise((resolve) => setTimeout(resolve, error.status === 404 ? 12000 : 2400));
       }
@@ -742,7 +745,7 @@ const chats = (() => {
     const { group, photo, loading, saving } = editor;
     const image = photo === undefined ? group?.photo : photo;
     avatar($('group-image-preview'), '', image, 'friends');
-    $('choose-group-image').textContent = image ? 'Alterar imagem do grupo' : 'Adicionar imagem';
+    locale.setText($('choose-group-image'), image ? l('Alterar imagem do grupo') : l('Adicionar imagem'));
     $('remove-group-image').hidden = !image;
     for (const id of ['choose-group-image', 'remove-group-image', 'group-save']) $(id).disabled = Boolean(loading || saving);
   }
@@ -757,8 +760,9 @@ const chats = (() => {
     const name = document.createElement('strong');
     name.textContent = person.name;
     const info = document.createElement('span');
-    const role = person.id === group?.ownerId ? ' · Admin principal' : person.role === 'admin' && !selectable ? ' · Admin' : '';
-    info.textContent = '@' + person.handle + role;
+    const role = person.id === group?.ownerId ? '@{handle} · Admin principal'
+      : person.role === 'admin' && !selectable ? '@{handle} · Admin' : '';
+    locale.setText(info, role ? l(role, { handle: person.handle }) : '@' + person.handle);
     identity.append(name, info);
 
     let membership;
@@ -783,9 +787,10 @@ const chats = (() => {
       admin.value = person.id;
       admin.checked = person.role === 'admin';
       admin.disabled = !membership.checked;
-      admin.setAttribute('aria-label', 'Admin do grupo para @' + person.handle);
+      locale.attr(admin, 'aria-label', l('Admin do grupo para @{handle}', { handle: person.handle }));
       membership.addEventListener('change', () => { admin.disabled = !membership.checked; });
-      adminLabel.append(admin, 'Admin');
+      adminLabel.append(admin);
+      locale.appendText(adminLabel, l('Admin'));
       li.append(adminLabel);
     }
     return li;
@@ -803,19 +808,19 @@ const chats = (() => {
         if (!candidates.has(friend.id)) candidates.set(friend.id, friend);
       }
     }
-    $('group-dialog-title').textContent = group ? 'Membros do grupo' : 'Novo grupo';
+    locale.setText($('group-dialog-title'), group ? l('Membros do grupo') : l('Novo grupo'));
     $('group-name').value = group?.name || '';
     $('group-name').disabled = !canEditMembers;
     $('group-name-field').hidden = !canEditMembers;
     $('group-image-field').hidden = !canEditPhoto;
     $('group-save').hidden = !canEditPhoto;
-    $('group-save').textContent = group ? (canEditMembers ? 'Salvar grupo' : 'Salvar imagem') : 'Criar grupo';
+    locale.setText($('group-save'), group ? (canEditMembers ? l('Salvar grupo') : l('Salvar imagem')) : l('Criar grupo'));
     $('group-leave').hidden = !group;
     renderGroupImage(editor);
     $('group-members').replaceChildren(...[...candidates.values()].map((person) => groupMemberRow(person, group, canEditMembers)));
     if (!candidates.size) {
       const empty = document.createElement('li');
-      empty.textContent = 'Adicione amigos para convidá-los ao grupo.';
+      locale.setText(empty, l('Adicione amigos para convidá-los ao grupo.'));
       $('group-members').append(empty);
     }
     message('group-error');
@@ -838,7 +843,7 @@ const chats = (() => {
     message('group-error');
     try { editor.photo = await resizePhoto(file); }
     catch (error) {
-      if (editor === groupEditor && $('group-dialog').open) message('group-error', error.message);
+      if (editor === groupEditor && $('group-dialog').open) message('group-error', locale.error(error));
     } finally {
       editor.loading = false;
       if (editor === groupEditor && $('group-dialog').open) renderGroupImage(editor);
@@ -867,7 +872,7 @@ const chats = (() => {
       else await open(result.id, true);
     } catch (error) {
       if (error.code === 'SESSION_EXPIRED') problem(error);
-      else if (editor === groupEditor && $('group-dialog').open) message('group-error', error.message);
+      else if (editor === groupEditor && $('group-dialog').open) message('group-error', locale.error(error));
     } finally {
       editor.saving = false;
       if (editor === groupEditor && $('group-dialog').open) renderGroupImage(editor);
@@ -878,7 +883,7 @@ const chats = (() => {
     if (!id || groupEditor.saving) return;
     $('group-leave').disabled = true;
     try { await account('leaveGroup', { id }); $('group-dialog').close(); if (selected === id) unselect(); }
-    catch (error) { if (error.code === 'SESSION_EXPIRED') problem(error); else message('group-error', error.message); }
+    catch (error) { if (error.code === 'SESSION_EXPIRED') problem(error); else message('group-error', locale.error(error)); }
     finally { $('group-leave').disabled = false; }
   });
   $('group-close').addEventListener('click', () => $('group-dialog').close());
@@ -904,7 +909,7 @@ const chats = (() => {
     const expanded = panes.dataset.focus !== 'true';
     panes.dataset.focus = String(expanded);
     event.currentTarget.setAttribute('aria-pressed', String(expanded));
-    event.currentTarget.textContent = expanded ? 'Ver chat' : 'Ampliar';
+    locale.setText(event.currentTarget, expanded ? l('Ver chat') : l('Ampliar'));
     animateView($(expanded ? 'stage' : 'chat-text'), 0);
   });
   $('chat-back').addEventListener('click', () => { unselect(); $('chat-list').querySelector('button')?.focus(); });
@@ -951,7 +956,7 @@ const chats = (() => {
       unselect();
       const current = selecting;
       pendingOpen = { selection: current, friendId };
-      setOpenStatus('Carregando conversa…');
+      setOpenStatus(l('Carregando conversa…'));
       message('chats-error');
       try {
         const { id } = await account('openDirectConversation', { friendId });
@@ -959,7 +964,7 @@ const chats = (() => {
       } catch (error) {
         if (current !== selecting) return;
         if (error.code === 'SESSION_EXPIRED') problem(error);
-        else setOpenStatus(error.message, () => chats.openFriend(friendId));
+        else setOpenStatus(locale.error(error), () => chats.openFriend(friendId));
       } finally {
         if (pendingOpen?.selection === current) pendingOpen = undefined;
       }

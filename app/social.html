@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="social.css">
   <link rel="stylesheet" href="conversations.css">
   <link rel="stylesheet" href="voice.css">
+  <script src="locale-catalog.js" defer></script>
+  <script src="localization.js" defer></script>
   <script src="view-motion.js" defer></script>
   <script src="social.js" defer></script>
   <script src="brand-signal.js" defer></script>
@@ -357,6 +359,7 @@
               <button id="settings-nav-audio" class="button quiet" type="button" aria-controls="voice-settings" aria-pressed="true">Áudio</button>
               <button id="settings-nav-profile" class="button quiet" type="button" aria-controls="settings" aria-pressed="false">Perfil</button>
               <button id="settings-nav-shortcuts" class="button quiet" type="button" aria-controls="shortcut-settings" aria-pressed="false">Atalhos</button>
+              <button id="settings-nav-language" class="button quiet" type="button" aria-controls="language-settings" aria-pressed="false">Idioma</button>
             </nav>
 
             <section id="voice-settings" class="settings-panel glass" aria-labelledby="voice-settings-title">
@@ -435,6 +438,11 @@
                   </div>
                 </div>
               </form>
+            </section>
+
+            <section id="language-settings" class="settings-panel glass" aria-labelledby="language-settings-title" hidden>
+              <h2 id="language-settings-title">Idioma do aplicativo</h2>
+              <div id="language-options" class="language-options" role="group" aria-labelledby="language-settings-title"></div>
             </section>
 
             <section id="shortcut-settings" class="settings-panel glass" aria-labelledby="shortcut-settings-title" hidden>

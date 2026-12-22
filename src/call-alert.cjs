@@ -6,6 +6,13 @@ function createCallAlert({ mainWindow, accounts }) {
   let requested;
   let payload;
   let deadline;
+  let language = 'pt-BR';
+
+  function setLocale(value) {
+    if (!['pt-BR', 'pt-PT', 'en-US', 'es-ES', 'fr-FR', 'de-DE'].includes(value)) return;
+    language = value;
+    if (popup && !popup.isDestroyed()) popup.webContents.send('call-alert:locale', language);
+  }
   const fading = new Map();
 
   function dismiss(animate = false) {
@@ -80,7 +87,7 @@ function createCallAlert({ mainWindow, accounts }) {
     }
   }
 
-  ipcMain.handle('call-alert:details', (event) => event.sender === popup?.webContents ? payload : undefined);
+  ipcMain.handle('call-alert:details', (event) => event.sender === popup?.webContents && payload ? { ...payload, language } : undefined);
   ipcMain.on('call-alert:dismissed', ({ sender }) => fading.get(sender)?.destroy());
   ipcMain.handle('call-alert:answer', (event, action) => {
     if (event.sender !== popup?.webContents || !requested || !['accept', 'decline'].includes(action)) return;
@@ -95,7 +102,7 @@ function createCallAlert({ mainWindow, accounts }) {
     window.webContents.send('rooms:alert-answer', { ...incoming, action });
   });
 
-  return { show, close, dismissCall };
+  return { show, close, dismissCall, setLocale };
 }
 
 module.exports = { createCallAlert };

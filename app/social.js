@@ -34,8 +34,8 @@ function icon(name) {
 
 function message(id, text = '') {
   const element = $(id);
-  if (element.textContent !== text) element.textContent = text;
-  element.hidden = !text;
+  locale.setText(element, text);
+  element.hidden = !locale.resolve(text);
 }
 
 function avatar(element, name = '', photo, fallback = 'person') {
@@ -60,9 +60,10 @@ function avatar(element, name = '', photo, fallback = 'person') {
 function creatorCrown() {
   const badge = document.createElement('span');
   badge.className = 'creator-crown';
-  badge.title = 'Criador do grupo';
+  const description = l('Criador do grupo');
+  locale.attr(badge, 'title', description);
   badge.setAttribute('role', 'img');
-  badge.setAttribute('aria-label', badge.title);
+  locale.attr(badge, 'aria-label', description);
   badge.append(icon('crown'));
   return badge;
 }
@@ -96,7 +97,7 @@ function bindPhoto({ input, choose, remove, removePhoto, save, error, setPhoto }
     $(save).disabled = true;
     message(error);
     try { setPhoto(await resizePhoto(file)); }
-    catch (failure) { message(error, failure.message); }
+    catch (failure) { message(error, locale.error(failure)); }
     finally {
       $(choose).disabled = false;
       $(remove).disabled = false;
@@ -108,7 +109,7 @@ function bindPhoto({ input, choose, remove, removePhoto, save, error, setPhoto }
 function setPasswordVisibility(visible) {
   $('auth-password').type = visible ? 'text' : 'password';
   const toggle = $('toggle-auth-password');
-  toggle.setAttribute('aria-label', visible ? 'Ocultar senha' : 'Mostrar senha');
+  locale.attr(toggle, 'aria-label', visible ? l('Ocultar senha') : l('Mostrar senha'));
   toggle.querySelector('use').setAttribute('href', visible ? '#i-eye-off' : '#i-eye');
 }
 
@@ -116,9 +117,9 @@ function showMode(next, focus = false) {
   const changed = mode !== next;
   mode = next;
   const register = mode === 'register';
-  const title = register ? 'Criar conta' : 'Entrar';
-  $('auth-title').textContent = title;
-  $('auth-submit').firstElementChild.textContent = title;
+  const title = register ? l('Criar conta') : l('Entrar');
+  locale.setText($('auth-title'), title);
+  locale.setText($('auth-submit').firstElementChild, title);
   $('auth-to-login').hidden = !register;
   $('auth-to-register').hidden = register;
   setPasswordVisibility(false);
@@ -209,12 +210,13 @@ function showAuth({ profile: savedProfile, error, reconnect = false } = {}) {
   $('retry-session').hidden = !reconnect;
   const enter = $('auth-enter');
   const alternate = Boolean(savedProfile || reconnect);
-  enter.textContent = alternate ? 'Usar outra conta' : 'Entrar';
+  locale.setText(enter, alternate ? l('Usar outra conta') : l('Entrar'));
   enter.classList.toggle('quiet', alternate);
   enter.classList.toggle('auth-action', !alternate);
   showMode('login');
-  message('auth-welcome-error', error);
-  if (formOpen) message('auth-error', error);
+  const warning = error ? locale.error(error) : '';
+  message('auth-welcome-error', warning);
+  if (formOpen) message('auth-error', warning);
   if (fromWorkspace) animateView($('auth').querySelector('.auth-content'), -7);
 }
 
@@ -251,10 +253,10 @@ async function bootstrap(enterWorkspace = false) {
     if (enterWorkspace && session.profile) {
       await transitionAuth('workspace-entry', () => showWorkspace(session.profile));
     } else {
-      if (enterWorkspace && !session.error) session.error = 'Sua sessão expirou. Entre novamente.';
+      if (enterWorkspace && !session.error) session.error = l('Sua sessão expirou. Entre novamente.');
       showAuth(session);
     }
-  } catch (error) { showAuth({ error: error.message }); }
+  } catch (error) { showAuth({ error }); }
 }
 
 async function recoverSession(enterWorkspace) {
@@ -269,8 +271,8 @@ async function recoverSession(enterWorkspace) {
 }
 
 function handleError(error, field) {
-  if (error.code === 'SESSION_EXPIRED') showAuth({ error: error.message });
-  else message(field, error.message);
+  if (error.code === 'SESSION_EXPIRED') showAuth({ error });
+  else message(field, locale.error(error));
 }
 
 $('auth-mark').addEventListener('animationend', (event) => {
@@ -286,8 +288,8 @@ $('open-support-email').addEventListener('click', async (event) => {
   const button = event.currentTarget;
   button.disabled = true;
   message('support-email-error');
-  try { await window.callmont.openSupportEmail(); }
-  catch { message('support-email-error', 'Não foi possível abrir seu aplicativo de e-mail. Use o endereço acima.'); }
+  try { await window.callmont.openSupportEmail(locale.translate('Problema no Callmont')); }
+  catch { message('support-email-error', l('Não foi possível abrir seu aplicativo de e-mail. Use o endereço acima.')); }
   finally { button.disabled = false; }
 });
 $('auth-continue').addEventListener('click', () => recoverSession(true));
@@ -309,10 +311,9 @@ $('auth-form').addEventListener('submit', async (event) => {
   const password = $('auth-password').value;
   const button = $('auth-submit');
   const buttonText = button.firstElementChild;
-  const previousLabel = buttonText.textContent;
   button.disabled = true;
   $('auth-back').disabled = true;
-  buttonText.textContent = operation === 'register' ? 'Criando conta…' : 'Entrando…';
+  locale.setText(buttonText, operation === 'register' ? l('Criando conta…') : l('Entrando…'));
   $('show-register').disabled = true;
   $('show-login').disabled = true;
   $('auth-form').setAttribute('aria-busy', 'true');
@@ -324,11 +325,11 @@ $('auth-form').addEventListener('submit', async (event) => {
     });
     await transitionAuth('workspace-entry', () => showWorkspace(user));
   } catch (error) {
-    message('auth-error', error.message);
+    message('auth-error', locale.error(error));
   } finally {
     button.disabled = false;
     $('auth-back').disabled = false;
-    buttonText.textContent = previousLabel;
+    locale.setText(buttonText, l(mode === 'register' ? 'Criar conta' : 'Entrar'));
     $('show-register').disabled = false;
     $('show-login').disabled = false;
     $('auth-form').removeAttribute('aria-busy');
@@ -353,7 +354,7 @@ function setPage(next, motion = true) {
   page = next;
   $('workspace').dataset.page = page;
   const friends = page === 'friends';
-  $('page-title').textContent = { friends: 'Amigos', requests: 'Solicitações', chats: 'Conversas', settings: 'Configurações' }[page];
+  locale.setText($('page-title'), { friends: l('Amigos'), requests: l('Solicitações'), chats: l('Conversas'), settings: l('Configurações') }[page]);
   $('friends-view').hidden = !friends;
   $('requests-view').hidden = page !== 'requests';
   $('chats-view').hidden = page !== 'chats';
@@ -418,7 +419,7 @@ function actionButton(label, variant, action, { iconName } = {}) {
   button.type = 'button';
   button.className = 'button ' + variant;
   if (iconName) button.append(icon(iconName));
-  button.append(label);
+  locale.appendText(button, label);
   button.addEventListener('click', async () => {
     if (button.disabled) return;
     const group = Array.from(button.parentElement.querySelectorAll('button'));
@@ -444,10 +445,10 @@ function requestActions(person, group) {
     }
   };
   if (group === 'received') {
-    buttons.append(actionButton('Aceitar', 'primary', run('accept', 'Amizade adicionada.')));
-    buttons.append(actionButton('Recusar', 'quiet', run('decline', 'Solicitação recusada.')));
+    buttons.append(actionButton(l('Aceitar'), 'primary', run('accept', l('Amizade adicionada.'))));
+    buttons.append(actionButton(l('Recusar'), 'quiet', run('decline', l('Solicitação recusada.'))));
   } else {
-    buttons.append(actionButton('Cancelar', 'quiet', run('cancel', 'Solicitação cancelada.')));
+    buttons.append(actionButton(l('Cancelar'), 'quiet', run('cancel', l('Solicitação cancelada.'))));
   }
   return buttons;
 }
@@ -462,11 +463,11 @@ function renderConnections(loaded = true) {
     ['received-count', 'received-empty', received.length],
     ['sent-count', 'sent-empty', sent.length],
   ]) {
-    $(countId).textContent = String(count);
+    locale.setText($(countId), () => locale.number(count));
     $(countId).hidden = !loaded;
     $(emptyId).hidden = !loaded || Boolean(count);
   }
-  $('requests-badge').textContent = String(received.length);
+  locale.setText($('requests-badge'), () => locale.number(received.length));
   $('requests-badge').hidden = received.length === 0;
   showFriend(selectedFriend);
   renderSearchResult();
@@ -487,7 +488,7 @@ function refreshConnections({ report = true, fresh = false } = {}) {
   renderConnectionsLoading();
   current.result = account('connections').then((next) => {
     if (current !== connectionsRefresh) return;
-    if (connectionsError && $('social-error').textContent === connectionsError) message('social-error');
+    if (connectionsError && $('social-error').textContent === locale.resolve(connectionsError)) message('social-error');
     connectionsError = '';
     const version = JSON.stringify(next);
     if (version === connectionsVersion) return;
@@ -501,7 +502,7 @@ function refreshConnections({ report = true, fresh = false } = {}) {
     renderConnections();
   }).catch((error) => {
     if (current !== connectionsRefresh || !(current.report || error.code === 'SESSION_EXPIRED')) return;
-    connectionsError = error.message;
+    connectionsError = locale.error(error);
     handleError(error, 'social-error');
   }).finally(() => {
     if (current === connectionsRefresh) {
@@ -589,7 +590,7 @@ function renderSearchResult() {
   const control = document.createElement('div');
   control.className = 'row-actions';
   if (relationship === 'none') {
-    control.append(actionButton('Enviar solicitação', 'primary', async () => {
+    control.append(actionButton(l('Enviar solicitação'), 'primary', async () => {
       message('search-error');
       try {
         await account('add', { id: found.id });
@@ -604,7 +605,7 @@ function renderSearchResult() {
   } else {
     const text = document.createElement('span');
     text.className = 'selected-status';
-    text.textContent = { friends: 'Já são amigos', accepted: 'Já são amigos', received: 'Solicitação recebida', sent: 'Solicitação enviada' }[relationship];
+    locale.setText(text, { friends: l('Já são amigos'), accepted: l('Já são amigos'), received: l('Solicitação recebida'), sent: l('Solicitação enviada') }[relationship]);
     control.append(text);
   }
   const list = document.createElement('ul');
