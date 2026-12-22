@@ -169,6 +169,18 @@ async function run() {
   const apps = new Set();
   const screenshotDirectory = process.env.CALLMONT_QA_SCREENSHOTS;
   const server = createAccountsServer({ database: path.join(scratch, 'accounts.sqlite') });
+  let failProfileSave = false;
+  const [handleRequest] = server.listeners('request');
+  server.off('request', handleRequest);
+  server.on('request', (request, response) => {
+    if (failProfileSave && request.method === 'PATCH' && request.url === '/v1/profile/identity') {
+      failProfileSave = false;
+      response.writeHead(503, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ error: 'Indisponibilidade simulada.' }));
+      return;
+    }
+    return handleRequest(request, response);
+  });
 
   async function screenshot(page, name) {
     if (!screenshotDirectory) return;
@@ -179,7 +191,7 @@ async function run() {
   async function launch(user, extraArgs = []) {
     const app = await electron.launch({
       executablePath: require('electron'),
-      args: [root, '--user-data-dir=' + path.join(scratch, user.handle), ...extraArgs],
+      args: [root, '--user-data-dir=' + path.join(scratch, user.handle), '--use-fake-device-for-media-stream', '--disk-cache-size=1048576', ...extraArgs],
       env: {
         ...process.env, TELEMONT_TEST_MULTI: '1',
         CALLMONT_ACCOUNTS_URL: 'http://127.0.0.1:' + server.address().port,
@@ -374,7 +386,110 @@ async function run() {
     await status(bia.page, '#page-title', 'Conversas');
     assert.match(bia.page.url(), /social\.html$/);
     assert.equal(await bia.page.locator('#legacy-join, #tab-join').count(), 0);
-    console.log('Duas contas validadas no Electron: cadastro, fotos, solicitações, amizade recíproca, reabertura e logout.');
+    await bia.page.locator('#nav-settings').click();
+    await status(bia.page, '#page-title', 'Configurações');
+    assert(await bia.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await screenshot(bia.page, 'configuracoes-audio-760');
+    await bia.page.locator('#mic-sensitivity').fill('145');
+    await bia.page.locator('#test-microphone').click();
+    await bia.page.waitForFunction(() => document.getElementById('mic-level').value > 0);
+    await bia.page.locator('#settings-nav-shortcuts').click();
+    assert.equal(await bia.page.locator('#test-microphone').getAttribute('aria-pressed'), 'false');
+    assert.equal(await bia.page.locator('#mic-level').evaluate((meter) => meter.value), 0);
+
+    await bia.page.locator('#shortcut-output').click();
+    await bia.page.keyboard.press('Control+Shift+KeyM');
+    await status(bia.page, '#shortcut-error', 'Essa combinação já está em uso por outro atalho do Callmont.');
+    await bia.page.keyboard.press('Control+Shift+KeyK');
+    await status(bia.page, '#shortcut-output-value', 'Ctrl + Shift + K');
+    await bia.page.keyboard.press('Control+Shift+KeyK');
+    assert.equal(await bia.page.locator('#toggle-output-audio').getAttribute('aria-pressed'), 'true');
+    assert.equal(await bia.page.locator('#toggle-mic').getAttribute('aria-pressed'), 'false');
+    await bia.page.keyboard.press('Control+Shift+KeyK');
+    await screenshot(bia.page, 'configuracoes-atalhos-760');
+
+    await bia.page.locator('#settings-nav-audio').click();
+    await bia.page.evaluate(() => {
+      const original = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
+      window.qaInputAvailable = true;
+      const setSinkId = HTMLMediaElement.prototype.setSinkId;
+      HTMLMediaElement.prototype.setSinkId = function (id) {
+        if (id === 'qa-output-unavailable') return Promise.reject(new DOMException('Saída removida.', 'NotFoundError'));
+        if (id === 'qa-output') return Promise.resolve();
+        return setSinkId.call(this, id);
+      };
+      navigator.mediaDevices.enumerateDevices = async () => [
+        ...await original(),
+        { kind: 'audiooutput', deviceId: 'qa-output', label: 'Saída de teste' },
+        { kind: 'audiooutput', deviceId: 'qa-output-unavailable', label: 'Saída indisponível' },
+        ...(window.qaInputAvailable ? [{ kind: 'audioinput', deviceId: 'qa-input', label: 'Microfone de teste' }] : []),
+      ];
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+    });
+    const microphone = bia.page.locator('#microphone');
+    await microphone.locator('option[value="qa-input"]').waitFor({ state: 'attached' });
+    await microphone.selectOption('qa-input');
+    await bia.page.waitForFunction(() => localStorage.getItem('telemont.microphone') === 'qa-input');
+    await bia.page.evaluate(() => {
+      window.qaInputAvailable = false;
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+    });
+    await status(bia.page, '#device-note', 'Microfone salvo desconectado. Usando o padrão do Windows.');
+    assert.equal(await microphone.inputValue(), 'default');
+    await bia.page.evaluate(() => {
+      window.qaInputAvailable = true;
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+    });
+    await bia.page.waitForFunction(() => document.getElementById('microphone').value === 'qa-input');
+    await microphone.selectOption('default');
+    const speakers = bia.page.locator('#speakers');
+    await speakers.selectOption('qa-output');
+    await bia.page.waitForFunction(() => localStorage.getItem('telemont.speakers') === 'qa-output');
+    await speakers.selectOption('qa-output-unavailable');
+    await status(bia.page, '#device-note', 'A saída de áudio escolhida não está disponível.');
+    assert.equal(await speakers.inputValue(), 'qa-output');
+    await speakers.selectOption('default');
+
+    await bia.page.locator('#settings-nav-profile').click();
+    await bia.page.locator('#settings-name').fill('Nome descartado');
+    await bia.page.locator('#settings-nav-audio').click();
+    await bia.page.locator('#settings-nav-profile').click();
+    assert.equal(await bia.page.locator('#settings-name').inputValue(), 'Nome descartado');
+    await bia.page.locator('#cancel-profile').click();
+    assert.equal(await bia.page.locator('#settings-name').inputValue(), 'Bia Souza');
+    const handle = bia.page.locator('#settings-handle');
+    await handle.fill('@bia.souza');
+    await bia.page.locator('#save-profile').click();
+    await status(bia.page, '#profile-error', 'Use de 3 a 24 letras sem acento, números ou _ no @.');
+    await handle.fill('@ANALIMA');
+    await bia.page.locator('#save-profile').click();
+    await status(bia.page, '#profile-error', 'Esse @ já está em uso.');
+    await handle.fill('@Bia_Nova');
+    await bia.page.locator('#settings-name').fill('Beatriz Souza');
+    failProfileSave = true;
+    await bia.page.locator('#save-profile').click();
+    await status(bia.page, '#profile-error', 'Indisponibilidade simulada.');
+    assert.equal(await handle.inputValue(), '@Bia_Nova');
+    await bia.page.locator('#save-profile').click();
+    await status(bia.page, '#profile-status', 'Perfil atualizado.');
+    await status(bia.page, '#account-handle', '@bia_nova');
+
+    const anaFriends = ana.page.locator('#nav-friends');
+    await anaFriends.click();
+    await ana.page.locator('#friend-list [data-handle="bia_nova"]').waitFor();
+    await close(bia);
+    bia = await launch(accounts[1]);
+    await bia.page.getByRole('button', { name: 'Continuar como @bia_nova', exact: true }).click();
+    await status(bia.page, '#account-name', 'Beatriz Souza');
+    await bia.page.locator('#account-avatar img').waitFor();
+    await bia.page.locator('#nav-settings').click();
+    assert.equal(await bia.page.locator('#mic-sensitivity').inputValue(), '145');
+    await screenshot(bia.page, 'configuracoes-audio');
+    await bia.page.locator('#settings-nav-shortcuts').click();
+    await status(bia.page, '#shortcut-output-value', 'Ctrl + Shift + K');
+    await bia.page.locator('#reset-shortcuts').click();
+    await status(bia.page, '#shortcut-output-value', 'Ctrl + Shift + O');
+    console.log('Duas contas validadas no Electron, incluindo perfil, medição do microfone, reconexão de dispositivos e atalhos.');
   } finally {
     await Promise.allSettled([...apps].map((app) => app.close()));
     if (server.listening) await new Promise((resolve) => server.close(resolve));

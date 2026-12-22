@@ -218,7 +218,7 @@ async function run() {
     await page.waitForFunction((expected) => {
       const button = document.getElementById('toggle-noise-suppression');
       const microphone = room?.localParticipant.getTrackPublication('microphone')?.audioTrack;
-      const settings = microphone?.mediaStreamTrack.getSettings();
+      const settings = microphone?.getSourceTrackSettings();
       return !button.disabled && button.getAttribute('aria-checked') === String(expected) &&
         room?.localParticipant.isMicrophoneEnabled && settings?.noiseSuppression === expected &&
         settings.autoGainControl === true && settings.echoCancellation === true;
@@ -549,6 +549,49 @@ async function run() {
     await screenshot(a.page, 'audio-individual');
     await a.page.locator('#participant-mute').click();
     await waitForBiaVolume(.35);
+    await a.page.keyboard.press('Escape');
+    await participantAudio.waitFor({ state: 'hidden' });
+    await a.page.keyboard.press('Control+Shift+KeyO');
+    await waitForBiaVolume(0);
+    assert(await a.page.evaluate(() => room.localParticipant.isMicrophoneEnabled));
+    await a.page.keyboard.press('Control+Shift+KeyO');
+    await waitForBiaVolume(.35);
+    await a.page.keyboard.press('Control+Shift+KeyM');
+    await b.page.waitForFunction(() => !room.remoteParticipants.values().next().value.isMicrophoneEnabled);
+    await a.page.keyboard.press('Control+Shift+KeyM');
+    await b.page.waitForFunction(() => room.remoteParticipants.values().next().value.isMicrophoneEnabled);
+    await a.page.locator('#nav-settings').click();
+    await a.page.locator('#mic-sensitivity').fill('65');
+    await a.page.waitForFunction(() => {
+      const publication = room.localParticipant.getTrackPublication('microphone');
+      const track = publication.audioTrack;
+      const processor = track.getProcessor();
+      return processor && Math.abs(processor.gain.gain.value - .65) < .01 &&
+        track.sender.track.id === processor.processedTrack.id;
+    });
+    const audioDevices = await a.page.locator('#microphone option').evaluateAll((options) =>
+      options.map(({ value }) => value));
+    if (audioDevices.length > 1 && process.env.CALLMONT_QA_WINDOW_AUDIO !== '1') {
+      await a.page.locator('#microphone').selectOption(audioDevices[1]);
+      await a.page.waitForFunction((id) => {
+        const track = room.localParticipant.getTrackPublication('microphone').audioTrack;
+        return track.getSourceTrackSettings().deviceId === id && track.sender.track.id === track.getProcessor().processedTrack.id;
+      }, audioDevices[1]);
+      await a.page.locator('#microphone').selectOption('default');
+      await a.page.waitForFunction(() => localStorage.getItem('telemont.microphone') === 'default');
+    }
+    const outputs = await a.page.locator('#speakers option').evaluateAll((options) =>
+      options.map(({ value }) => value));
+    if (outputs.length > 1) {
+      await a.page.locator('#speakers').selectOption(outputs[1]);
+      await a.page.waitForFunction((id) => [...audioElements.values()].every(({ media }) => media.sinkId === id), outputs[1]);
+      await a.page.locator('#speakers').selectOption('default');
+      await a.page.waitForFunction(() => localStorage.getItem('telemont.speakers') === 'default');
+    }
+    await a.page.locator('#mic-sensitivity').fill('100');
+    await a.page.locator('#close-settings').click();
+    await a.page.locator('#chat-thread').waitFor();
+    await biaAudio.press('Enter');
     await volume.fill('100');
     await a.page.keyboard.press('Escape');
     await participantAudio.waitFor({ state: 'hidden' });
@@ -760,7 +803,7 @@ async function run() {
     await c.page.locator('#microphone-options-trigger').click();
     await c.page.locator('#open-voice-settings').click();
     await c.page.getByRole('checkbox', { name: 'Sons de chamada' }).uncheck();
-    await c.page.locator('#voice-settings [data-close]').click();
+    await c.page.locator('#close-settings').click();
     await c.page.evaluate(() => {
       const start = document.startViewTransition.bind(document);
       document.startViewTransition = (options) => {
