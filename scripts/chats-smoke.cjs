@@ -5,6 +5,7 @@ const { once } = require('node:events');
 const fs = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
 const { setTimeout: delay } = require('node:timers/promises');
 const { _electron: electron } = require('playwright-core');
 const { createAccountsServer } = require('../src/accounts-server.cjs');
@@ -99,19 +100,53 @@ async function run() {
   const voiceExit = once(voice, 'close');
   void voiceExit.catch(() => {});
   const media = createConversationMedia({ LIVEKIT_URL: 'ws://' + local, LIVEKIT_API_KEY: mediaKey, LIVEKIT_API_SECRET: mediaSecret });
-  const server = createAccountsServer({ database: path.join(scratch, 'accounts.sqlite'), media });
+  const database = path.join(scratch, 'accounts.sqlite');
+  const server = createAccountsServer({ database, media });
   const windows = new Set();
   let failSend = false;
+  let alertFailure;
+  let detailGate;
   const [handle] = server.listeners('request');
   server.removeListener('request', handle);
-  server.on('request', (request, response) => {
+  function unavailable(response) {
+    response.writeHead(503, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ error: 'Indisponibilidade simulada.' }));
+  }
+
+  server.on('request', async (request, response) => {
     if (failSend && request.method === 'POST' && request.url.endsWith('/messages')) {
       failSend = false;
-      response.writeHead(503, { 'Content-Type': 'application/json' });
-      return response.end(JSON.stringify({ error: 'Indisponibilidade simulada.' }));
+      return unavailable(response);
+    }
+    if (request.method === 'GET') {
+      const [pathname, query] = request.url.split('?', 2);
+      if (alertFailure?.pathname === pathname && query === 'after=' + Number.MAX_SAFE_INTEGER) {
+        alertFailure.attempts += 1;
+        if (alertFailure.attempts === 1) return unavailable(response);
+      }
+      if (detailGate?.pathname === pathname && !query) {
+        const gate = detailGate;
+        detailGate = undefined;
+        gate.requested.resolve();
+        const fail = await gate.release.promise;
+        if (response.destroyed) return;
+        if (fail) return unavailable(response);
+      }
     }
     return handle(request, response);
   });
+
+  function holdConversation(id) {
+    const gate = { pathname: '/v1/conversations/' + id, requested: Promise.withResolvers(), release: Promise.withResolvers() };
+    detailGate = gate;
+    return gate;
+  }
+
+  function waitForConversation(gate) {
+    return Promise.race([gate.requested.promise, delay(8000, undefined, { ref: false }).then(() => {
+      throw new Error('O destinatário não consultou a conversa após aceitar.');
+    })]);
+  }
 
   async function screenshot(page, name) {
     if (!preview) return;
@@ -205,6 +240,15 @@ async function run() {
   async function participants(num, ...pages) {
     await Promise.all(pages.map((page) => page.waitForFunction((n) =>
       document.getElementById('participant-count')?.textContent === String(n), num, { timeout: 24000 })));
+  }
+
+  async function directConnection(callId, ...pages) {
+    await Promise.all(pages.map(async (page) => {
+      await page.locator('#in-call').waitFor();
+      await page.waitForFunction((id) => room?.state === 'connected' && room.name === id &&
+        callVoice.state()?.callId === id && callVoice.state().connected && room.remoteParticipants.size === 1,
+      callId, { timeout: 24000 });
+    }));
   }
 
   async function sound(page, name, count = 1) {
@@ -468,10 +512,14 @@ async function run() {
     const original = await b.app.browserWindow(b.page);
     await original.evaluate((window) => window.minimize());
     await a.page.locator('#chat-input').fill('Rascunho durante a chamada');
+    alertFailure = { pathname: '/v1/conversations/' + directId, attempts: 0 };
     const popupEvent = b.app.waitForEvent('window', { predicate: (window) => window !== b.page });
     await a.page.locator('#chat-call').click();
     const popup = await popupEvent;
     await popup.locator('#caller-name').getByText('Ana Lima', { exact: true }).waitFor();
+    assert.equal(alertFailure.attempts, 2);
+    assert.equal(b.app.windows().filter((window) => window !== b.page).length, 1);
+    alertFailure = undefined;
     assert.equal(await popup.locator('#caller-handle').innerText(), '@analima');
     await b.page.evaluate(() => locale.select('fr-FR'));
     await popup.getByRole('button', { name: 'Accepter', exact: true }).waitFor();
@@ -494,11 +542,13 @@ async function run() {
     await screenshot(popup, 'chamada-recebida');
     await popup.emulateMedia({ reducedMotion: 'no-preference' });
     const directPopupExit = await observeCallExit(popup, '#alert');
-    const directEntry = await observeCallTransition(b.page);
+    await b.page.emulateMedia({ reducedMotion: 'reduce' });
+    const { call: incomingDirect } = await api('conversations/' + directId, { token: bia.token });
     await popup.locator('#accept').click();
     await directPopupExit.started;
-    assertCallEntry(await directEntry.state, 'Ana Lima', 'call-panel-in');
-    await participants(2, a.page, b.page);
+    await directConnection(incomingDirect.id, a.page, b.page);
+    assert.equal(await b.page.locator('#chat-name').textContent(), 'Ana Lima');
+    await b.page.emulateMedia({ reducedMotion: 'no-preference' });
     await Promise.all([sound(a.page, 'connect'), sound(b.page, 'connect'), soundStopped(a.page, 'ring'), soundStopped(b.page, 'ring')]);
     assert.equal(await scroll.evaluate((history) => history.scrollTop), readingPosition);
     await screenshot(a.page, 'chamada-p2p-ativa');
@@ -532,6 +582,12 @@ async function run() {
     await a.page.waitForFunction(() => room.localParticipant.isMicrophoneEnabled &&
       !document.getElementById('toggle-call-silence').disabled &&
       [...audioElements.values()].some(({ source }) => source === 'microphone'));
+    await Promise.all([a.page, b.page].map((page) => page.waitForFunction(async () => {
+      const audio = [...audioElements.values()].find(({ source }) => source === 'microphone');
+      if (!audio || audio.media.paused || audio.media.volume === 0) return false;
+      const stats = await audio.track.getRTCStatsReport();
+      return stats && [...stats.values()].some(({ type, packetsReceived }) => type === 'inbound-rtp' && packetsReceived > 0);
+    }, undefined, { polling: 200 })));
     if (process.env.CALLMONT_QA_WINDOW_AUDIO !== '1') {
       await waitForNoiseSuppression(a.page, true);
       const microphoneSid = await a.page.evaluate(() => room.localParticipant.getTrackPublication('microphone').trackSid);
@@ -885,6 +941,67 @@ async function run() {
     await c.page.locator('#leave-room').click();
     await c.page.locator('#voice-controls').waitFor({ state: 'hidden' });
     assert.equal(await c.page.evaluate(() => window.qaCallSounds.size), 0);
+
+    // A troca de conversa durante a consulta do aceite deve manter o ingresso na chamada individual.
+    await b.page.emulateMedia({ reducedMotion: 'reduce' });
+    await openChat(a.page, 'Bia Souza');
+    await openChat(b.page, 'Amigos da noite');
+    await a.page.locator('#chat-call').click();
+    await b.page.locator('#chat-ring-name').getByText('Ana Lima', { exact: true }).waitFor();
+    const race = holdConversation(directId);
+    await b.page.locator('#chat-ring-accept').click();
+    let acceptedDirect;
+    try {
+      await waitForConversation(race);
+      acceptedDirect = (await api('conversations/' + directId, { token: bia.token })).call;
+      assert.equal(acceptedDirect.state, 'active');
+      await openChat(b.page, 'Ana Lima');
+      await openChat(b.page, 'Amigos da noite');
+    } finally {
+      race.release.resolve(false);
+    }
+    await directConnection(acceptedDirect.id, a.page, b.page);
+    assert.equal(await b.page.locator('#chat-name').textContent(), 'Ana Lima');
+    await a.page.locator('#leave-room').click();
+    await b.page.locator('#in-call').waitFor({ state: 'hidden', timeout: 18000 });
+
+    // Se o carregamento falhar após o aceite, ainda é possível entrar na mesma chamada ativa.
+    await openChat(b.page, 'Amigos da noite');
+    await a.page.getByRole('button', { name: 'Ligar', exact: true }).click();
+    await b.page.locator('#chat-ring-accept').waitFor();
+    const failure = holdConversation(directId);
+    await b.page.locator('#chat-ring-accept').click();
+    try {
+      await waitForConversation(failure);
+    } finally {
+      failure.release.resolve(true);
+    }
+    await b.page.locator('#chats-error').getByText('Indisponibilidade simulada.').waitFor();
+    const { call: retryDirect } = await api('conversations/' + directId, { token: bia.token });
+    assert.equal(retryDirect.state, 'active');
+    await openChat(b.page, 'Ana Lima');
+    await b.page.getByRole('button', { name: 'Entrar na chamada', exact: true }).click();
+    await directConnection(retryDirect.id, a.page, b.page);
+    await a.page.locator('#leave-room').click();
+    await b.page.locator('#in-call').waitFor({ state: 'hidden', timeout: 18000 });
+
+    const expiryPopup = b.app.waitForEvent('window', { predicate: (window) => window !== b.page });
+    await a.page.getByRole('button', { name: 'Ligar', exact: true }).click();
+    const expiring = await expiryPopup;
+    await expiring.locator('#caller-name').getByText('Ana Lima', { exact: true }).waitFor();
+    const { call: expiringDirect } = await api('conversations/' + directId, { token: bia.token });
+    const popupClosed = expiring.waitForEvent('close');
+    const db = new DatabaseSync(database);
+    try {
+      db.prepare('UPDATE conversation_calls SET expires_at = 0 WHERE id = ?').run(expiringDirect.id);
+    } finally {
+      db.close();
+    }
+    await popupClosed;
+    await b.page.locator('#chat-ring').waitFor({ state: 'hidden' });
+    await b.page.locator('#chat-messages').getByText('Chamada perdida', { exact: true }).waitFor();
+    await soundStopped(b.page, 'ring');
+    assert.equal(b.app.windows().filter((window) => window !== b.page).length, 0);
     console.log('Três sessões Electron validadas: chat em tempo real, reenvio, chamada individual, grupo persistente, nova chamada e acesso bloqueado a terceiros.');
   } finally {
     await Promise.allSettled([...windows].map((app) => app.close()));
