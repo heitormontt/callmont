@@ -106,6 +106,7 @@ function createCallAlert({ mainWindow, accounts }) {
     if (action === 'accept') {
       if (window.isMinimized()) window.restore();
       window.show();
+      window.focus();
     }
     window.webContents.send('rooms:alert-answer', { ...incoming, action });
   });

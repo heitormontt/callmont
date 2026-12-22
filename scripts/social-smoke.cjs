@@ -166,6 +166,40 @@ async function verifyHelpMotion(page) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 }
 
+async function verifyWindowChrome({ app, page }, scale, screenshot) {
+  if (process.platform !== 'win32') return;
+  const native = await app.browserWindow(page);
+  await page.waitForFunction(() => navigator.windowControlsOverlay?.visible);
+  const read = () => page.evaluate(() => {
+    const overlay = navigator.windowControlsOverlay.getTitlebarAreaRect();
+    const header = document.querySelector('.top');
+    return {
+      scale: devicePixelRatio,
+      captionHeight: overlay.height,
+      captionStart: overlay.right,
+      width: innerWidth,
+      helpEnd: document.querySelector('.help-trigger').getBoundingClientRect().right,
+      drag: getComputedStyle(header).getPropertyValue('-webkit-app-region'),
+      interactive: getComputedStyle(document.querySelector('.help-trigger')).getPropertyValue('-webkit-app-region'),
+    };
+  });
+  const layout = await read();
+  assert.equal(layout.scale, scale);
+  assert(layout.captionHeight > 0 && layout.captionStart < layout.width);
+  assert(layout.helpEnd <= layout.captionStart);
+  assert.equal(layout.drag, 'drag');
+  assert.equal(layout.interactive, 'no-drag');
+  await native.evaluate((window) => window.maximize());
+  assert(await native.evaluate((window) => window.isMaximized()));
+  await native.evaluate((window) => window.unmaximize());
+  assert.equal(await native.evaluate((window) => window.isMaximized()), false);
+  await native.evaluate((window) => window.minimize());
+  assert(await native.evaluate((window) => window.isMinimized()));
+  await app.evaluate(({ app }) => app.emit('second-instance'));
+  assert(await native.evaluate((window) => window.isVisible() && !window.isMinimized()));
+  await screenshot(page, 'barra-windows-' + scale);
+}
+
 async function verifySupportEmail({ app, page }, screenshot) {
   await app.evaluate(({ shell, clipboard }) => {
     const openExternal = shell.openExternal;
@@ -263,6 +297,16 @@ async function run() {
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
+    if (process.env.CALLMONT_QA_WINDOW_SCALE === '1') {
+      for (const [index, scale] of [1, 1.25].entries()) {
+        const client = await launch(accounts[index], ['--force-device-scale-factor=' + scale]);
+        await openAccount(client, accounts[index]);
+        await verifyWindowChrome(client, scale, screenshot);
+        await close(client);
+      }
+      console.log('Barra do Windows validada nas escalas de 100% e 125%.');
+      return;
+    }
     let ana = await launch(accounts[0]);
     assert.equal(await ana.page.title(), 'Callmont');
     await ana.page.locator('#auth-enter').waitFor();

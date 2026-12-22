@@ -679,6 +679,66 @@ async function run() {
     }
     const a = await launch(demo[0]);
     const b = await launch(demo[1]);
+    if (process.env.CALLMONT_QA_TRAY === '1') {
+      await openFriend(a.page, 'Bia Souza');
+      await openChat(b.page, 'Ana Lima');
+      const directId = await b.page.locator('#chat-list button[aria-current="true"]').getAttribute('data-chat');
+      const receiver = await b.app.browserWindow(b.page);
+      await b.app.evaluate(({ Tray }) => {
+        const setContextMenu = Tray.prototype.setContextMenu;
+        Tray.prototype.setContextMenu = function (menu) {
+          globalThis.qaMenu = menu;
+          Tray.prototype.setContextMenu = setContextMenu;
+          return setContextMenu.call(this, menu);
+        };
+      });
+      await b.page.evaluate(() => window.callmont.setLocale('pt-BR'));
+      await receiver.evaluate((window) => window.close());
+      assert(await receiver.evaluate((window) => !window.isVisible() && !window.isDestroyed()));
+      for (const [action, name] of [['decline', 'Recusar'], ['accept', 'Aceitar']]) {
+        const popupEvent = b.app.waitForEvent('window', { predicate: (popup) => popup !== b.page });
+        await a.page.locator('#chat-call').click();
+        const popup = await popupEvent;
+        await popup.getByRole('button', { name, exact: true }).click();
+        if (action === 'decline') {
+          await a.page.locator('#chat-messages').getByText('Chamada recusada').waitFor();
+          assert(await receiver.evaluate((window) => !window.isVisible()));
+        }
+      }
+      const direct = (await api('conversations/' + directId, { token: ana.token })).call;
+      await directConnection(direct.id, a.page, b.page);
+      await receiver.evaluate((window) => window.close());
+      assert(await receiver.evaluate((window) => !window.isVisible()));
+      await send(a.page, 'Sincronizado com a janela na bandeja');
+      await b.app.evaluate(() => globalThis.qaMenu.getMenuItemById('open-callmont').click());
+      assert(await receiver.evaluate((window) => window.isVisible()));
+      await chatRow(b.page, 'Sincronizado com a janela na bandeja').waitFor();
+      await directConnection(direct.id, a.page, b.page);
+      await b.page.locator('#leave-room').click();
+      await b.page.waitForFunction(() => !callVoice.leaving());
+      await a.page.locator('#in-call').waitFor({ state: 'hidden' });
+
+      await api('conversations/groups', { method: 'POST', token: ana.token,
+        data: { name: 'Grupo da bandeja', memberIds: [bia.profile.id] } });
+      await openChat(a.page, 'Grupo da bandeja');
+      await openChat(b.page, 'Grupo da bandeja');
+      await a.page.locator('#chat-call').click();
+      await b.page.locator('#chat-ring-accept').click();
+      await participants(2, a.page, b.page);
+      await b.page.waitForFunction(() => callVoice.state()?.connected);
+      const group = (await api('conversations', { token: ana.token })).conversations.find(({ name }) => name === 'Grupo da bandeja');
+      const exited = once(b.app.process(), 'exit');
+      await b.app.evaluate(() => { setTimeout(() => globalThis.qaMenu.getMenuItemById('quit-callmont').click(), 0); });
+      const [code] = await exited;
+      assert.equal(code, 0);
+      windows.delete(b.app);
+      await participants(1, a.page);
+      const remaining = (await api('conversations/' + group.id, { token: ana.token })).call;
+      assert.equal(remaining.id, group.call.id);
+      assert.deepEqual(remaining.participantIds, [ana.profile.id]);
+      console.log('Bandeja validada com dois perfis, aviso, recusa, aceite, sincronização, restauração e saída em grupo.');
+      return;
+    }
     if (process.env.CALLMONT_QA_CHAT_ATTACHMENTS === '1') {
       await openFriend(a.page, 'Bia Souza');
       await openChat(b.page, 'Ana Lima');

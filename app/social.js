@@ -1,5 +1,12 @@
 'use strict';
 
+const windowControls = navigator.windowControlsOverlay;
+if (windowControls) {
+  const updateChrome = () => document.documentElement.classList.toggle('window-controls-overlay', windowControls.visible);
+  windowControls.addEventListener('geometrychange', updateChrome);
+  updateChrome();
+}
+
 const $ = (id) => document.getElementById(id);
 const svgNamespace = 'http://www.w3.org/2000/svg';
 const emptyConnections = () => ({ friends: [], received: [], sent: [] });

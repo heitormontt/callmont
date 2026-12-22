@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } = require('electron');
 const { writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -26,10 +26,46 @@ const accounts = createAccountsClient(path.join(app.getPath('userData'), 'accoun
 
 let window;
 let callAlert;
-let roomOpening = false;
+let tray;
+let roomOpening;
 let chatCall;
 let endingChatCall;
 let selectedSource;
+let quitRequested = false;
+let quitting = false;
+
+function restoreWindow() {
+  if (!window || window.isDestroyed()) return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+
+const trayLabels = {
+  'pt-BR': ['Abrir Callmont', 'Sair do Callmont'],
+  'pt-PT': ['Abrir Callmont', 'Sair do Callmont'],
+  'en-US': ['Open Callmont', 'Quit Callmont'],
+  'es-ES': ['Abrir Callmont', 'Salir de Callmont'],
+  'fr-FR': ['Ouvrir Callmont', 'Quitter Callmont'],
+  'de-DE': ['Callmont öffnen', 'Callmont beenden'],
+};
+
+function updateTray(language = 'pt-BR') {
+  if (!tray) return;
+  const [open, quit] = trayLabels[language] || trayLabels['pt-BR'];
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { id: 'open-callmont', label: open, click: restoreWindow },
+    { id: 'quit-callmont', label: quit, click: () => app.quit() },
+  ]));
+}
+
+function createTray() {
+  const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'app', 'icon.png')).resize({ width: 32, height: 32 });
+  tray = new Tray(icon);
+  tray.setToolTip('Callmont');
+  tray.on('click', restoreWindow);
+  updateTray();
+}
 
 function handle(channel, callback) {
   ipcMain.handle(channel, async (event, data) => {
@@ -70,9 +106,13 @@ function leaveChatCall(access) {
   return active.result;
 }
 
-async function openChatCall({ id, callId }) {
-  if (roomOpening || chatCall) throw new Error('Já existe uma chamada sendo aberta.');
-  roomOpening = true;
+function openChatCall({ id, callId }) {
+  if (quitRequested || quitting || roomOpening || chatCall) throw new Error('Já existe uma chamada sendo aberta.');
+  roomOpening = joinChatCall(id, callId).finally(() => { roomOpening = undefined; });
+  return roomOpening;
+}
+
+async function joinChatCall(id, callId) {
   const source = window;
   let active;
   try {
@@ -84,14 +124,14 @@ async function openChatCall({ id, callId }) {
     const address = new URL(connection.url);
     if (!(address.protocol === 'wss:' || (address.protocol === 'ws:' && ['localhost', '127.0.0.1', '[::1]'].includes(address.hostname))) ||
       address.username || address.password || typeof connection.token !== 'string') throw new Error('O serviço retornou uma chamada inválida.');
-    if (window !== source || !window || window.webContents.getURL().split('#', 1)[0] !== socialUrl) {
+    if (quitRequested || window !== source || !window || window.webContents.getURL().split('#', 1)[0] !== socialUrl) {
       throw new Error('A conversa foi fechada antes de conectar.');
     }
     return { ...connection, lease };
   } catch (error) {
     if (active) await leaveChatCall(active.access)?.catch(() => {});
     throw error;
-  } finally { roomOpening = false; }
+  }
 }
 
 async function startChatPresence(access) {
@@ -126,7 +166,10 @@ function setupHandlers() {
     return true;
   });
   callAlert = createCallAlert({ mainWindow: () => window, accounts });
-  handle('locale:set', (language) => callAlert.setLocale(language));
+  handle('locale:set', (language) => {
+    callAlert.setLocale(language);
+    updateTray(language);
+  });
   handle('rooms:alert', (incoming) => callAlert.show(incoming));
   handle('rooms:dismiss-alert', (callId) => callAlert.dismissCall(callId));
   handle('rooms:open-chat', openChatCall);
@@ -167,6 +210,10 @@ function createWindow() {
     width: 1180, height: 790, minWidth: 760, minHeight: 570, show: false,
     backgroundColor: '#0e131c', autoHideMenuBar: true, title: 'Callmont',
     icon: path.join(__dirname, '..', 'app', 'icon.png'),
+    ...(process.platform === 'win32' ? {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#080d15', symbolColor: '#a6b5ca', height: 66 },
+    } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true,
       sandbox: true, nodeIntegration: false, backgroundThrottling: false,
@@ -177,6 +224,15 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.once('ready-to-show', () => window.show());
+  window.on('close', (event) => {
+    if (!tray || quitting) return;
+    event.preventDefault();
+    window.hide();
+  });
+  window.on('session-end', () => {
+    quitting = true;
+    void leaveChatCall()?.catch(() => {});
+  });
   window.on('closed', () => { window = undefined; callAlert?.close(); void leaveChatCall()?.catch(() => {}); });
   void window.loadFile(socialFile);
 }
@@ -185,10 +241,7 @@ const isolatedInstance = !app.isPackaged && process.env.TELEMONT_TEST_MULTI === 
 if (!isolatedInstance && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (window?.isMinimized()) window.restore();
-    window?.focus();
-  });
+  app.on('second-instance', restoreWindow);
   app.whenReady().then(() => {
     const allowed = (contents, permission) => contents === window?.webContents &&
       ['media', 'display-capture', 'speaker-selection', 'fullscreen', 'local-network',
@@ -218,8 +271,30 @@ if (!isolatedInstance && !app.requestSingleInstanceLock()) {
       }
     });
     setupHandlers();
+    if (process.platform === 'win32') createTray();
     createWindow();
   });
 }
 
 app.on('window-all-closed', () => app.quit());
+app.on('before-quit', (event) => {
+  if (quitting) return;
+  if (!quitRequested && !roomOpening && !chatCall && !endingChatCall) {
+    quitting = true;
+    return;
+  }
+  event.preventDefault();
+  if (quitRequested) return;
+  quitRequested = true;
+  callAlert?.close();
+  void (async () => {
+    await roomOpening?.catch(() => {});
+    await leaveChatCall();
+  })().catch((error) => {
+    console.error('Callmont ao sair:', error.message);
+  }).finally(() => {
+    quitting = true;
+    app.quit();
+  });
+});
+app.on('will-quit', () => tray?.destroy());
