@@ -167,7 +167,7 @@ Pressione a nova combinação ou Esc para cancelar.|Prima a nova combinação ou
 Salvando…|A guardar…|Saving…|Guardando…|Enregistrement…|Wird gespeichert…
 Use de 3 a 24 letras sem acento, números ou _ no @.|Utilize 3 a 24 letras sem acentos, números ou _ no @.|Use 3 to 24 letters without accents, numbers, or _ in your username.|Usa entre 3 y 24 letras sin tilde, números o _ en tu @.|Utilisez 3 à 24 lettres sans accent, chiffres ou _ dans votre identifiant.|Verwende im Benutzernamen 3 bis 24 Buchstaben ohne Akzent, Zahlen oder _.
 Aceitar chamada|=|Accept call|Aceptar llamada|Accepter l’appel|Anruf annehmen
-Adicione amigos para convidá-los ao grupo.|Adicione amigos para os convidar para o grupo.|Add friends to invite them to the group.|Añade amigos para poder invitarlos al grupo.|Ajoutez des amis pour les inviter dans le groupe.|Füge Freunde hinzu, um sie in die Gruppe einzuladen.
+Adicione amigos para incluí-los no grupo.|Adicione amigos para os incluir no grupo.|Add friends to include them in the group.|Añade amigos para incluirlos en el grupo.|Ajoutez des amis pour les ajouter au groupe.|Füge Freunde hinzu, um sie der Gruppe hinzuzufügen.
 Admin|=|Admin|Admin|Admin|Admin
 Admin do grupo para @{handle}|=|Group admin for @{handle}|Admin del grupo para @{handle}|Admin du groupe pour @{handle}|Gruppenadmin für @{handle}
 Agora não|=|Not now|Ahora no|Pas maintenant|Jetzt nicht

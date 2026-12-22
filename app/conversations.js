@@ -820,7 +820,7 @@ const chats = (() => {
     $('group-members').replaceChildren(...[...candidates.values()].map((person) => groupMemberRow(person, group, canEditMembers)));
     if (!candidates.size) {
       const empty = document.createElement('li');
-      locale.setText(empty, l('Adicione amigos para convidá-los ao grupo.'));
+      locale.setText(empty, l('Adicione amigos para incluí-los no grupo.'));
       $('group-members').append(empty);
     }
     message('group-error');
