@@ -1,0 +1,52 @@
+name: Instalador Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: ID do rascunho que receberá o instalador validado
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Confirmar o destino
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          if ($env:RELEASE_ID -notmatch '^\d+$') { throw 'ID de release inválido.' }
+          $version = node -p "require('./package.json').version"
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/$env:RELEASE_ID" | ConvertFrom-Json
+          if (!$release.draft -or $release.tag_name -ne "v$version" -or $release.target_commitish -ne $env:GITHUB_SHA) {
+            throw 'O rascunho deve apontar para a versão e o commit desta compilação.'
+          }
+          "CALLMONT_TAG=v$version" >> $env:GITHUB_ENV
+          "CALLMONT_SETUP=dist/Callmont-Setup-$version-x64.exe" >> $env:GITHUB_ENV
+      - run: npm ci
+      - run: npm run dist -- --publish never
+      - name: Instalar e abrir o Callmont
+        run: |
+          $install = Join-Path $env:RUNNER_TEMP 'callmont-install'
+          $setup = (Resolve-Path -LiteralPath $env:CALLMONT_SETUP).Path
+          $process = Start-Process -FilePath $setup -ArgumentList @('/S', "/D=$install") -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "O instalador terminou com código $($process.ExitCode)." }
+          node scripts/installed-smoke.cjs (Join-Path $install 'Callmont.exe') (Join-Path $env:RUNNER_TEMP 'callmont-profile')
+      - name: Anexar instalador ao rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload $env:CALLMONT_TAG $env:CALLMONT_SETUP --repo $env:GITHUB_REPOSITORY

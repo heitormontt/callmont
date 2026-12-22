@@ -80,4 +80,6 @@ node node_modules/electron/install.js
 npm run dist -- --publish never
 ```
 
-O instalador aparece em `dist/Callmont-Setup-1.2.0-x64.exe`. A compilação inclui o runtime do Electron e o cliente LiveKit. O executável gerado por este projeto é distribuído sem assinatura Authenticode. Para emitir uma versão assinada, configure o certificado de publicação no Electron Builder e habilite a assinatura da distribuição. As licenças das dependências ficam junto dos componentes correspondentes.
+O instalador aparece em `dist/Callmont-Setup-1.3.0-x64.exe`. A compilação inclui o runtime do Electron e o cliente LiveKit. O executável gerado por este projeto é distribuído sem assinatura Authenticode. Para emitir uma versão assinada, configure o certificado de publicação no Electron Builder e habilite a assinatura da distribuição. As licenças das dependências ficam junto dos componentes correspondentes.
+
+No Windows, fechar a janela mantém o Callmont na bandeja para receber chamadas e sincronizar o chat. Use **Abrir Callmont** para voltar à janela ou **Sair do Callmont** para desconectar e encerrar o aplicativo.
