@@ -212,7 +212,7 @@ function createWindow() {
     icon: path.join(__dirname, '..', 'app', 'icon.png'),
     ...(process.platform === 'win32' ? {
       titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#080d15', symbolColor: '#a6b5ca', height: 66 },
+      titleBarOverlay: { color: '#00000000', symbolColor: '#a6b5ca', height: 50 },
     } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true,
