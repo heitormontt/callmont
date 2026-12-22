@@ -31,11 +31,13 @@ async function request(server, pathname, { method = 'GET', data, token, timeout 
       body: data === undefined ? undefined : JSON.stringify(data),
     });
   } catch {
-    throw new Error('Não foi possível conectar ao serviço de contas. Verifique sua conexão e tente novamente.');
+    throw Object.assign(new Error('Não foi possível conectar ao serviço de contas. Verifique sua conexão e tente novamente.'),
+      { code: 'SERVICE_UNREACHABLE' });
   }
   const result = await response.json().catch(() => null);
   if (!response.ok || !result || typeof result !== 'object') {
-    throw Object.assign(new Error(result?.error || 'O endereço não respondeu como um serviço Callmont.'), { status: response.status });
+    throw Object.assign(new Error(result?.error || 'O endereço não respondeu como um serviço Callmont.'),
+      { status: response.status, code: result?.code });
   }
   return result;
 }

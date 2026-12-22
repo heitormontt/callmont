@@ -72,7 +72,7 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
   const authorName = db.prepare('SELECT name FROM users WHERE id = ?');
   const forUser = db.prepare(`
     SELECT c.*, peer.name AS peer_name, peer.handle AS peer_handle, peer.id AS peer_id, peer.photo AS peer_photo,
-      latest.body AS last_body, latest.created_at AS last_at,
+      latest.body AS last_body, latest.kind AS last_kind, latest.created_at AS last_at,
       (SELECT COUNT(*) FROM conversation_messages msg WHERE msg.conversation_id = c.id
         AND msg.seq > m.last_read AND msg.author_id <> m.user_id) AS unread
     FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id
@@ -231,7 +231,7 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
 
   function requireConversation(id, userId) {
     const conversation = memberConversation.get(id, userId);
-    if (!conversation) fail(404, 'Conversa indisponível.');
+    if (!conversation) fail(404, 'Conversa indisponível.', 'CONVERSATION_NOT_FOUND');
     return conversation;
   }
 
@@ -275,7 +275,7 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
       if (known === version(userId)) {
         await waitForChange(userId, response);
         if (response.destroyed) return {};
-        if (!sessionActive()) fail(401, 'Sua sessão expirou. Entre novamente.');
+        if (!sessionActive()) fail(401, 'Sua sessão expirou. Entre novamente.', 'SESSION_EXPIRED');
         if (known === version(userId)) return { version: known };
       }
       return {
@@ -284,7 +284,7 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
           id: row.id, kind: row.kind, name: row.name || row.peer_name,
           photo: photoData(row.photo),
           peer: row.peer_id ? publicProfile({ id: row.peer_id, name: row.peer_name, handle: row.peer_handle, photo: row.peer_photo }) : null,
-          lastText: row.last_body, lastAt: row.last_at, unread: row.unread, call: calls.state(row.id),
+          lastText: row.last_body, lastKind: row.last_kind, lastAt: row.last_at, unread: row.unread, call: calls.state(row.id),
         })),
       };
     }

@@ -39,7 +39,7 @@ test('accounts, avatars, sessions and reciprocal friendships persist in SQLite',
 
   try {
     service = await start(database);
-    await send('connections', { expected: 401 });
+    assert.equal((await send('connections', { expected: 401 })).code, 'SESSION_EXPIRED');
     const ana = await send('accounts', { method: 'POST', body: author });
     const bia = await send('accounts', { method: 'POST', body: guest });
     assert.equal(ana.profile.photo, photo);
@@ -130,14 +130,15 @@ test('accounts, avatars, sessions and reciprocal friendships persist in SQLite',
     const incoming = await send(path + '/calls', dial);
     await send(path + '/calls', { method: 'POST', token: bia.token, body: { action: 'decline', callId: incoming.call.id } });
     assert.equal((await send(path, { token: ana.token })).messages.at(-1).text, 'Chamada recusada');
+    assert.equal((await send('conversations', { token: ana.token })).conversations.find((entry) => entry.id === chat).lastKind, 'call');
     const active = await send(group + '/calls', dial);
     await send(group + '/calls', { method: 'POST', token: outsider.token, body: { action: 'join', callId: active.call.id }, expected: 404 });
 
     const changeIdentity = (handle, expected = 200) => send('profile/identity', {
       method: 'PATCH', token: ana.token, body: { name: 'Ana Atualizada', handle }, expected,
     });
-    await changeIdentity('@bia.souza', 400);
-    await changeIdentity('@BIASOUZA', 409);
+    assert.equal((await changeIdentity('@bia.souza', 400)).code, 'INVALID_HANDLE');
+    assert.equal((await changeIdentity('@BIASOUZA', 409)).code, 'HANDLE_TAKEN');
     assert.equal((await send('profile', { token: ana.token })).name, author.name);
     const updated = await changeIdentity('@Ana_Atualizada');
     assert.deepEqual([updated.id, updated.handle, updated.photo], [ana.profile.id, 'ana_atualizada', photo]);

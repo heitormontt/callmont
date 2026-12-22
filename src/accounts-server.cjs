@@ -18,8 +18,8 @@ const dummySalt = randomBytes(16);
 const dummyHash = randomBytes(64);
 const digestToken = (token) => createHash('sha256').update(token).digest('hex');
 
-function fail(status, message) {
-  throw Object.assign(new Error(message), { status });
+function fail(status, message, code) {
+  throw Object.assign(new Error(message), { status, code });
 }
 
 function getName(value) {
@@ -32,7 +32,7 @@ function getName(value) {
 
 function getHandle(value) {
   const handle = typeof value === 'string' ? value.trim().replace(/^@/, '').toLowerCase() : '';
-  if (!handlePattern.test(handle)) fail(400, 'Use de 3 a 24 letras sem acento, números ou _ no @.');
+  if (!handlePattern.test(handle)) fail(400, 'Use de 3 a 24 letras sem acento, números ou _ no @.', 'INVALID_HANDLE');
   return handle;
 }
 
@@ -200,8 +200,8 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
       const hash = await hashPassword(password, salt);
       db.exec('BEGIN IMMEDIATE');
       try {
-        if (userByHandle.get(handle)) fail(409, 'Esse @ já está em uso.');
-        if (userByEmail.get(email)) fail(409, 'Já existe uma conta com esse e-mail.');
+        if (userByHandle.get(handle)) fail(409, 'Esse @ já está em uso.', 'HANDLE_TAKEN');
+        if (userByEmail.get(email)) fail(409, 'Já existe uma conta com esse e-mail.', 'EMAIL_TAKEN');
         const id = randomUUID();
         createUser.run(id, name, handle, email, salt, hash, photo);
         const session = signIn({ id, name, handle, photo });
@@ -218,7 +218,7 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
       const password = getPassword(body.password, 1);
       const user = userByEmail.get(email);
       const match = timingSafeEqual(await hashPassword(password, user?.salt || dummySalt), user?.password_hash || dummyHash);
-      if (!user || !match) fail(401, 'E-mail ou senha incorretos.');
+      if (!user || !match) fail(401, 'E-mail ou senha incorretos.', 'INVALID_CREDENTIALS');
       return signIn(user);
     }
 
@@ -227,7 +227,7 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
     const tokenHash = token && digestToken(token);
     const user = tokenHash && userForSession.get(tokenHash, Date.now());
     checkRate(request, false, user?.id);
-    if (!user) fail(401, 'Sua sessão expirou. Entre novamente.');
+    if (!user) fail(401, 'Sua sessão expirou. Entre novamente.', 'SESSION_EXPIRED');
     if (method === 'DELETE' && pathname === '/v1/session') {
       revokeSession.run(tokenHash);
       return {};
@@ -242,14 +242,14 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
         const handle = changeHandle ? getHandle(body.handle) : latest.handle;
         const photo = body.photo === undefined ? latest.photo : getPhoto(body.photo);
         const updated = updateUser.get(name, handle, photo, user.id, handle, user.id);
-        if (!updated) fail(409, 'Esse @ já está em uso.');
+        if (!updated) fail(409, 'Esse @ já está em uso.', 'HANDLE_TAKEN');
         conversations.notifyProfileChange(user.id);
         return publicProfile(updated);
       }
     }
     if (method === 'GET' && pathname === '/v1/people') {
       const found = userByHandle.get(getHandle(searchParams.get('handle')));
-      if (!found) fail(404, 'Nenhuma conta com esse @ foi encontrada.');
+      if (!found) fail(404, 'Nenhuma conta com esse @ foi encontrada.', 'HANDLE_NOT_FOUND');
       if (found.id === user.id) fail(400, 'Esse é o seu próprio @.');
       const connection = relationship.get(...[user.id, found.id].sort());
       let status = connection?.status || 'none';
@@ -300,7 +300,10 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
     } catch (error) {
       status = error.status || 500;
       if (!error.status) console.error('Callmont Accounts:', error.message);
-      data = { error: error.status ? error.message : 'O serviço de contas está indisponível.' };
+      data = {
+        error: error.status ? error.message : 'O serviço de contas está indisponível.',
+        code: error.status ? error.code : 'SERVICE_UNAVAILABLE',
+      };
     }
     if (response.destroyed) return;
     response.writeHead(status, {

@@ -121,7 +121,7 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
       }
       if (!current || current.id !== callId) {
         if (action === 'leave') return {};
-        fail(409, 'Esta chamada já terminou.');
+        fail(409, 'Esta chamada já terminou.', 'CALL_ENDED');
       }
       const caller = current.caller_id === user.id;
       if (action === 'accept' || action === 'decline' || action === 'cancel') {
