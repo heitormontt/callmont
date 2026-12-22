@@ -348,6 +348,11 @@ Use o endereço HTTPS do serviço de contas. HTTP só está disponível neste co
 Você não pode adicionar seu próprio perfil.|Não pode adicionar o seu próprio perfil.|You can’t add your own profile.|No puedes añadir tu propio perfil.|Vous ne pouvez pas ajouter votre propre profil.|Du kannst dein eigenes Profil nicht hinzufügen.
 Você só pode adicionar amigos ao grupo.|Só pode adicionar amigos ao grupo.|You can only add friends to the group.|Solo puedes añadir amigos al grupo.|Vous pouvez uniquement ajouter des amis au groupe.|Du kannst nur Freunde zur Gruppe hinzufügen.
 Problema no Callmont|=|Problem with Callmont|Problema con Callmont|Problème dans Callmont|Problem mit Callmont
+Editar transmissão|=|Edit screen share|Editar transmisión|Modifier le partage|Bildschirmfreigabe bearbeiten
+Aplicar alterações|=|Apply changes|Aplicar cambios|Appliquer les modifications|Änderungen anwenden
+Aplicando alterações…|A aplicar alterações…|Applying changes…|Aplicando cambios…|Application des modifications…|Änderungen werden angewendet…
+Iniciando transmissão…|A iniciar transmissão…|Starting screen share…|Iniciando transmisión…|Lancement du partage…|Bildschirmfreigabe wird gestartet…
+Não foi possível atualizar a transmissão. A fonte anterior continua ativa.|Não foi possível atualizar a transmissão. A fonte anterior continua ativa.|Couldn’t update the screen share. The previous source is still live.|No se pudo actualizar la transmisión. La fuente anterior sigue activa.|Impossible de modifier le partage. La source précédente reste active.|Die Freigabe konnte nicht aktualisiert werden. Die bisherige Quelle bleibt aktiv.
 Copiar endereço de e-mail|=|Copy email address|Copiar dirección de correo|Copier l’adresse e-mail|E-Mail-Adresse kopieren
 Endereço de e-mail copiado.|=|Email address copied.|Dirección de correo copiada.|Adresse e-mail copiée.|E-Mail-Adresse kopiert.
 Não foi possível copiar. Selecione o endereço acima.|Não foi possível copiar. Selecione o endereço acima.|Couldn’t copy. Select the address above.|No se pudo copiar. Selecciona la dirección de arriba.|Impossible de copier. Sélectionnez l’adresse ci-dessus.|Kopieren fehlgeschlagen. Wähle die Adresse oben aus.

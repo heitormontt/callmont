@@ -1,6 +1,6 @@
 'use strict';
 
-let AudioPresets, Room, RoomEvent, Track, VideoPreset, VideoQuality, supportsH265;
+let AudioPresets, LocalAudioTrack, Room, RoomEvent, Track, VideoPreset, VideoQuality, supportsH265;
 let voiceSdk;
 
 function loadVoiceSdk() {
@@ -16,7 +16,7 @@ function loadVoiceSdk() {
     script.addEventListener('error', fail, { once: true });
     script.addEventListener('load', () => {
       if (!window.LivekitClient?.Room) { fail(); return; }
-      ({ AudioPresets, Room, RoomEvent, Track, VideoPreset, VideoQuality, supportsH265 } = window.LivekitClient);
+      ({ AudioPresets, LocalAudioTrack, Room, RoomEvent, Track, VideoPreset, VideoQuality, supportsH265 } = window.LivekitClient);
       resolve();
     }, { once: true });
     document.head.append(script);
@@ -52,12 +52,13 @@ let room;
 let selectedSource;
 let share;
 let busyShare = false;
+let capturePickerRequest = 0;
 let toastTimer;
 let stageTrack;
 let stageIdentity;
 let videoSample;
 let remoteScreens = [];
-const announcedScreens = new WeakSet();
+const announcedScreens = new Set();
 let avatarRows = new Map();
 let callSilence;
 let microphoneMuted = false;
@@ -340,8 +341,8 @@ function updateScreenSubscriptions() {
       publication.setVideoQuality(VideoQuality.HIGH);
       publication.setVideoFPS(60);
       if (voiceContext?.connected && publication.track &&
-          video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !announcedScreens.has(publication)) {
-        announcedScreens.add(publication);
+          video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !announcedScreens.has(participant.identity)) {
+        announcedScreens.add(participant.identity);
         if (!callSilence && !outputMuted) callSounds.screenShare();
       }
     }
@@ -370,6 +371,9 @@ function renderStage() {
     return publication && !publication.isMuted ? [{ participant, publication }] : [];
   });
   remoteScreens = screens.filter(({ participant }) => participant !== room?.localParticipant);
+  for (const identity of announcedScreens) {
+    if (!remoteScreens.some(({ participant }) => participant.identity === identity)) announcedScreens.delete(identity);
+  }
   const selected = screens.find(({ participant }) => participant.identity === stageIdentity) || screens[0];
   stageIdentity = selected?.participant.identity;
   const picker = voiceElement('stream-picker');
@@ -585,7 +589,7 @@ const hangupButtons = [voiceElement('leave-room'), voiceElement('leave-voice')];
 
 function renderVoiceWorkspace() {
   renderAudioControls();
-  voiceElement('share-screen').disabled = connectingToRoom || Boolean(leavingRoom) || busyShare;
+  updateShareButton();
   for (const button of hangupButtons) button.disabled = connectingToRoom || Boolean(leavingRoom);
   chats.voiceChanged();
 }
@@ -1001,7 +1005,7 @@ const voiceSettings = (() => {
       if (test !== current) return;
 
       // Windows system-audio capture would send the local test playback to the call.
-      const monitoring = !share?.getAudioTracks().length || selectedSource?.audioMode !== 'system';
+      const monitoring = !share?.capturesSystemAudio;
       if (monitoring) {
         try {
           await playback.setSinkId(requestedSink || outputSink);
@@ -1095,17 +1099,29 @@ function chooseSource(source, button) {
 }
 
 async function openCapture() {
-  if (!room || busyShare) return;
+  const instance = room;
+  const dialog = voiceElement('capture');
+  if (!instance || busyShare || dialog.open) return;
+  const request = ++capturePickerRequest;
+  const current = share;
+  locale.setText(voiceElement('capture-title'), l(current ? 'Editar transmissão' : 'Compartilhar tela'));
+  locale.setText(voiceElement('start-capture'), l(current ? 'Aplicar alterações' : 'Iniciar transmissão'));
+  if (current) {
+    voiceElement('resolution').value = String(current.height);
+    voiceElement('profile').value = current.priority;
+    voiceElement('share-audio').checked = Boolean(current.media.getAudioTracks().length);
+  }
   selectedSource = undefined;
   voiceElement('start-capture').disabled = true;
   voiceElement('share-audio').disabled = true;
   locale.setText(voiceElement('share-audio-note'), l('Escolha uma fonte para ver as opções de áudio.'));
   voiceMessage('capture-error', '');
   voiceElement('sources').replaceChildren(element('p', l('Procurando telas e janelas…')));
-  voiceElement('capture').showModal();
+  dialog.showModal();
+  const isCurrent = () => request === capturePickerRequest && dialog.open && room === instance && share === current;
   try {
     const sources = await api.sources();
-    if (!voiceElement('capture').open) return;
+    if (!isCurrent()) return;
     const choices = sources.map((source) => {
       const item = element('button', undefined, 'source');
       item.dataset.screen = String(source.screen);
@@ -1126,9 +1142,12 @@ async function openCapture() {
       return item;
     });
     voiceElement('sources').replaceChildren(...choices);
-    if (sources.length) chooseSource(sources[0], choices[0]);
-    else voiceMessage('capture-error', l('Nenhuma tela ou janela de aplicativo está disponível.'));
-  } catch { voiceMessage('capture-error', l('Não foi possível listar as telas do Windows.')); }
+    const index = current ? sources.findIndex(({ id }) => id === current.source.id) : 0;
+    if (!sources.length) voiceMessage('capture-error', l('Nenhuma tela ou janela de aplicativo está disponível.'));
+    else if (index >= 0) chooseSource(sources[index], choices[index]);
+  } catch {
+    if (isCurrent()) voiceMessage('capture-error', l('Não foi possível listar as telas do Windows.'));
+  }
 }
 
 const profiles = {
@@ -1172,24 +1191,30 @@ async function waitForScreenEncoding(track, active) {
 
 function updateShareButton() {
   const button = voiceElement('share-screen');
+  const edit = voiceElement('edit-share');
   button.classList.toggle('danger', Boolean(share));
   button.classList.toggle('primary', !share);
-  button.disabled = busyShare;
+  button.disabled = busyShare || connectingToRoom || Boolean(leavingRoom);
+  edit.hidden = !share;
+  edit.disabled = button.disabled;
   const action = l(share ? 'Parar transmissão' : 'Compartilhar tela');
   const label = element('span', action);
   locale.attr(button, 'aria-label', action);
   button.replaceChildren(voiceIcon(share ? 'stop' : 'screen'), label);
 }
 
+async function discardShareTracks(instance, tracks) {
+  for (const track of tracks) track.stop();
+  if (instance) await Promise.allSettled(tracks.map((track) => instance.localParticipant.unpublishTrack(track, false)));
+}
+
 async function stopShare(instance = room) {
   const current = share;
   share = undefined;
   if (current) {
-    for (const track of current.getTracks()) track.stop();
+    voiceElement('capture').close();
     callSounds.setSystemAudioCapture(false);
-    if (instance) await Promise.allSettled(current.getTracks().map(
-      (track) => instance.localParticipant.unpublishTrack(track, false),
-    ));
+    await discardShareTracks(instance, current.media.getTracks());
   }
   if (room === instance) renderStage();
   updateShareButton();
@@ -1220,90 +1245,138 @@ async function waitForCaptureFrame(track, dialog) {
   }
 }
 
+async function publishScreenVideo(participant, video, height, priority, isCurrent) {
+  // Groups keep spatial layers so viewers can adapt to their own bandwidth.
+  const reportsHevcEncoder = supportsH265();
+  const advertisesHevc = reportsHevcEncoder || RTCRtpReceiver.getCapabilities('video')?.codecs
+    .some(({ mimeType }) => mimeType === 'video/H265');
+  const hevc = priority === 'motion' && voiceContext?.kind === 'direct' && advertisesHevc;
+  try {
+    const publication = await participant.publishTrack(video, screenEncoding(height, priority, video, hevc));
+    // Chromium can negotiate HEVC even when its initial capabilities only listed a decoder.
+    if (hevc && !reportsHevcEncoder) await waitForScreenEncoding(publication.track, isCurrent);
+  } catch (error) {
+    if (!hevc || !isCurrent()) throw error;
+    await participant.unpublishTrack(video, false);
+    if (!isCurrent()) throw error;
+    await participant.publishTrack(video, screenEncoding(height, priority, video));
+  }
+}
+
+function setCaptureBusy(busy) {
+  busyShare = busy;
+  voiceElement('sources').inert = busy;
+  voiceElement('resolution').disabled = busy;
+  voiceElement('profile').disabled = busy;
+  voiceElement('share-audio').disabled = busy || !selectedSource?.audioMode;
+  const apply = voiceElement('start-capture');
+  apply.disabled = busy || !selectedSource;
+  locale.setText(apply, l(share
+    ? busy ? 'Aplicando alterações…' : 'Aplicar alterações'
+    : busy ? 'Iniciando transmissão…' : 'Iniciar transmissão'));
+  updateShareButton();
+}
+
 async function startShare() {
   const instance = room;
   const source = selectedSource;
-  if (!instance || !source || share || busyShare) return;
-  busyShare = true;
-  voiceElement('start-capture').disabled = true;
-  updateShareButton();
+  const dialog = voiceElement('capture');
+  if (!instance || !source || !dialog.open || busyShare) return;
+  const previous = share;
   const height = Number(voiceElement('resolution').value);
   const priority = voiceElement('profile').value;
   const { width } = profiles[height];
   const maxFramerate = priority === 'motion' ? 60 : 30;
   const wantsAudio = Boolean(source.audioMode && voiceElement('share-audio').checked);
   const capturesSystemAudio = wantsAudio && source.audioMode === 'system';
-  let media;
+  const previousAudio = previous?.media.getAudioTracks()[0];
+  const sameSource = previous?.source.id === source.id;
+  if (sameSource && previous.height === height && previous.priority === priority && wantsAudio === Boolean(previousAudio)) {
+    dialog.close();
+    return;
+  }
+  const keepAudio = sameSource && wantsAudio && Boolean(previousAudio);
+  const captureAudio = wantsAudio && !keepAudio;
+  const isCurrent = () => room === instance && share === previous && dialog.open;
+  let restorePreviousAudio;
+  let newTracks = [];
+  setCaptureBusy(true);
+  voiceMessage('capture-error', '');
   try {
-    // Windows loopback captures local playback along with the rest of the system mix.
-    if (capturesSystemAudio) callSounds.setSystemAudioCapture(true);
-    await api.selectSource({ id: source.id, audio: wantsAudio });
-    media = await navigator.mediaDevices.getDisplayMedia({
+    await api.selectSource({ id: source.id, audio: captureAudio });
+    if (!isCurrent()) return;
+    const media = await navigator.mediaDevices.getDisplayMedia({
       video: { width: { ideal: width, max: width }, height: { ideal: height, max: height },
         frameRate: { ideal: maxFramerate, max: maxFramerate } },
-      audio: wantsAudio ? { echoCancellation: false, autoGainControl: false, noiseSuppression: false } : false,
-      systemAudio: capturesSystemAudio ? 'include' : 'exclude',
-      windowAudio: wantsAudio && !source.screen ? 'window' : 'exclude',
+      audio: captureAudio ? { echoCancellation: false, autoGainControl: false, noiseSuppression: false } : false,
+      systemAudio: captureAudio && capturesSystemAudio ? 'include' : 'exclude',
+      windowAudio: captureAudio && !source.screen ? 'window' : 'exclude',
     });
-    if (room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
+    newTracks = media.getTracks();
+    if (!isCurrent()) return;
     const [video] = media.getVideoTracks();
     const [audio] = media.getAudioTracks();
     if (!video) throw new Error('O Windows não retornou vídeo da fonte selecionada.');
-    if (wantsAudio && !audio) throw new Error('O Windows não disponibilizou o áudio desta fonte. Escolha outra fonte ou desmarque a opção de áudio.');
-    await waitForCaptureFrame(video, voiceElement('capture'));
-    if (room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
-    share = media;
+    if (captureAudio && !audio) throw new Error('O Windows não disponibilizou o áudio desta fonte. Escolha outra fonte ou desmarque a opção de áudio.');
+    await waitForCaptureFrame(video, dialog);
+    if (!isCurrent()) return;
     video.contentHint = priority === 'motion' ? 'motion' : 'detail';
-    video.addEventListener('ended', () => { if (share === media) void stopShare(instance); }, { once: true });
+    const participant = instance.localParticipant;
+    // Publish first so capture and negotiation failures leave the current source on air.
+    await publishScreenVideo(participant, video, height, priority, isCurrent);
+    if (!isCurrent()) return;
     if (audio) {
       audio.contentHint = 'music';
-      audio.addEventListener('ended', () => { if (share === media) void stopShare(instance); }, { once: true });
-    }
-    // An individual call can use one hardware encoder. Groups keep separate
-    // spatial layers so each viewer can adapt to their own connection.
-    const reportsHevcEncoder = supportsH265();
-    const advertisesHevc = reportsHevcEncoder || RTCRtpReceiver.getCapabilities('video')?.codecs
-      .some(({ mimeType }) => mimeType === 'video/H265');
-    const hevc = priority === 'motion' && voiceContext?.kind === 'direct' && advertisesHevc;
-    const active = () => share === media && room === instance && voiceElement('capture').open;
-    try {
-      const publication = await instance.localParticipant.publishTrack(video, screenEncoding(height, priority, video, hevc));
-      // Chromium can negotiate a Windows HEVC encoder even when its initial sender
-      // capabilities only listed a decoder. Check that this path produces frames.
-      if (hevc && !reportsHevcEncoder) await waitForScreenEncoding(publication.track, active);
-    } catch (error) {
-      if (!hevc || !active()) throw error;
-      await instance.localParticipant.unpublishTrack(video, false);
-      if (!active()) throw error;
-      await instance.localParticipant.publishTrack(video, screenEncoding(height, priority, video));
-    }
-    if (!active()) throw new Error('A transmissão foi cancelada.');
-    if (audio) await instance.localParticipant.publishTrack(audio, {
-      source: Track.Source.ScreenShareAudio, audioPreset: AudioPresets.musicHighQualityStereo,
-      forceStereo: true, dtx: false, red: true,
-    });
-    if (share !== media || room !== instance || !voiceElement('capture').open) throw new Error('A transmissão foi cancelada.');
-    stageIdentity = instance.localParticipant.identity;
-    voiceElement('capture').close();
-    renderStage();
-    if (!callSilence && !outputMuted) callSounds.screenShare();
-  } catch (error) {
-    if (media) {
-      if (share === media) await stopShare(instance);
-      else {
-        for (const track of media.getTracks()) track.stop();
-        await Promise.allSettled(media.getTracks().map((track) => instance.localParticipant.unpublishTrack(track, false)));
+      if (capturesSystemAudio) callSounds.setSystemAudioCapture(true);
+      const nextAudio = new LocalAudioTrack(audio, undefined, true);
+      if (previousAudio) await nextAudio.mute();
+      await participant.publishTrack(nextAudio, {
+        source: Track.Source.ScreenShareAudio, audioPreset: AudioPresets.musicHighQualityStereo,
+        forceStereo: true, dtx: false, red: true,
+      });
+      if (!isCurrent()) return;
+      if (previousAudio) {
+        restorePreviousAudio = previousAudio.enabled;
+        previousAudio.enabled = false;
+        await nextAudio.unmute();
       }
     }
-    voiceMessage('capture-error', error.message ? locale.error(error) : l('Não foi possível iniciar a transmissão.'));
+    if (!isCurrent()) return;
+    if (newTracks.some((track) => track.readyState === 'ended')) throw new Error('A fonte de vídeo foi encerrada.');
+    if (keepAudio) media.addTrack(previousAudio);
+    for (const track of newTracks) {
+      track.addEventListener('ended', () => {
+        if (share?.media.getTracks().includes(track)) void stopShare(instance);
+      }, { once: true });
+    }
+    share = { media, source, height, priority, capturesSystemAudio };
+    newTracks = [];
+    const cleanup = discardShareTracks(instance, previous?.media.getTracks().filter((track) => !media.getTracks().includes(track)) ?? []);
+    stageIdentity = participant.identity;
+    dialog.close();
+    renderStage();
+    await cleanup;
+    if (!previous && !callSilence && !outputMuted) callSounds.screenShare();
+  } catch (error) {
+    if (isCurrent()) {
+      const fallback = previous
+        ? 'Não foi possível atualizar a transmissão. A fonte anterior continua ativa.'
+        : 'Não foi possível iniciar a transmissão.';
+      voiceMessage('capture-error', error.message ? locale.error(error) : l(fallback));
+    }
   } finally {
-    if (capturesSystemAudio && !share) callSounds.setSystemAudioCapture(false);
-    busyShare = false;
-    voiceElement('start-capture').disabled = !selectedSource;
-    updateShareButton();
+    const cleanup = discardShareTracks(instance, newTracks);
+    if (restorePreviousAudio !== undefined && share === previous) previousAudio.enabled = restorePreviousAudio;
+    await cleanup;
+    callSounds.setSystemAudioCapture(Boolean(share?.capturesSystemAudio));
+    setCaptureBusy(false);
+    if (!dialog.open && room === instance && document.activeElement === document.body) {
+      voiceElement(share && previous ? 'edit-share' : 'share-screen').focus({ preventScroll: true });
+    }
   }
 }
 
+voiceElement('edit-share').addEventListener('click', () => void openCapture());
 voiceElement('start-capture').addEventListener('click', () => void startShare());
 voiceElement('share-screen').addEventListener('click', () => {
   if (share) void stopShare();

@@ -303,8 +303,14 @@ async function run() {
 
   async function checkNativeWindowAudio(sender, receiver) {
     const title = 'Callmont QA - janela com áudio';
+    const secondWindow = 'Callmont QA - áudio de outro processo';
+    // Keep the test tones out of the call microphones and the receiver's playback loop.
+    for (const { page } of [sender, receiver]) {
+      await page.locator('#toggle-call-silence').click();
+      await page.locator('#toggle-call-silence[aria-pressed="true"]').waitFor();
+    }
     const selected = await startTestTone(receiver.app, title, 520);
-    await startTestTone(sender.app, 'Callmont QA - áudio de outro processo', 1100);
+    await startTestTone(sender.app, secondWindow, 1100);
     const audio = await windowAudioDevice(selected);
     assert.equal(audio?.id, `applicationLoopback:${selected.pid}`);
     await sender.page.locator('#share-screen').click();
@@ -315,6 +321,12 @@ async function run() {
       !document.querySelector('#capture-error').hidden, null, { timeout: 20000 });
     assert.equal(await sender.page.locator('#capture-error').textContent(), '', 'A janela deve ser capturada pelo Windows com áudio.');
     await receiver.page.waitForFunction(() => [...audioElements.values()].some(({ source }) => source === 'screen_share_audio'));
+    await sender.page.locator('#edit-share').click();
+    await sender.page.locator('.source[aria-pressed="true"]').getByText(title).waitFor();
+    await sender.page.locator('#profile').selectOption('detail');
+    await sender.page.locator('#start-capture').click();
+    await sender.page.locator('#capture').waitFor({ state: 'hidden' });
+    assert.equal(await sender.page.evaluate(() => share.media.getVideoTracks()[0].getConstraints().frameRate.max), 30);
     const received = await receiver.page.evaluate(async () => {
       const { track } = [...audioElements.values()].find(({ source }) => source === 'screen_share_audio');
       const context = new AudioContext();
@@ -347,8 +359,15 @@ async function run() {
     assert(received.expected > -65, 'O áudio da janela selecionada deve chegar ao receptor.');
     assert(received.unrelated < -75 && received.expected - received.unrelated > 25,
       'O áudio de outro processo deve ficar de fora.');
+    await sender.page.locator('#edit-share').click();
+    await sender.page.getByRole('button', { name: secondWindow, exact: true }).click();
+    await sender.page.locator('#start-capture').click();
+    await sender.page.locator('#capture').waitFor({ state: 'hidden' });
+    await receiver.page.waitForFunction(() => document.getElementById('screen-video').videoWidth > 0 &&
+      ![...audioElements.values()].some(({ source }) => source === 'screen_share_audio'));
+    assert.equal(await sender.page.evaluate(() => share.source.name), secondWindow);
     await sender.page.locator('#share-screen').click();
-    await receiver.page.waitForFunction(() => ![...audioElements.values()].some(({ source }) => source === 'screen_share_audio'));
+    await receiver.page.locator('#screen-video').waitFor({ state: 'hidden' });
   }
 
   async function compactWindow(client) {
@@ -358,13 +377,30 @@ async function run() {
     return native;
   }
 
-  async function shareTestScreen(page, withAudio = true) {
+  async function waitForTestShare(page) {
+    await page.waitForFunction(() => !document.querySelector('#capture').open ||
+      !document.querySelector('#capture-error').hidden, null, { timeout: 20000 });
+    assert.equal(await page.locator('#capture-error').textContent(), '');
+  }
+
+  async function shareTestScreen({ app, page }, withAudio = true) {
+    await app.evaluate(({ desktopCapturer, nativeImage }) => {
+      const thumbnail = nativeImage.createEmpty();
+      desktopCapturer.getSources = async () => [
+        { id: 'screen:0:0', name: 'Tela de teste', thumbnail },
+        { id: 'window:999:0', name: 'Janela de teste', thumbnail },
+      ];
+    });
     await page.evaluate(() => {
-      navigator.mediaDevices.getDisplayMedia = async ({ audio }) => {
+      navigator.mediaDevices.getDisplayMedia = async ({ audio, video: constraints }) => {
+        if (window.failDisplayCapture) throw new Error('O Windows não retornou vídeo da fonte selecionada.');
+        const fps = constraints.frameRate.max;
+        window.lastDisplayCapture = { audio: Boolean(audio), height: constraints.height.max, fps };
         const canvas = document.createElement('canvas');
-        canvas.width = 1280;
-        canvas.height = 720;
+        canvas.width = fps === 30 ? 960 : 1280;
+        canvas.height = canvas.width * 9 / 16;
         const paint = canvas.getContext('2d');
+        paint.scale(canvas.width / 1280, canvas.height / 720);
         let frame = 0;
         const draw = () => {
           paint.fillStyle = '#102a34';
@@ -385,9 +421,8 @@ async function run() {
         const feed = setInterval(draw, 33);
         const video = stream.getVideoTracks()[0];
         const stop = video.stop.bind(video);
-        let sound;
         if (audio) {
-          sound = new AudioContext();
+          const sound = new AudioContext();
           const output = sound.createMediaStreamDestination();
           const oscillator = sound.createOscillator();
           oscillator.frequency.value = 440;
@@ -396,17 +431,86 @@ async function run() {
           oscillator.connect(volume).connect(output);
           oscillator.start();
           await sound.resume();
-          stream.addTrack(output.stream.getAudioTracks()[0]);
+          const audioTrack = output.stream.getAudioTracks()[0];
+          const stopAudio = audioTrack.stop.bind(audioTrack);
+          audioTrack.stop = () => {
+            if (audioTrack.readyState === 'ended') return;
+            void sound.close();
+            stopAudio();
+          };
+          stream.addTrack(audioTrack);
         }
-        video.stop = () => { clearInterval(feed); if (sound) void sound.close(); stop(); };
+        video.stop = () => {
+          if (video.readyState === 'ended') return;
+          clearInterval(feed);
+          stop();
+        };
         return stream;
       };
     });
     await page.locator('#share-screen').click();
     await page.locator('.source[data-screen="true"]').first().click();
     await page.locator('#share-audio').setChecked(withAudio);
-    await page.locator('#start-capture').click();
-    await page.locator('#capture').waitFor({ state: 'hidden' });
+    await page.locator('#start-capture').press('Enter');
+    await waitForTestShare(page);
+  }
+
+  async function editTestShare(sender, viewer) {
+    const capture = sender.locator('#capture');
+    const edit = sender.getByRole('button', { name: 'Editar transmissão' });
+    const apply = capture.locator('#start-capture');
+    const observed = await viewer.evaluate(() => {
+      const participant = [...room.remoteParticipants.values()].find((entry) => entry.getTrackPublication('screen_share'));
+      window.shareInterruptions = 0;
+      const stage = document.getElementById('screen-video');
+      new MutationObserver((records) => {
+        window.shareInterruptions += records.filter(({ oldValue }) => oldValue === null).length;
+      }).observe(stage, { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
+      return {
+        video: participant.getTrackPublication('screen_share').trackSid,
+        audio: participant.getTrackPublication('screen_share_audio').trackSid,
+      };
+    });
+    await edit.click();
+    await capture.locator('.source[aria-pressed="true"][data-screen="true"]').waitFor();
+    await sender.locator('#resolution').selectOption('720');
+    await sender.locator('#profile').selectOption('detail');
+    await apply.press('Enter');
+    await waitForTestShare(sender);
+    assert.deepEqual(await sender.evaluate(() => window.lastDisplayCapture), { audio: false, height: 720, fps: 30 });
+    await viewer.waitForFunction(({ video, audio }) => [...room.remoteParticipants.values()].some((entry) => {
+      const publication = entry.getTrackPublication('screen_share');
+      const element = document.getElementById('screen-video');
+      return publication?.track && publication.track === stageTrack && publication.trackSid !== video && element.videoWidth > 0 &&
+        entry.getTrackPublication('screen_share_audio')?.trackSid === audio;
+    }), observed);
+    const editedVideo = await viewer.evaluate(() => stageTrack.sid);
+
+    await edit.click();
+    await capture.locator('.source[data-screen="false"]').first().click();
+    await sender.evaluate(() => { window.failDisplayCapture = true; });
+    await apply.press('Enter');
+    await sender.locator('#capture-error').getByText('O Windows não retornou vídeo da fonte selecionada.').waitFor();
+    assert.equal(await viewer.evaluate(() => stageTrack.sid), editedVideo);
+    await capture.getByRole('button', { name: 'Cancelar' }).click();
+    await edit.click();
+    await capture.locator('.source[aria-pressed="true"][data-screen="true"]').waitFor();
+    assert.equal(await sender.locator('#profile').inputValue(), 'detail');
+    await capture.locator('.source[data-screen="false"]').first().click();
+    const windowName = await capture.locator('.source[aria-pressed="true"]').getAttribute('title');
+    const audio = sender.locator('#share-audio');
+    if (await audio.isEnabled()) await audio.uncheck();
+    await sender.locator('#profile').selectOption('motion');
+    await sender.evaluate(() => { window.failDisplayCapture = false; });
+    await apply.press('Enter');
+    await waitForTestShare(sender);
+    await viewer.waitForFunction((sid) => stageTrack && stageTrack.sid !== sid &&
+      document.getElementById('screen-video').videoWidth > 0, editedVideo);
+    await viewer.waitForFunction(() => ![...audioElements.values()].some(({ source }) => source === 'screen_share_audio'));
+    assert.equal(await sender.evaluate(() => share.source.name), windowName);
+    assert.equal(await viewer.evaluate(() => window.shareInterruptions), 0);
+    assert.equal(await viewer.evaluate(() => window.qaCallSounds.get('screen-share').count), 1);
+    await screenshot(sender, 'transmissao-editada');
   }
 
   try {
@@ -843,7 +947,7 @@ async function run() {
       await waitForNoiseSuppression(a.page, true);
     }
     await b.page.locator('#toggle-call-silence').click();
-    await shareTestScreen(a.page);
+    await shareTestScreen(a);
     const cuesBeforeSharing = await microphoneSounds(a.page);
     await mic.click();
     await waitForAnaMicrophone(false);
@@ -913,6 +1017,7 @@ async function run() {
     await c.page.getByRole('button', { name: 'Ver transmissão' }).click();
     await screenEnabled(true);
     assert.equal(await c.page.evaluate(() => window.qaCallSounds.get('screen-share').count), 1);
+    await editTestShare(a.page, c.page);
     const activeCall = (await api('conversations/' + group.id, { token: ana.token })).call.id;
     const groupReturn = await observeCallTransition(c.page, 'call-exit');
     await c.page.locator('#leave-room').click();
@@ -933,7 +1038,7 @@ async function run() {
     await b.page.locator('#settings-nav-audio').click();
     await b.page.locator('#call-sounds-enabled').uncheck();
     await b.page.locator('#nav-chats').click();
-    await shareTestScreen(a.page, false);
+    await shareTestScreen(a, false);
     await sound(a.page, 'screen-share');
     await b.page.waitForFunction(() => {
       const video = document.getElementById('screen-video');
