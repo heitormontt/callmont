@@ -31,13 +31,25 @@ const chats = (() => {
   let watchError = '';
   let sharing = false;
   let viewingVoice = false;
+  let filePicker;
   const dismissedCalls = new Set();
   const endedCalls = new Set();
   const leftGroupCalls = new Set();
   const chatRows = new Map();
   const drafts = new Map();
+  const draftAttachments = new Map();
   const threadCache = new Map();
   const outbox = new Map();
+  const previewTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+  const previews = new WeakMap();
+  const previewObserver = new IntersectionObserver((entries) => {
+    for (const { isIntersecting, target } of entries) {
+      if (!isIntersecting) continue;
+      previewObserver.unobserve(target);
+      const preview = previews.get(target);
+      if (preview) void loadImagePreview(target, preview);
+    }
+  }, { root: $('chat-scroll') });
 
   function problem(error) {
     if (error.code === 'SESSION_EXPIRED') handleError(error, 'chats-error');
@@ -78,8 +90,12 @@ const chats = (() => {
     watchError = '';
     outbox.clear();
     drafts.clear();
+    draftAttachments.clear();
+    filePicker = undefined;
+    previewObserver.disconnect();
     threadCache.clear();
     $('chat-input').value = '';
+    clearComposer();
     showIncomingBanner(false, false);
     showIncomingAlert();
     $('chats-badge').hidden = true;
@@ -253,7 +269,9 @@ const chats = (() => {
     const time = document.createElement('span');
     locale.setText(time, pending ? entry.error ? l('Envio pendente') : l('Enviando…') : () => locale.date(entry.createdAt));
     details.append(time);
-    item.append(body, details);
+    if (entry.text) item.append(body);
+    if (entry.attachment) item.append(attachmentRow(entry, pending));
+    item.append(details);
     if (pending && entry.error) {
       time.className = 'chat-send-error';
       locale.attr(time, 'title', entry.error);
@@ -265,6 +283,124 @@ const chats = (() => {
       details.append(retry);
     }
     return item;
+  }
+
+  function fileSize(size) {
+    if (size < 1024) return locale.number(size) + ' B';
+    const megabytes = size >= 1024 * 1024;
+    return locale.number(size / (megabytes ? 1024 * 1024 : 1024), { maximumFractionDigits: 1 }) +
+      (megabytes ? ' MB' : ' KB');
+  }
+
+  function showImagePreview(image, file) {
+    const url = URL.createObjectURL(file);
+    image.src = url;
+    void image.decode().then(() => {
+      if (!image.isConnected) return;
+      const scroll = $('chat-scroll');
+      const pinned = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 6;
+      image.hidden = false;
+      if (pinned) bottom();
+    }, () => {}).finally(() => URL.revokeObjectURL(url));
+  }
+
+  async function loadImagePreview(card, { id, seq, image, mime }) {
+    if (!card.isConnected || id !== selected) return;
+    const current = session;
+    try {
+      const { bytes } = await account('chatAttachment', { id, seq });
+      if (current === session && id === selected && card.isConnected) {
+        showImagePreview(image, new Blob([bytes], { type: mime }));
+      }
+    } catch (error) {
+      if (error.code === 'SESSION_EXPIRED' && current === session) problem(error);
+    }
+  }
+
+  function attachmentRow(entry, pending) {
+    const { attachment, seq } = entry;
+    const id = selected;
+    const card = document.createElement('div');
+    card.className = 'chat-attachment';
+    if (previewTypes.has(attachment.mime)) {
+      const image = document.createElement('img');
+      image.hidden = true;
+      image.alt = attachment.name;
+      card.append(image);
+      if (pending) showImagePreview(image, attachment.file);
+      else {
+        previews.set(card, { id, seq, image, mime: attachment.mime });
+        previewObserver.observe(card);
+      }
+    }
+    const file = document.createElement('button');
+    file.className = 'button secondary';
+    file.type = 'button';
+    file.disabled = pending;
+    locale.attr(file, 'aria-label', l('Baixar {name}', { name: attachment.name }));
+    const info = document.createElement('span');
+    info.className = 'chat-attachment-info';
+    const name = document.createElement('strong');
+    name.textContent = attachment.name;
+    const size = document.createElement('span');
+    locale.setText(size, () => fileSize(attachment.size));
+    info.append(name, size);
+    file.append(icon('file'), info);
+    if (!pending) file.append(icon('download'));
+    file.addEventListener('click', async () => {
+      const current = session;
+      file.disabled = true;
+      locale.setText(size, l('Baixando…'));
+      try { await window.callmont.saveChatAttachment({ id, seq }); }
+      catch (error) { if (current === session) problem(error); }
+      finally {
+        file.disabled = false;
+        locale.setText(size, () => fileSize(attachment.size));
+      }
+    });
+    card.append(file);
+    return card;
+  }
+
+  function renderDraftAttachment() {
+    const draft = draftAttachments.get(selected);
+    $('chat-draft-attachment').hidden = !draft;
+    $('chat-send').disabled = Boolean(draft && draft.data === undefined);
+    if (!draft) return;
+    $('chat-draft-name').textContent = draft.name;
+    locale.setText($('chat-draft-size'), () => fileSize(draft.size));
+  }
+
+  function clearComposer() {
+    message('chat-attachment-error');
+    $('chat-emoji-picker').hidePopover();
+    renderDraftAttachment();
+  }
+
+  function prepareAttachment(file) {
+    if (!file || !thread) return;
+    if (file.size > 10 * 1024 * 1024) {
+      message('chat-attachment-error', l('O arquivo deve ter até 10 MB.'));
+      return;
+    }
+    const id = selected;
+    const draft = { name: file.name, size: file.size, mime: file.type, file };
+    draftAttachments.set(id, draft);
+    clearComposer();
+    const reader = new FileReader();
+    reader.addEventListener('load', () => {
+      if (draftAttachments.get(id) !== draft) return;
+      draft.data = reader.result.slice(reader.result.indexOf(',') + 1);
+      if (id === selected) renderDraftAttachment();
+    });
+    reader.addEventListener('error', () => {
+      if (draftAttachments.get(id) !== draft) return;
+      draftAttachments.delete(id);
+      if (id !== selected) return;
+      renderDraftAttachment();
+      message('chat-attachment-error', l('Não foi possível ler o arquivo.'));
+    });
+    reader.readAsDataURL(file);
   }
 
   function renderOutbox() {
@@ -403,6 +539,8 @@ const chats = (() => {
     scrollPosition = undefined;
     readThrough = 0;
     $('chat-input').value = '';
+    previewObserver.disconnect();
+    clearComposer();
     setThreadVisible(false);
     updateChatSelection();
     voiceChanged();
@@ -422,6 +560,8 @@ const chats = (() => {
     scrollPosition = undefined;
     readThrough = 0;
     $('chat-input').value = drafts.get(id) || '';
+    previewObserver.disconnect();
+    clearComposer();
     $('chat-older').disabled = false;
     setOpenStatus();
     message('chats-error');
@@ -543,7 +683,10 @@ const chats = (() => {
     renderOutbox();
     if (entry.id === selected) bottom();
     try {
-      const { message: saved } = await account('sendMessage', entry);
+      const { id, clientId, text, attachment } = entry;
+      const { message: saved } = await account('sendMessage', {
+        id, clientId, text, attachment: attachment && { name: attachment.name, data: attachment.data },
+      });
       if (current !== session || !outbox.has(entry.clientId)) return;
       if (saved?.clientId === entry.clientId && saved.authorId === user.id) {
         if (entry.id === selected && thread) {
@@ -1126,14 +1269,55 @@ const chats = (() => {
   window.callmont.onCallAlertAnswer(({ id, callId, action }) => {
     if (incoming?.id === id && incoming.call.id === callId) void answerIncoming(incoming, action);
   });
+  $('chat-attach').addEventListener('click', () => {
+    filePicker = { session, conversation: selected };
+    $('chat-file').click();
+  });
+  $('chat-file').addEventListener('cancel', () => { filePicker = undefined; });
+  $('chat-file').addEventListener('change', ({ currentTarget: input }) => {
+    const [file] = input.files;
+    input.value = '';
+    const owner = filePicker;
+    filePicker = undefined;
+    if (!owner || (owner.session === session && owner.conversation === selected)) prepareAttachment(file);
+  });
+  $('chat-remove-attachment').addEventListener('click', () => {
+    draftAttachments.delete(selected);
+    clearComposer();
+    $('chat-input').focus();
+  });
+  for (const emoji of [
+    '😀', '😊', '😂', '🤣', '😍', '🥰', '😎', '🤔',
+    '😅', '😮', '😭', '😢', '😡', '😴', '🙃', '😉',
+    '👍', '👎', '👏', '🙌', '🙏', '🤝', '💪', '✌️',
+    '❤️', '💙', '🔥', '✨', '🎉', '💯', '✅', '👀',
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button quiet';
+    button.textContent = emoji;
+    button.addEventListener('click', () => {
+      const input = $('chat-input');
+      const start = input.selectionStart;
+      const end = input.selectionEnd;
+      if (input.value.length - (end - start) + emoji.length > input.maxLength) return;
+      input.setRangeText(emoji, start, end, 'end');
+      $('chat-emoji-picker').hidePopover();
+      input.focus();
+    });
+    $('chat-emoji-picker').append(button);
+  }
   $('chat-compose').addEventListener('submit', (event) => {
     event.preventDefault();
     const input = $('chat-input');
     const text = input.value.trim();
-    if (!thread || !text) return;
-    const entry = { id: selected, text, clientId: crypto.randomUUID() };
+    const attachment = draftAttachments.get(selected);
+    if (!thread || (!text && !attachment) || (attachment && attachment.data === undefined)) return;
+    const entry = { id: selected, text, attachment, clientId: crypto.randomUUID() };
     outbox.set(entry.clientId, entry);
     input.value = '';
+    draftAttachments.delete(selected);
+    clearComposer();
     input.focus();
     void send(entry);
   });

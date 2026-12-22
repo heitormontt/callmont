@@ -356,4 +356,16 @@ Não foi possível atualizar a transmissão. A fonte anterior continua ativa.|N�
 Copiar endereço de e-mail|=|Copy email address|Copiar dirección de correo|Copier l’adresse e-mail|E-Mail-Adresse kopieren
 Endereço de e-mail copiado.|=|Email address copied.|Dirección de correo copiada.|Adresse e-mail copiée.|E-Mail-Adresse kopiert.
 Não foi possível copiar. Selecione o endereço acima.|Não foi possível copiar. Selecione o endereço acima.|Couldn’t copy. Select the address above.|No se pudo copiar. Selecciona la dirección de arriba.|Impossible de copier. Sélectionnez l’adresse ci-dessus.|Kopieren fehlgeschlagen. Wähle die Adresse oben aus.
+Anexar arquivo|Anexar ficheiro|Attach file|Adjuntar archivo|Joindre un fichier|Datei anhängen
+Remover anexo|=|Remove attachment|Quitar adjunto|Retirer la pièce jointe|Anhang entfernen
+Inserir emoji|=|Insert emoji|Insertar emoji|Insérer un emoji|Emoji einfügen
+Emojis|=|Emojis|Emojis|Emojis|Emojis
+Baixar {name}|Descarregar {name}|Download {name}|Descargar {name}|Télécharger {name}|{name} herunterladen
+Baixando…|A descarregar…|Downloading…|Descargando…|Téléchargement…|Wird heruntergeladen…
+O arquivo deve ter até 10 MB.|O ficheiro deve ter até 10 MB.|The file must be 10 MB or smaller.|El archivo debe pesar como máximo 10 MB.|Le fichier doit faire 10 Mo maximum.|Die Datei darf höchstens 10 MB groß sein.
+Não foi possível ler o arquivo.|Não foi possível ler o ficheiro.|Couldn’t read the file.|No se pudo leer el archivo.|Impossible de lire le fichier.|Die Datei konnte nicht gelesen werden.
+Não foi possível baixar o arquivo.|Não foi possível descarregar o ficheiro.|Couldn’t download the file.|No se pudo descargar el archivo.|Impossible de télécharger le fichier.|Die Datei konnte nicht heruntergeladen werden.
+Não foi possível salvar o arquivo.|Não foi possível guardar o ficheiro.|Couldn’t save the file.|No se pudo guardar el archivo.|Impossible d’enregistrer le fichier.|Die Datei konnte nicht gespeichert werden.
+Anexo indisponível.|=|Attachment unavailable.|Adjunto no disponible.|Pièce jointe indisponible.|Anhang nicht verfügbar.
+Anexo inválido.|=|Invalid attachment.|Adjunto no válido.|Pièce jointe non valide.|Ungültiger Anhang.
 `;

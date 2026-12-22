@@ -1,4 +1,5 @@
-const { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, session, shell } = require('electron');
+const { writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -111,6 +112,19 @@ async function startChatPresence(access) {
 
 function setupHandlers() {
   handle('accounts:run', ({ operation, data }) => accounts(operation, data));
+  handle('chat:save-attachment', async (data) => {
+    const owner = window;
+    const accountSession = await accounts.session();
+    const { name, bytes } = await accounts('chatAttachment', data, accountSession);
+    if (accountSession !== await accounts.session() || window !== owner) return false;
+    const { canceled, filePath } = await dialog.showSaveDialog(owner, {
+      defaultPath: path.join(app.getPath('downloads'), name),
+    });
+    if (canceled || !filePath || accountSession !== await accounts.session() || window !== owner) return false;
+    try { await writeFile(filePath, bytes); }
+    catch { throw new Error('Não foi possível salvar o arquivo.'); }
+    return true;
+  });
   callAlert = createCallAlert({ mainWindow: () => window, accounts });
   handle('locale:set', (language) => callAlert.setLocale(language));
   handle('rooms:alert', (incoming) => callAlert.show(incoming));

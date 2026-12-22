@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('callmont', {
   setLocale: (language) => call('locale:set', language),
   openSupportEmail: (subject) => call('support:email', subject),
   copySupportEmail: () => call('support:copy-email'),
+  saveChatAttachment: (data) => call('chat:save-attachment', data),
   openChatCall: (data) => call('rooms:open-chat', data),
   showCallAlert: (incoming) => call('rooms:alert', incoming),
   dismissCallAlert: (callId) => call('rooms:dismiss-alert', callId),

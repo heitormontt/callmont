@@ -37,6 +37,10 @@
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
     <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18M10 6.2c.7-.1 1.3-.2 2-.2 6 0 10 6 10 6a17 17 0 0 1-3 3.3m-3.4 2.1c-1.1.4-2.3.6-3.6.6-6 0-10-6-10-6a18 18 0 0 1 4.2-4.2"/></symbol>
     <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 4-4 3 3 4-5 5 6"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="m9 13 6-6a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9a5.5 5.5 0 0 1 8 8l-8 8"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Zm8 0v5h4M9 13h6m-6 4h6"/></symbol>
+    <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14a4.5 4.5 0 0 0 8 0M9 9h.01m6 0h.01"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M11 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5m2-7h8m-3-3 3 3-3 3"/></symbol>
     <symbol id="i-crown" viewBox="0 0 24 24"><path d="m3 7 4 4 5-6 5 6 4-4-2 11H5L3 7Zm2 8h14"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7.5 3.5H4.8c-.9 0-1.6.7-1.6 1.6 0 8.7 7 15.7 15.7 15.7.9 0 1.6-.7 1.6-1.6v-2.7c0-.7-.4-1.3-1.1-1.5l-3.2-1.1c-.6-.2-1.2 0-1.6.4l-1.3 1.4a12.7 12.7 0 0 1-5-5l1.4-1.3c.4-.4.6-1 .4-1.6L9 4.6c-.2-.7-.8-1.1-1.5-1.1Z"/></symbol>
@@ -358,9 +362,27 @@
                       <ol id="chat-outbox" aria-label="Mensagens pendentes"></ol>
                     </div>
                     <form id="chat-compose" class="chat-compose">
+                      <div id="chat-draft-attachment" class="chat-draft-attachment" hidden>
+                        <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg>
+                        <div class="chat-attachment-info"><strong id="chat-draft-name"></strong><span id="chat-draft-size"></span></div>
+                        <button id="chat-remove-attachment" class="button quiet icon-only" type="button" aria-label="Remover anexo" title="Remover anexo">
+                          <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+                        </button>
+                      </div>
+                      <p id="chat-attachment-error" class="message error" role="alert" hidden></p>
                       <label for="chat-input" class="sr-only">Mensagem</label>
-                      <textarea id="chat-input" class="field" rows="2" maxlength="4000" placeholder="Mensagem" required></textarea>
-                      <button id="chat-send" class="button primary" type="submit">Enviar</button>
+                      <textarea id="chat-input" class="field" rows="2" maxlength="4000" placeholder="Mensagem"></textarea>
+                      <div class="chat-compose-actions">
+                        <input id="chat-file" type="file" hidden>
+                        <button id="chat-attach" class="button quiet icon-only" type="button" aria-label="Anexar arquivo" title="Anexar arquivo">
+                          <svg class="icon" aria-hidden="true"><use href="#i-clip"></use></svg>
+                        </button>
+                        <button id="chat-emoji" class="button quiet icon-only" type="button" popovertarget="chat-emoji-picker" aria-label="Inserir emoji" title="Inserir emoji">
+                          <svg class="icon" aria-hidden="true"><use href="#i-smile"></use></svg>
+                        </button>
+                        <div id="chat-emoji-picker" class="chat-emoji-picker" popover="auto" role="group" aria-label="Emojis"></div>
+                        <button id="chat-send" class="button primary" type="submit">Enviar</button>
+                      </div>
                     </form>
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 const { safeStorage } = require('electron');
 const { readFile, writeFile, rename, mkdir } = require('node:fs/promises');
 const { dirname } = require('node:path');
+const { attachmentName, maxAttachmentBytes } = require('./chat-attachments.cjs');
 
 const concurrentOperations = new Set(['connections', 'conversation', 'search', 'readConversation']);
 const sessionOperations = new Set(['register', 'login', 'logout']);
@@ -17,7 +18,23 @@ function serverOrigin(value) {
   return url.origin;
 }
 
-async function request(server, pathname, { method = 'GET', data, token, timeout = 8000 } = {}) {
+async function receiveAttachment(response) {
+  try {
+    const parts = [];
+    let length = 0;
+    for await (const chunk of response.body) {
+      length += chunk.byteLength;
+      if (length > maxAttachmentBytes) throw new RangeError();
+      parts.push(chunk);
+    }
+    const name = attachmentName(decodeURIComponent(response.headers.get('x-callmont-filename') || 'anexo'));
+    return { name, bytes: Buffer.concat(parts, length) };
+  } catch {
+    throw new Error('Não foi possível baixar o arquivo.');
+  }
+}
+
+async function request(server, pathname, { method = 'GET', data, token, timeout = 8000, attachment = false } = {}) {
   let response;
   try {
     response = await fetch(server + pathname, {
@@ -25,7 +42,7 @@ async function request(server, pathname, { method = 'GET', data, token, timeout 
       signal: AbortSignal.timeout(timeout),
       redirect: 'error',
       headers: {
-        Accept: 'application/json',
+        Accept: attachment ? 'application/octet-stream, application/json' : 'application/json',
         ...(data === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
       },
@@ -34,6 +51,10 @@ async function request(server, pathname, { method = 'GET', data, token, timeout 
   } catch {
     throw Object.assign(new Error('Não foi possível conectar ao serviço de contas. Verifique sua conexão e tente novamente.'),
       { code: 'SERVICE_UNREACHABLE' });
+  }
+  if (attachment && response.ok) {
+    if (response.headers.get('content-type') !== 'application/octet-stream') throw new Error('Anexo indisponível.');
+    return receiveAttachment(response);
   }
   const result = await response.json().catch(() => null);
   if (!response.ok || !result || typeof result !== 'object') {
@@ -165,7 +186,15 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         return withSession(conversation + '?' + query);
       }
       case 'sendMessage':
-        return withSession(conversation + '/messages', { method: 'POST', data: { clientId: data.clientId, text: data.text } }, expected);
+        return withSession(conversation + '/messages', {
+          method: 'POST',
+          data: { clientId: data.clientId, text: data.text, attachment: data.attachment },
+          timeout: data.attachment ? 60_000 : undefined,
+        }, expected);
+      case 'chatAttachment':
+        return withSession(conversation + '/attachments/' + encodeURIComponent(data.seq), {
+          attachment: true, timeout: 60_000,
+        }, expected);
       case 'readConversation':
         return withSession(conversation + '/read', { method: 'POST', data: { seq: data.seq } });
       case 'conversationCall':
@@ -188,6 +217,9 @@ function createAccountsClient(file, configuredServer = hostedServer) {
     if (operation === 'conversations') {
       const since = encodeURIComponent(data.since || '');
       return withSession('/v1/conversations?since=' + since, { timeout: 23000 });
+    }
+    if (operation === 'chatAttachment') {
+      return (expected ? Promise.resolve(expected) : run.session()).then((origin) => execute(operation, data, origin));
     }
     if (operation === 'sendMessage') {
       // Keep each chat ordered without letting other writes block this session's messages.

@@ -1,9 +1,11 @@
 const { randomUUID } = require('node:crypto');
 const { createConversationCalls } = require('./conversation-calls.cjs');
+const { readAttachment, maxAttachmentBase64 } = require('./chat-attachments.cjs');
 
 const identifier = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const pageSize = 50;
 const maxGroupMembers = 24;
+const maxMessageBody = maxAttachmentBase64 + 32 * 1024;
 
 function createConversations({ db, fail, readObject, publicProfile, photoData, getPhoto, relationship, media }) {
   db.exec(`
@@ -27,6 +29,10 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
       created_at INTEGER NOT NULL, UNIQUE (conversation_id, author_id, client_id)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS conversation_messages_history ON conversation_messages(conversation_id, seq);
+    CREATE TABLE IF NOT EXISTS conversation_attachments (
+      message_seq INTEGER PRIMARY KEY REFERENCES conversation_messages(seq) ON DELETE CASCADE,
+      name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT, bytes BLOB NOT NULL
+    ) STRICT;
   `);
   if (!(db.prepare('PRAGMA table_info(conversation_messages)').all().some(({ name }) => name === 'kind'))) {
     db.exec("ALTER TABLE conversation_messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'call'))");
@@ -60,24 +66,30 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
   const memberIds = db.prepare('SELECT user_id FROM conversation_members WHERE conversation_id = ? ORDER BY rowid');
   const conversationPeers = db.prepare(`SELECT DISTINCT peer.user_id FROM conversation_members own
     JOIN conversation_members peer ON peer.conversation_id = own.conversation_id WHERE own.user_id = ?`);
-  const historyBefore = db.prepare(`SELECT * FROM conversation_messages WHERE conversation_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`);
-  const historyAfter = db.prepare(`SELECT * FROM conversation_messages WHERE conversation_id = ? AND seq > ? ORDER BY seq LIMIT ?`);
+  const messagesWithAttachments = `SELECT m.*, a.name AS attachment_name, a.size AS attachment_size, a.mime AS attachment_mime
+    FROM conversation_messages m LEFT JOIN conversation_attachments a ON a.message_seq = m.seq`;
+  const historyBefore = db.prepare(`${messagesWithAttachments} WHERE conversation_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`);
+  const historyAfter = db.prepare(`${messagesWithAttachments} WHERE conversation_id = ? AND seq > ? ORDER BY seq LIMIT ?`);
   const insertMessage = db.prepare(`INSERT INTO conversation_messages (conversation_id, author_id, client_id, body, created_at)
     VALUES (?, ?, ?, ?, ?) ON CONFLICT (conversation_id, author_id, client_id) DO NOTHING`);
   const insertCallEvent = db.prepare(`INSERT INTO conversation_messages (conversation_id, author_id, client_id, body, created_at, kind)
     VALUES (?, ?, ?, ?, ?, 'call')`);
-  const messageByClient = db.prepare('SELECT * FROM conversation_messages WHERE conversation_id = ? AND author_id = ? AND client_id = ?');
+  const messageByClient = db.prepare(`${messagesWithAttachments} WHERE conversation_id = ? AND author_id = ? AND client_id = ?`);
+  const insertAttachment = db.prepare('INSERT INTO conversation_attachments (message_seq, name, size, mime, bytes) VALUES (?, ?, ?, ?, ?)');
+  const attachmentForConversation = db.prepare(`SELECT a.name, a.size, a.bytes FROM conversation_attachments a
+    JOIN conversation_messages m ON m.seq = a.message_seq WHERE m.conversation_id = ? AND m.seq = ?`);
   const markRead = db.prepare(`UPDATE conversation_members SET last_read = ? WHERE conversation_id = ? AND user_id = ? AND last_read < ?`);
   const messageExists = db.prepare('SELECT seq FROM conversation_messages WHERE conversation_id = ? AND seq = ?');
   const authorProfile = db.prepare('SELECT name, photo FROM users WHERE id = ?');
   const forUser = db.prepare(`
     SELECT c.*, peer.name AS peer_name, peer.handle AS peer_handle, peer.id AS peer_id, peer.photo AS peer_photo,
-      latest.body AS last_body, latest.kind AS last_kind, latest.created_at AS last_at,
+      COALESCE(NULLIF(latest.body, ''), attachment.name) AS last_body, latest.kind AS last_kind, latest.created_at AS last_at,
       (SELECT COUNT(*) FROM conversation_messages msg WHERE msg.conversation_id = c.id
         AND msg.seq > m.last_read AND msg.author_id <> m.user_id) AS unread
     FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id
     LEFT JOIN users peer ON c.kind = 'direct' AND peer.id = CASE WHEN c.first_id = m.user_id THEN c.second_id ELSE c.first_id END
     LEFT JOIN conversation_messages latest ON latest.seq = (SELECT MAX(seq) FROM conversation_messages WHERE conversation_id = c.id)
+    LEFT JOIN conversation_attachments attachment ON attachment.message_seq = latest.seq
     WHERE m.user_id = ? ORDER BY COALESCE(latest.created_at, c.created_at) DESC, c.id
   `);
 
@@ -226,7 +238,11 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
   }
 
   function publicMessage(row) {
-    return { seq: row.seq, authorId: row.author_id, clientId: row.client_id, text: row.body, kind: row.kind, createdAt: row.created_at };
+    const message = { seq: row.seq, authorId: row.author_id, clientId: row.client_id, text: row.body, kind: row.kind, createdAt: row.created_at };
+    if (row.attachment_name) {
+      message.attachment = { name: row.attachment_name, size: row.attachment_size, mime: row.attachment_mime };
+    }
+    return message;
   }
 
   function requireConversation(id, userId) {
@@ -305,9 +321,25 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
       return directConversation(userId, friendId);
     }
     if (method === 'POST' && pathname === '/v1/conversations/groups') return createGroup(userId, await readObject(request));
-    const target = /^\/v1\/conversations\/([0-9a-f-]+)(?:\/(messages|read|members|calls))?$/.exec(pathname);
+    const target = /^\/v1\/conversations\/([0-9a-f-]+)(?:\/(messages|read|members|calls|attachments\/(\d+)))?$/.exec(pathname);
     if (!target || !identifier.test(target[1])) fail(404, 'Endereço indisponível.');
-    const [, id, action] = target;
+    const [, id, action, attachmentSeq] = target;
+    if (method === 'GET' && attachmentSeq) {
+      requireConversation(id, userId);
+      const seq = Number(attachmentSeq);
+      const attachment = Number.isSafeInteger(seq) && attachmentForConversation.get(id, seq);
+      if (!attachment) fail(404, 'Anexo indisponível.');
+      response.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': attachment.size,
+        'Content-Disposition': 'attachment',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Callmont-Filename': encodeURIComponent(attachment.name),
+      });
+      response.end(attachment.bytes);
+      return;
+    }
     if (method === 'GET' && !action) return messagePage(requireConversation(id, userId), searchParams);
     if (method === 'PATCH' && !action) return updateGroup(id, userId, await readObject(request));
     if (method === 'DELETE' && action === 'members') return leaveGroup(id, userId);
@@ -316,15 +348,31 @@ function createConversations({ db, fail, readObject, publicProfile, photoData, g
       return calls.change(requireConversation(id, userId), user, body.action, body);
     }
     if (method === 'POST' && action === 'messages') {
-      const { clientId, text } = await readObject(request);
-      if (typeof clientId !== 'string' || !identifier.test(clientId) || typeof text !== 'string' || !text.trim() || text.length > 4000) {
+      requireConversation(id, userId);
+      const { clientId, text, attachment: upload } = await readObject(request, maxMessageBody, 'O arquivo deve ter até 10 MB.');
+      if (typeof clientId !== 'string' || !identifier.test(clientId) || typeof text !== 'string' || text.length > 4000 ||
+          (!text.trim() && upload == null)) {
         fail(400, 'Escreva uma mensagem de até 4.000 caracteres.');
       }
+      if (!sessionActive()) fail(401, 'Sua sessão expirou. Entre novamente.', 'SESSION_EXPIRED');
       requireConversation(id, userId);
-      const result = insertMessage.run(id, userId, clientId, text.trim(), Date.now());
-      const saved = messageByClient.get(id, userId, clientId);
-      if (result.changes) notifyUsers(members(id));
-      else if (saved.body !== text.trim()) fail(409, 'Essa identificação já pertence a outra mensagem.');
+      const attachment = upload == null ? null : readAttachment(upload, fail);
+      const body = text.trim();
+      const { created, saved } = transaction(() => {
+        const result = insertMessage.run(id, userId, clientId, body, Date.now());
+        if (result.changes && attachment) {
+          insertAttachment.run(result.lastInsertRowid, attachment.name, attachment.size, attachment.mime, attachment.bytes);
+        }
+        const row = messageByClient.get(id, userId, clientId);
+        if (!result.changes) {
+          const known = row.attachment_name ? attachmentForConversation.get(id, row.seq) : null;
+          const sameFile = known ? attachment && known.name === attachment.name &&
+            attachment.bytes.equals(known.bytes) : !attachment;
+          if (row.body !== body || !sameFile) fail(409, 'Essa identificação já pertence a outra mensagem.');
+        }
+        return { created: result.changes, saved: row };
+      });
+      if (created) notifyUsers(members(id));
       return { message: publicMessage(saved) };
     }
     if (method === 'POST' && action === 'read') {

@@ -77,7 +77,7 @@ function publicProfile(row) {
   };
 }
 
-async function readObject(request) {
+async function readObject(request, limit = maxBodyBytes, tooLarge = 'A foto é grande demais.') {
   if (!/^application\/json(?:;|$)/i.test(request.headers['content-type'] || '')) {
     fail(415, 'Formato de dados inválido.');
   }
@@ -85,9 +85,9 @@ async function readObject(request) {
   let size = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > maxBodyBytes) {
+    if (size > limit) {
       request.resume();
-      fail(413, 'A foto é grande demais.');
+      fail(413, tooLarge);
     }
     chunks.push(chunk);
   }
@@ -305,7 +305,7 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
         code: error.status ? error.code : 'SERVICE_UNAVAILABLE',
       };
     }
-    if (response.destroyed) return;
+    if (response.destroyed || response.writableEnded) return;
     response.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -313,7 +313,7 @@ function createAccountsServer({ database, trustProxy = false, media = createConv
     });
     response.end(JSON.stringify(data));
   });
-  server.requestTimeout = 15_000;
+  server.requestTimeout = 60_000;
   server.on('close', () => {
     clearInterval(cleanup);
     conversations.close();
