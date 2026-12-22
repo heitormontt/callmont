@@ -226,6 +226,7 @@
         <div class="workspace-content">
           <p id="social-error" class="message error" role="alert" hidden></p>
           <p id="social-status" class="message status" role="status" hidden></p>
+          <p id="connections-loading" class="message status" role="status" hidden>Carregando amizades e solicitações…</p>
 
           <section id="friends-view" aria-label="Seus amigos">
             <div id="friend-search" class="friend-search glass" hidden>
@@ -256,8 +257,13 @@
             <p id="chats-error" class="message error" role="alert" hidden></p>
             <div id="chat-layout" class="chat-layout" data-open="false">
               <section id="chat-directory" class="chat-directory glass" aria-label="Lista de conversas">
+                <p id="chat-list-loading" class="chat-empty-list" role="status" hidden>Carregando conversas…</p>
+                <div id="chat-load" class="chat-empty-list" hidden>
+                  <p id="chat-idle-status" role="status"></p>
+                  <button id="chat-retry-load" class="button secondary" type="button" hidden>Tentar novamente</button>
+                </div>
                 <ul id="chat-list" class="chat-list"></ul>
-                <p id="chat-list-empty" class="chat-empty-list">Nenhuma conversa ainda. Abra o perfil de um amigo para enviar a primeira mensagem.</p>
+                <p id="chat-list-empty" class="chat-empty-list" hidden>Nenhuma conversa ainda. Abra o perfil de um amigo para enviar a primeira mensagem.</p>
               </section>
               <section class="chat-idle glass" id="chat-idle" aria-label="Nenhuma conversa selecionada">
                 <p>Selecione uma conversa para ver as mensagens.</p>

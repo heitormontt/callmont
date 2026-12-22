@@ -15,7 +15,8 @@ let selectedFriend;
 let searchResult;
 let registerPhoto = null;
 let editedPhoto;
-let refreshId = 0;
+let connectionsRefresh;
+let connectionsError = '';
 
 function icon(name) {
   const svg = document.createElementNS(svgNamespace, 'svg');
@@ -185,7 +186,8 @@ function showAuth({ profile: savedProfile, error, reconnect = false } = {}) {
   profile = undefined;
   connections = emptyConnections();
   connectionsVersion = '';
-  refreshId += 1;
+  connectionsRefresh = undefined;
+  connectionsError = '';
   selectedFriend = undefined;
   if ($('settings').open) $('settings').close();
   $('microphone-options').hidePopover();
@@ -237,7 +239,7 @@ function showWorkspace(user) {
   showSearch(false);
   renderConnections(false);
   $('nav-chats').focus({ preventScroll: true });
-  void refreshConnections();
+  void refreshConnections({ report: false });
 }
 
 async function bootstrap(enterWorkspace = false) {
@@ -343,6 +345,7 @@ bindPhoto({
 
 function setPage(next, motion = true) {
   const changed = page !== next;
+  if (!changed && motion) return;
   page = next;
   $('workspace').dataset.page = page;
   const friends = page === 'friends';
@@ -352,6 +355,7 @@ function setPage(next, motion = true) {
   $('chats-view').hidden = page !== 'chats';
   $('chat-page-actions').hidden = page !== 'chats';
   $('add-friend').hidden = page === 'chats';
+  renderConnectionsLoading();
   for (const [id, current] of [['nav-friends', friends], ['nav-requests', page === 'requests'], ['nav-chats', page === 'chats']]) {
     if (current) $(id).setAttribute('aria-current', 'page');
     else $(id).removeAttribute('aria-current');
@@ -426,11 +430,11 @@ function requestActions(person, group) {
     message('social-error');
     try {
       await account('respond', { id: person.id, action });
-      await refreshConnections();
-      message('social-status', notice);
+      await refreshConnections({ fresh: true });
+      if (profile) message('social-status', notice);
     } catch (error) {
       handleError(error, 'social-error');
-      void refreshConnections({ report: false });
+      void refreshConnections({ report: false, fresh: true });
     }
   };
   if (group === 'received') {
@@ -462,26 +466,44 @@ function renderConnections(loaded = true) {
   renderSearchResult();
 }
 
-async function refreshConnections({ report = true } = {}) {
+function renderConnectionsLoading() {
+  $('connections-loading').hidden = page === 'chats' || !connectionsRefresh || Boolean(connectionsVersion);
+}
+
+function refreshConnections({ report = true, fresh = false } = {}) {
   if (!profile) return;
-  const current = ++refreshId;
-  try {
-    const next = await account('connections');
-    if (current !== refreshId) return;
-    const version = JSON.stringify(next);
-    if (version !== connectionsVersion) {
-      connections = next;
-      if (searchResult) {
-        const id = searchResult.profile.id;
-        const match = ['friends', 'received', 'sent'].find((group) => next[group].some((person) => person.id === id));
-        searchResult.status = match || 'none';
-      }
-      connectionsVersion = version;
-      renderConnections();
-    }
-  } catch (error) {
-    if (current === refreshId && (report || error.code === 'SESSION_EXPIRED')) handleError(error, 'social-error');
+  if (connectionsRefresh && !fresh) {
+    connectionsRefresh.report ||= report;
+    return connectionsRefresh.result;
   }
+  const current = { report };
+  connectionsRefresh = current;
+  renderConnectionsLoading();
+  current.result = account('connections').then((next) => {
+    if (current !== connectionsRefresh) return;
+    if (connectionsError && $('social-error').textContent === connectionsError) message('social-error');
+    connectionsError = '';
+    const version = JSON.stringify(next);
+    if (version === connectionsVersion) return;
+    connections = next;
+    if (searchResult) {
+      const id = searchResult.profile.id;
+      const match = ['friends', 'received', 'sent'].find((group) => next[group].some((person) => person.id === id));
+      searchResult.status = match || 'none';
+    }
+    connectionsVersion = version;
+    renderConnections();
+  }).catch((error) => {
+    if (current !== connectionsRefresh || !(current.report || error.code === 'SESSION_EXPIRED')) return;
+    connectionsError = error.message;
+    handleError(error, 'social-error');
+  }).finally(() => {
+    if (current === connectionsRefresh) {
+      connectionsRefresh = undefined;
+      renderConnectionsLoading();
+    }
+  });
+  return current.result;
 }
 
 function placeFriendPanel() {
@@ -567,10 +589,10 @@ function renderSearchResult() {
         await account('add', { id: found.id });
         if (searchResult?.profile.id === found.id) searchResult.status = 'sent';
         renderSearchResult();
-        await refreshConnections();
+        await refreshConnections({ fresh: true });
       } catch (error) {
         handleError(error, 'search-error');
-        void refreshConnections({ report: false });
+        void refreshConnections({ report: false, fresh: true });
       }
     }));
   } else {
@@ -589,18 +611,21 @@ $('search-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if ($('search-submit').disabled) return;
   const handle = $('friend-handle').value;
+  const currentProfile = profile;
+  const stillSearching = () => profile === currentProfile && !$('friend-search').hidden && $('friend-handle').value === handle;
   $('search-submit').disabled = true;
   searchResult = undefined;
   renderSearchResult();
   message('search-error');
   try {
     const result = await account('search', { handle });
-    if (!$('friend-search').hidden && $('friend-handle').value === handle) {
+    if (stillSearching()) {
       searchResult = result;
       renderSearchResult();
     }
-  } catch (error) { handleError(error, 'search-error'); }
-  finally { $('search-submit').disabled = false; }
+  } catch (error) {
+    if (stillSearching() || (profile === currentProfile && error.code === 'SESSION_EXPIRED')) handleError(error, 'search-error');
+  } finally { $('search-submit').disabled = false; }
 });
 
 $('friend-handle').addEventListener('input', () => {

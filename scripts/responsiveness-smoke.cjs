@@ -1,0 +1,180 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { setTimeout: wait } = require('node:timers/promises');
+const { once } = require('node:events');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { _electron: electron } = require('playwright-core');
+const { createAccountsServer } = require('../src/accounts-server.cjs');
+
+const root = path.resolve(__dirname, '..');
+const measuring = process.env.CALLMONT_QA_MEASURE_ONLY === '1';
+const ana = { name: 'Ana Silva', handle: 'anaperf', email: 'ana@example.test', password: 'senha-de-teste-ana' };
+const bia = { name: 'Bia Silva', handle: 'biaperf', email: 'bia@example.test', password: 'senha-de-teste-bia' };
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function run() {
+  const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'callmont-responsiveness-'));
+  const server = createAccountsServer({ database: path.join(scratch, 'accounts.sqlite') });
+  const [handle] = server.listeners('request');
+  let connections = 0;
+  let chats = 0;
+  let slowConnections = false;
+  let dropThread = false;
+  let holdThread;
+  let threadRequests = 0;
+  server.off('request', handle);
+  server.on('request', async (request, response) => {
+    const pathname = new URL(request.url, 'http://localhost').pathname;
+    if (pathname === '/v1/connections') {
+      connections += 1;
+      if (slowConnections) await delay(600);
+    }
+    if (pathname === '/v1/conversations') chats += 1;
+    if (request.method === 'GET' && /^\/v1\/conversations\/[0-9a-f-]+$/.test(pathname) && !request.url.includes('after=')) {
+      threadRequests += 1;
+      if (pathname === holdThread?.pathname) {
+        response.once('finish', holdThread.delivered);
+        holdThread.started();
+        await holdThread.wait;
+      }
+      if (dropThread) {
+        await delay(300);
+        response.destroy();
+        return;
+      }
+    }
+    if (!response.destroyed) await handle(request, response);
+  });
+
+  let app;
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const url = 'http://127.0.0.1:' + server.address().port;
+    async function request(endpoint, body, token, method = 'POST') {
+      const response = await fetch(url + '/v1/' + endpoint, {
+        method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: JSON.stringify(body),
+      });
+      assert(response.ok, endpoint + ': ' + response.status);
+      return response.json();
+    }
+    const a = await request('accounts', ana);
+    const b = await request('accounts', bia);
+    await request('requests', { id: b.profile.id }, a.token);
+    await request('requests/' + a.profile.id, { action: 'accept' }, b.token, 'PATCH');
+    const { id } = await request('conversations/direct', { friendId: b.profile.id }, a.token);
+    const { id: groupId } = await request('conversations/groups', { name: 'Grupo de teste', memberIds: [b.profile.id] }, a.token);
+    async function send(id, text, token) {
+      return request('conversations/' + id + '/messages', { text, clientId: randomUUID() }, token);
+    }
+    const { message: firstMessage } = await send(id, 'Olá do teste', b.token);
+
+    const start = performance.now();
+    app = await electron.launch({
+      executablePath: require('electron'),
+      args: [root, '--user-data-dir=' + path.join(scratch, 'profile')],
+      env: { ...process.env, TELEMONT_TEST_MULTI: '1', CALLMONT_ACCOUNTS_URL: url },
+      timeout: 20000,
+    });
+    const page = await app.firstWindow();
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('#auth-enter').waitFor();
+    const startup = await page.evaluate(() => ({
+      sdk: Boolean(window.LivekitClient),
+      domMs: performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd,
+    }));
+    console.log('METRICA abertura', JSON.stringify({ ...startup, readyMs: Math.round(performance.now() - start) }));
+    await page.locator('#auth-enter').evaluate((button) => button.click());
+    await page.locator('#auth-email').fill(ana.email);
+    await page.locator('#auth-password').fill(ana.password);
+    await page.locator('#auth-form').evaluate((form) => form.requestSubmit());
+    const chat = page.locator('#chat-list button[data-chat="' + id + '"]');
+    const group = page.locator('#chat-list button[data-chat="' + groupId + '"]');
+    await chat.waitFor();
+    await page.locator('#nav-friends').evaluate((button) => button.click());
+    await page.locator('#friend-list button').first().waitFor();
+    const previousConnections = connections;
+    slowConnections = true;
+    const { searchMs, connectionsMs } = await page.evaluate(async (handle) => {
+      const started = performance.now();
+      const connection = window.callmont.accounts('connections').then(() => Math.round(performance.now() - started));
+      const search = window.callmont.accounts('search', { handle }).then(() => Math.round(performance.now() - started));
+      const [connectionsMs, searchMs] = await Promise.all([connection, search]);
+      return { searchMs, connectionsMs };
+    }, bia.handle);
+    console.log('METRICA leituras', JSON.stringify({ searchMs, connectionsMs }));
+    assert(connections > previousConnections);
+
+    const beforeSwitch = connections;
+    await page.evaluate(() => {
+      for (const id of ['nav-requests', 'nav-friends', 'nav-requests', 'nav-friends', 'nav-requests', 'nav-chats']) {
+        document.getElementById(id).click();
+      }
+    });
+    await delay(measuring ? 3200 : 800);
+    const switchRequests = connections - beforeSwitch;
+    console.log('METRICA 6 trocas de aba', JSON.stringify({ requests: switchRequests }));
+    assert(chats > 0);
+    if (measuring) return;
+
+    assert.equal(startup.sdk, false, 'A abertura não deve carregar o SDK de voz.');
+    assert(searchMs < connectionsMs, 'A busca deve concluir antes da resposta lenta de amigos.');
+    assert(switchRequests <= 1, 'A troca rápida de abas deve compartilhar a atualização de amigos.');
+    slowConnections = false;
+    dropThread = true;
+    const beforeThread = threadRequests;
+    await chat.evaluate((button) => { button.click(); button.click(); });
+    await page.locator('#chat-idle-status').filter({ hasText: 'Carregando conversa' }).waitFor();
+    await page.locator('#chat-retry-load').waitFor();
+    assert.equal(threadRequests - beforeThread, 1, 'Dois cliques durante o carregamento devem compartilhar a mesma leitura.');
+    dropThread = false;
+    await page.locator('#chat-retry-load').evaluate((button) => button.click());
+    await page.locator('#chat-messages').getByText('Olá do teste', { exact: true }).waitFor();
+    await page.locator('#nav-requests').evaluate((button) => button.click());
+    await page.locator('#nav-chats').evaluate((button) => button.click());
+    await page.locator('#chat-messages').getByText('Olá do teste', { exact: true }).waitFor();
+
+    await request('conversations/' + id + '/read', { seq: firstMessage.seq }, a.token);
+    await chat.locator('.badge').waitFor({ state: 'detached' });
+    await chat.evaluate((button) => { window.qaChatButton = button; });
+    await send(groupId, 'Mensagem no grupo', b.token);
+    await group.getByText('Mensagem no grupo').waitFor();
+    assert(await chat.evaluate((button) => button === window.qaChatButton), 'Atualizar o grupo deve preservar o botão da outra conversa.');
+
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    const delivered = Promise.withResolvers();
+    holdThread = { pathname: '/v1/conversations/' + groupId, started: started.resolve, wait: response.promise, delivered: delivered.resolve };
+    await group.evaluate((button) => button.click());
+    try {
+      await Promise.race([started.promise, wait(5000, undefined, { ref: false }).then(() => { throw new Error('A leitura do grupo não começou.'); })]);
+      await chat.evaluate((button) => button.click());
+      await page.locator('#chat-messages').getByText('Olá do teste', { exact: true }).waitFor();
+    } finally {
+      holdThread = undefined;
+      response.resolve();
+    }
+    await Promise.race([delivered.promise, wait(5000, undefined, { ref: false }).then(() => { throw new Error('A leitura atrasada do grupo não terminou.'); })]);
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    assert.equal(await page.locator('#chat-name').textContent(), bia.name);
+    assert.deepEqual(errors, []);
+    console.log('OK carregamento, navegação rápida, rede lenta e nova tentativa');
+  } finally {
+    try { await app?.close(); }
+    finally {
+      const closed = once(server, 'close');
+      server.close();
+      server.closeAllConnections();
+      await closed;
+      await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  }
+}
+
+run().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -11,8 +11,9 @@ const chats = (() => {
   let more = false;
   let selecting = 0;
   let readThrough = 0;
-  let updating = false;
-  let updateAgain = false;
+  let threadUpdate;
+  let pendingOpen;
+  let retryOpen;
   let dialing;
   let dialingDeadline;
   let starting;
@@ -28,6 +29,7 @@ const chats = (() => {
   let viewingVoice = false;
   const dismissedCalls = new Set();
   const leftGroupCalls = new Set();
+  const chatRows = new Map();
   const drafts = new Map();
   const outbox = new Map();
   const timestamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
@@ -60,6 +62,9 @@ const chats = (() => {
     leftGroupCalls.clear();
     history = [];
     list = [];
+    pendingOpen = threadUpdate = undefined;
+    setOpenStatus();
+    $('chat-list-loading').hidden = true;
     joining = false;
     watchError = '';
     outbox.clear();
@@ -75,49 +80,78 @@ const chats = (() => {
     renderList();
   }
 
+  function createChatRow(entry) {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chat-contact';
+    button.dataset.chat = entry.id;
+    if (selected === entry.id) button.setAttribute('aria-current', 'true');
+    const mark = document.createElement('span');
+    mark.className = 'avatar';
+    mark.setAttribute('aria-hidden', 'true');
+    if (entry.kind === 'group') avatar(mark, '', entry.photo, 'friends');
+    else avatar(mark, entry.name, entry.peer?.photo);
+    const identity = document.createElement('span');
+    identity.className = 'identity';
+    const title = document.createElement('strong');
+    title.textContent = entry.name;
+    const preview = document.createElement('span');
+    if (entry.call) {
+      button.dataset.call = entry.call.state;
+      preview.className = 'chat-contact-call';
+      let label = 'Chamada em andamento';
+      if (entry.call.state === 'ringing') label = entry.call.callerId === user.id ? 'Ligando…' : 'Chamada recebida';
+      preview.append(icon('phone'), label);
+    } else {
+      preview.textContent = entry.lastText || (entry.kind === 'group' ? 'Grupo' : '@' + entry.peer.handle);
+    }
+    identity.append(title, preview);
+    button.append(mark, identity);
+    if (entry.unread) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = entry.unread > 99 ? '99+' : String(entry.unread);
+      badge.setAttribute('aria-label', entry.unread + ' mensagens não lidas');
+      button.append(badge);
+    }
+    button.addEventListener('click', () => void open(entry.id, true));
+    item.append(button);
+    return item;
+  }
+
+  function sameChatRow(a, b) {
+    return a.name === b.name && a.kind === b.kind && a.photo === b.photo &&
+      a.peer?.photo === b.peer?.photo && a.peer?.handle === b.peer?.handle &&
+      a.lastText === b.lastText && a.unread === b.unread &&
+      a.call?.state === b.call?.state && a.call?.callerId === b.call?.callerId;
+  }
+
   function renderList() {
+    const directory = $('chat-list');
     const activeId = document.activeElement?.dataset.chat;
-    $('chat-list').replaceChildren(...list.map((entry) => {
-      const item = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'chat-contact';
-      button.dataset.chat = entry.id;
-      if (selected === entry.id) button.setAttribute('aria-current', 'true');
-      const mark = document.createElement('span');
-      mark.className = 'avatar';
-      mark.setAttribute('aria-hidden', 'true');
-      if (entry.kind === 'group') avatar(mark, '', entry.photo, 'friends');
-      else avatar(mark, entry.name, entry.peer?.photo);
-      const identity = document.createElement('span');
-      identity.className = 'identity';
-      const title = document.createElement('strong');
-      title.textContent = entry.name;
-      const preview = document.createElement('span');
-      if (entry.call) {
-        button.dataset.call = entry.call.state;
-        preview.className = 'chat-contact-call';
-        let label = 'Chamada em andamento';
-        if (entry.call.state === 'ringing') label = entry.call.callerId === user.id ? 'Ligando…' : 'Chamada recebida';
-        preview.append(icon('phone'), label);
-      } else {
-        preview.textContent = entry.lastText || (entry.kind === 'group' ? 'Grupo' : '@' + entry.peer.handle);
+    const wanted = new Set(list.map((entry) => entry.id));
+    for (const [id, row] of chatRows) {
+      if (wanted.has(id)) continue;
+      row.item.remove();
+      chatRows.delete(id);
+    }
+    let position = directory.firstElementChild;
+    for (const entry of list) {
+      let row = chatRows.get(entry.id);
+      if (!row || !sameChatRow(row.entry, entry)) {
+        const item = createChatRow(entry);
+        if (row?.item === position) position = row.item.nextElementSibling;
+        row?.item.remove();
+        row = { entry, item };
+        chatRows.set(entry.id, row);
       }
-      identity.append(title, preview);
-      button.append(mark, identity);
-      if (entry.unread) {
-        const badge = document.createElement('span');
-        badge.className = 'badge';
-        badge.textContent = entry.unread > 99 ? '99+' : String(entry.unread);
-        badge.setAttribute('aria-label', entry.unread + ' mensagens não lidas');
-        button.append(badge);
-      }
-      button.addEventListener('click', () => void open(entry.id, true));
-      item.append(button);
-      return item;
-    }));
-    if (activeId) [...$('chat-list').querySelectorAll('button')].find((button) => button.dataset.chat === activeId)?.focus();
-    $('chat-list-empty').hidden = list.length > 0;
+      if (row.item !== position) directory.insertBefore(row.item, position);
+      position = row.item.nextElementSibling;
+    }
+    const active = chatRows.get(activeId)?.item.firstElementChild;
+    if (active && document.activeElement !== active) active.focus({ preventScroll: true });
+    $('chat-list-empty').hidden = revision === undefined || list.length > 0;
     const unread = list.reduce((total, entry) => total + entry.unread, 0);
     $('chats-badge').textContent = unread > 99 ? '99+' : String(unread);
     $('chats-badge').hidden = !unread;
@@ -215,8 +249,8 @@ const chats = (() => {
   }
 
   function appendMessages(entries) {
-    const known = new Set(history.map((entry) => entry.seq));
-    const added = entries.filter((entry) => !known.has(entry.seq));
+    const last = history.at(-1)?.seq ?? 0;
+    const added = entries.filter((entry) => entry.seq > last);
     for (const entry of added) if (entry.authorId === user.id) outbox.delete(entry.clientId);
     history.push(...added);
     $('chat-messages').append(...added.map((entry) => messageRow(entry)));
@@ -276,8 +310,17 @@ const chats = (() => {
     renderHeader();
   }
 
+  function setOpenStatus(text = '', retry) {
+    retryOpen = retry;
+    message('chat-idle-status', text);
+    $('chat-load').hidden = !text;
+    $('chat-retry-load').hidden = !retry;
+  }
+
   function unselect() {
     rememberDraft();
+    pendingOpen = undefined;
+    setOpenStatus();
     selecting += 1;
     selected = thread = undefined;
     history = [];
@@ -297,6 +340,8 @@ const chats = (() => {
     history = [];
     readThrough = 0;
     $('chat-input').value = drafts.get(id) || '';
+    $('chat-older').disabled = false;
+    setOpenStatus();
     message('chats-error');
   }
 
@@ -305,34 +350,46 @@ const chats = (() => {
     more = next.hasMore;
     $('chat-messages').replaceChildren();
     $('chat-older').hidden = !more;
-    renderHeader();
     appendMessages(next.messages);
     setThreadVisible(true, motion);
     voiceChanged();
     bottom();
-    if (focus) $('chat-name').focus({ preventScroll: true });
+    if (focus && page === 'chats') $('chat-name').focus({ preventScroll: true });
     markRead();
   }
 
   async function open(id, focus = false) {
     if (selected === id && thread) { setThreadVisible(true); voiceChanged(); return; }
+    if (selected === id && pendingOpen?.selection === selecting) return;
     selectThread(id);
     const current = selecting;
+    const observedRevision = revision;
+    pendingOpen = { selection: current };
+    setOpenStatus('Carregando conversa…');
     setThreadVisible(false, false);
     try {
       const next = await account('conversation', { id });
-      if (current === selecting) displayThread(next, focus);
+      if (current !== selecting) return;
+      setOpenStatus();
+      displayThread(next, focus);
+      if (observedRevision !== revision) void updateThread();
     } catch (error) {
-      if (current === selecting) { unselect(); problem(error); }
+      if (current !== selecting) return;
+      if (error.code === 'SESSION_EXPIRED') problem(error);
+      else if (error.status === 404 || error.status === 403) { unselect(); problem(error); }
+      else setOpenStatus(error.message, () => open(id, focus));
+    } finally {
+      if (pendingOpen?.selection === current) pendingOpen = undefined;
     }
   }
 
   async function updateThread() {
     if (!thread) return;
-    if (updating) { updateAgain = true; return; }
     const current = selecting;
+    if (threadUpdate?.selection === current) { threadUpdate.again = true; return; }
     const id = selected;
-    updating = true;
+    const update = { selection: current, again: false };
+    threadUpdate = update;
     try {
       let next;
       do {
@@ -354,14 +411,15 @@ const chats = (() => {
         problem(error);
       }
     } finally {
-      updating = false;
-      if (updateAgain) { updateAgain = false; void updateThread(); }
+      if (threadUpdate === update) threadUpdate = undefined;
+      if (current === selecting && update.again) void updateThread();
     }
   }
 
   async function loadOlder() {
     if (!thread || !history.length || !more) return;
     const button = $('chat-older');
+    if (button.disabled) return;
     const current = selecting;
     button.disabled = true;
     try {
@@ -375,7 +433,7 @@ const chats = (() => {
       button.hidden = !more;
       scroll.scrollTop += scroll.scrollHeight - height;
     } catch (error) { if (current === selecting) problem(error); }
-    finally { button.disabled = false; }
+    finally { if (current === selecting) button.disabled = false; }
   }
 
   async function send(entry) {
@@ -508,6 +566,7 @@ const chats = (() => {
         const next = await account('conversations', { since: revision });
         if (current !== session) return;
         revision = next.version;
+        $('chat-list-loading').hidden = true;
         if (next.conversations) {
           list = next.conversations;
           for (const callId of dismissedCalls) {
@@ -526,6 +585,7 @@ const chats = (() => {
       } catch (error) {
         if (current !== session) return;
         if (error.code === 'SESSION_EXPIRED') { problem(error); return; }
+        $('chat-list-loading').hidden = true;
         watchError = error.status === 404 ? 'Atualize o serviço de contas para usar conversas.' : error.message;
         message('chats-error', watchError);
         await new Promise((resolve) => setTimeout(resolve, error.status === 404 ? 12000 : 2400));
@@ -825,6 +885,7 @@ const chats = (() => {
   $('new-group').addEventListener('click', () => showGroup(false));
   $('chat-group').addEventListener('click', () => { if (thread?.kind === 'group') showGroup(true); });
   $('chat-older').addEventListener('click', loadOlder);
+  $('chat-retry-load').addEventListener('click', () => void retryOpen?.());
   $('return-voice').addEventListener('click', () => {
     const state = callVoice.state();
     if (!state) return;
@@ -879,16 +940,29 @@ const chats = (() => {
     start(profile, id) {
       reset();
       user = profile;
+      $('chat-list-loading').hidden = false;
       void watch(session);
       if (id) void open(id);
     },
     view() { markRead(); },
     async openFriend(friendId) {
+      if (pendingOpen?.friendId === friendId) { setPage('chats'); return; }
       setPage('chats');
+      unselect();
+      const current = selecting;
+      pendingOpen = { selection: current, friendId };
+      setOpenStatus('Carregando conversa…');
+      message('chats-error');
       try {
         const { id } = await account('openDirectConversation', { friendId });
-        await open(id, true);
-      } catch (error) { problem(error); }
+        if (current === selecting) await open(id, true);
+      } catch (error) {
+        if (current !== selecting) return;
+        if (error.code === 'SESSION_EXPIRED') problem(error);
+        else setOpenStatus(error.message, () => chats.openFriend(friendId));
+      } finally {
+        if (pendingOpen?.selection === current) pendingOpen = undefined;
+      }
     },
   };
 })();
