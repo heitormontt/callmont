@@ -55,14 +55,21 @@ function createCallAlert({ mainWindow, accounts }) {
     try {
       const thread = await accounts('conversation', { id: incoming.id, after: Number.MAX_SAFE_INTEGER });
       const group = thread.kind === 'group';
-      if (requested !== incoming || !mainWindow() || thread.call?.id !== incoming.callId ||
-          thread.call.state !== (group ? 'active' : 'ringing')) return;
+      if (requested !== incoming) return;
+      if (!mainWindow() || thread.call?.id !== incoming.callId || thread.call.state !== (group ? 'active' : 'ringing')) {
+        dismiss();
+        return;
+      }
       const person = thread.members.find(({ id }) => id === thread.call.callerId);
-      if (!person || thread.call.expiresAt <= Date.now()) return;
+      if (!person || thread.call.expiresAt <= Date.now()) {
+        dismiss();
+        return;
+      }
       payload = { name: person.name, handle: person.handle, photo: person.photo, group: group ? thread.name : undefined };
       const { workArea } = screen.getDisplayMatching(mainWindow().getBounds());
       const width = Math.min(414, workArea.width);
       const height = Math.min(group ? 222 : 204, workArea.height);
+      for (const window of fading.values()) window.destroy();
       const current = new BrowserWindow({ width, height,
         x: Math.max(workArea.x, workArea.x + workArea.width - width - 18),
         y: Math.max(workArea.y, workArea.y + workArea.height - height - 18),
@@ -82,8 +89,9 @@ function createCallAlert({ mainWindow, accounts }) {
       current.showInactive();
       return payload;
     } catch (error) {
-      if (requested === incoming) dismiss();
-      if (error.code !== 'ERR_ABORTED') throw error;
+      if (requested !== incoming) return;
+      dismiss();
+      throw error;
     }
   }
 
