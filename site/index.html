@@ -45,12 +45,12 @@
       <div class="wrap hero-inner">
         <div class="hero-copy">
           <h1 id="hero-title">Seus amigos,<br>a uma chamada<br><span>de distância.</span></h1>
-          <p class="hero-description">Converse por texto, entre em chamadas de voz e compartilhe sua tela. Tudo no Callmont.</p>
+          <p class="hero-description">Mande uma mensagem, ligue para a turma ou compartilhe sua tela na mesma conversa.</p>
           <div class="hero-actions">
             <a class="button primary" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
               <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> Baixar para Windows
             </a>
-            <a class="button secondary" href="#recursos">Explorar o app</a>
+            <a class="button secondary" href="#recursos">Experimentar o app</a>
           </div>
           <p class="platform"><svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg> Windows 10 e 11 · 64 bits · Grátis</p>
           <p class="action-status" data-download-status role="status"></p>
@@ -84,8 +84,8 @@
 
     <section id="recursos" class="features wrap" aria-labelledby="features-title">
       <div class="features-intro">
-        <h2 id="features-title">Da conversa<br>à chamada.</h2>
-        <p>Comece com uma mensagem. Quando quiser falar ou mostrar algo, continue na mesma conversa.</p>
+        <h2 id="features-title">Do chat<br>à chamada.</h2>
+        <p>Mande uma mensagem e clique em Ligar quando a turma estiver pronta. Durante a chamada, dá para mostrar uma janela e continuar no chat.</p>
         <div class="feature-tabs" data-tabs aria-label="Recursos na demonstração" hidden>
           <button type="button" id="tab-chat" aria-controls="demo-chat">
             <svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg><span>Conversas<b>Mensagens individuais e em grupo</b></span>
@@ -114,7 +114,11 @@
           </aside>
           <div class="demo-scenes">
             <section id="demo-chat" class="demo-scene" aria-label="Exemplo de conversa">
-              <header class="scene-head"><span class="scene-icon"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg></span><div><h3>Turma de sexta</h3><p>Conversa em grupo</p></div></header>
+              <header class="scene-head">
+                <span class="scene-icon"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg></span>
+                <div><h3>Turma de sexta</h3><p>Conversa em grupo</p></div>
+                <button type="button" class="button scene-action" data-demo-view="1" hidden>Ligar</button>
+              </header>
               <ul class="messages" aria-label="Mensagens de exemplo">
                 <li><span class="avatar avatar-j">JL</span><div><strong>Júlia</strong><p>Bora jogar mais tarde?</p></div></li>
                 <li><span class="avatar avatar-r">RC</span><div><strong>Rafa</strong><p>Bora! Me chama por aqui.</p></div></li>
@@ -122,16 +126,25 @@
               </ul>
             </section>
             <section id="demo-voice" class="demo-scene" aria-label="Exemplo de chamada de voz" hidden>
-              <header class="scene-head"><span class="scene-icon"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></span><div><h3>Turma de sexta</h3><p>Chamada em grupo</p></div></header>
+              <header class="scene-head">
+                <span class="scene-icon"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></span>
+                <div><h3>Turma de sexta</h3><p>Chamada em andamento</p></div>
+                <button type="button" class="button scene-action" data-demo-view="0" hidden>Ver chat</button>
+              </header>
               <div class="voice-people">
                 <div><span class="avatar avatar-j speaking">JL</span><strong>Júlia</strong></div>
                 <div><span class="avatar avatar-r">RC</span><strong>Rafa</strong></div>
                 <div><span class="avatar group">V</span><strong>Você</strong></div>
               </div>
-              <button type="button" class="button mic-button" aria-pressed="true" data-mic>
-                <svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg><span>Microfone</span>
-              </button>
-              <p class="mic-state" data-mic-status role="status">Microfone ativo na demonstração</p>
+              <div class="voice-controls">
+                <button type="button" class="button mic-button" aria-pressed="true" data-mic>
+                  <svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg><span>Microfone</span>
+                </button>
+                <p class="mic-state">
+                  <span class="mic-meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                  <span data-mic-status role="status">Seu microfone está ativo</span>
+                </p>
+              </div>
             </section>
             <section id="demo-screen" class="demo-scene" aria-label="Exemplo de compartilhamento de tela" hidden>
               <header class="scene-head"><span class="scene-icon"><svg class="icon" aria-hidden="true"><use href="#i-screen"></use></svg></span><div><h3>Tela da Júlia</h3><p>Compartilhada com a Turma de sexta</p></div></header>
@@ -154,7 +167,7 @@
         <div class="release">
           <div class="release-top">
             <div class="windows-icon"><svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg></div>
-            <div><h3>Callmont para Windows</h3><p>Windows 10 e 11 · 64 bits</p></div>
+            <div><h3>Windows 10 e 11</h3><p>64 bits · Download gratuito</p></div>
           </div>
           <p class="release-meta"><span data-release-version>v1.4.0</span><span data-installer-meta>· 112 MB · Instalador .exe</span></p>
           <a class="button primary" href="https://github.com/heitormontt/callmont/releases/latest" data-download>

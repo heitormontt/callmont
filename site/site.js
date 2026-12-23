@@ -81,28 +81,40 @@ for (const link of document.querySelectorAll("[data-download]")) {
 document.querySelector("[data-download-nav]").addEventListener("click", refreshRelease);
 refreshRelease();
 
+const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+const demo = document.querySelector("[data-reveal]");
 const tablist = document.querySelector("[data-tabs]");
+const scenes = demo.querySelector(".demo-scenes");
 const tabs = Array.from(tablist.querySelectorAll("button"));
+const panels = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls")));
+let activeTab = -1;
 
-function selectTab(index) {
+function selectTab(index, animate = false) {
+  if (index === activeTab) return;
+
+  scenes.toggleAttribute("data-motion", animate);
   tabs.forEach((tab, tabIndex) => {
     const selected = tabIndex === index;
+    const panel = panels[tabIndex];
     tab.setAttribute("aria-selected", String(selected));
     tab.tabIndex = selected ? 0 : -1;
-    document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
+    panel.inert = !selected;
+    panel.toggleAttribute("data-current", selected);
+    panel.toggleAttribute("data-outgoing", animate && tabIndex === activeTab);
   });
+  activeTab = index;
 }
 
 tablist.setAttribute("role", "tablist");
 tablist.setAttribute("aria-orientation", "vertical");
 tabs.forEach((tab, index) => {
   tab.setAttribute("role", "tab");
-  const panel = document.getElementById(tab.getAttribute("aria-controls"));
+  const panel = panels[index];
   panel.setAttribute("role", "tabpanel");
   panel.setAttribute("aria-labelledby", tab.id);
   panel.removeAttribute("aria-label");
   panel.tabIndex = 0;
-  tab.addEventListener("click", () => selectTab(index));
+  tab.addEventListener("click", (event) => selectTab(index, event.detail > 0));
   tab.addEventListener("keydown", (event) => {
     const destinations = {
       ArrowDown: (index + 1) % tabs.length,
@@ -119,27 +131,38 @@ tabs.forEach((tab, index) => {
   });
 });
 selectTab(0);
+scenes.setAttribute("data-enhanced", "");
+for (const panel of panels) panel.hidden = false;
 tablist.hidden = false;
 
-const mic = document.querySelector("[data-mic]");
-mic.addEventListener("click", () => {
+for (const control of demo.querySelectorAll("[data-demo-view]")) {
+  control.hidden = false;
+  control.addEventListener("click", (event) => {
+    const index = Number(control.dataset.demoView);
+    selectTab(index, event.detail > 0);
+    panels[index].focus({ preventScroll: true });
+  });
+}
+
+const mic = demo.querySelector("[data-mic]");
+const micStatus = demo.querySelector("[data-mic-status]");
+const voiceControls = demo.querySelector(".voice-controls");
+mic.addEventListener("click", (event) => {
   const muted = mic.getAttribute("aria-pressed") === "true";
+  voiceControls.toggleAttribute("data-motion", event.detail > 0);
+  voiceControls.toggleAttribute("data-muted", muted);
   mic.setAttribute("aria-pressed", String(!muted));
   mic.querySelector("use").setAttribute("href", muted ? "#i-mic-off" : "#i-mic");
-  document.querySelector("[data-mic-status]").textContent = muted
-    ? "Microfone silenciado na demonstração"
-    : "Microfone ativo na demonstração";
+  micStatus.textContent = muted ? "Seu microfone está silenciado" : "Seu microfone está ativo";
 });
 
-const demo = document.querySelector("[data-reveal]");
-const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
 const demoObserver = new IntersectionObserver(([entry], observer) => {
   if (!entry.isIntersecting) return;
   observer.disconnect();
 
   if (!motionPreference.matches && !demo.contains(document.activeElement)) {
     const entrance = demo.animate(
-      [{ opacity: 0.68, transform: "translateY(12px)" }, { opacity: 1, transform: "translateY(0)" }],
+      [{ opacity: 0.72, transform: "translateY(20px)" }, { opacity: 1, transform: "translateY(0)" }],
       { duration: 500, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
     );
     motionPreference.addEventListener("change", () => entrance.cancel(), { once: true });
