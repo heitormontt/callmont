@@ -6,47 +6,63 @@ const callSounds = (() => {
   let enabled = localStorage.getItem(preference) !== 'off';
   let ringing;
   let output = 'default';
-  let outputReady = Promise.resolve();
   let lastPeerCue = -Infinity;
   let capturingSystemAudio = false;
   let controlQueue = Promise.resolve();
   let controlPlayback = new AbortController();
 
-  function route(audio, deviceId) {
-    return audio.setSinkId(deviceId).catch(() => {
-      if (output === deviceId && deviceId !== 'default') return audio.setSinkId('default').catch(() => {});
+  function route(clip, deviceId) {
+    clip.routing = (clip.routing ?? Promise.resolve()).then(async () => {
+      if (output !== deviceId) return;
+      try { await clip.audio.setSinkId(deviceId); }
+      catch {
+        if (output === deviceId && deviceId !== 'default') {
+          try { await clip.audio.setSinkId('default'); } catch { /* Use the current device. */ }
+        }
+      }
     });
   }
 
   function clip(name) {
     if (!clips.has(name)) {
       const audio = new Audio('call-sounds/' + name + '.wav');
-      if (output !== 'default') void route(audio, output);
-      clips.set(name, audio);
+      const entry = { audio, playback: 0 };
+      if (output !== 'default') route(entry, output);
+      clips.set(name, entry);
     }
     return clips.get(name);
   }
 
   function stop(name) {
-    const audio = clips.get(name);
-    if (!audio) return;
+    const entry = clips.get(name);
+    if (!entry) return;
+    entry.playback += 1;
+    const { audio } = entry;
     audio.pause();
     if (audio.currentTime) audio.currentTime = 0;
   }
 
   async function play(name, volume, repeat = false) {
-    if (!enabled) return;
-    const audio = clip(name);
+    if (!enabled) return false;
+    const entry = clip(name);
+    const playback = ++entry.playback;
+    let routing;
+    do {
+      routing = entry.routing;
+      if (routing) await routing;
+      if (playback !== entry.playback || !enabled) return false;
+    } while (routing !== entry.routing);
+    const { audio } = entry;
     audio.volume = volume;
     audio.loop = repeat;
     audio.currentTime = 0;
-    return audio.play();
+    await audio.play();
+    return true;
   }
 
   async function playControlCue(name, signal) {
-    await outputReady;
     if (signal.aborted) return;
-    const audio = clip(name);
+    const { audio } = clip(name);
     await new Promise((resolve) => {
       const listeners = new AbortController();
       const options = { once: true, signal: listeners.signal };
@@ -57,7 +73,7 @@ const callSounds = (() => {
       audio.addEventListener('ended', finish, options);
       audio.addEventListener('error', finish, options);
       signal.addEventListener('abort', finish, options);
-      void play(name, .32).catch(finish);
+      void play(name, .32).then((started) => { if (!started) finish(); }, finish);
     });
   }
 
@@ -91,8 +107,9 @@ const callSounds = (() => {
 
   return {
     setOutput(deviceId) {
+      if (output === deviceId) return;
       output = deviceId;
-      outputReady = Promise.all([...clips.values()].map((audio) => route(audio, deviceId)));
+      for (const entry of clips.values()) route(entry, deviceId);
     },
     ring(name, id, repeat = false) {
       if (ringing?.id === id && ringing?.name === name) return;

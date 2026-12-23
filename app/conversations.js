@@ -41,7 +41,6 @@ const chats = (() => {
   let watchError = '';
   let sharing = false;
   let viewingVoice = false;
-  let windowVisible = true;
   let filePicker;
   const dismissedCalls = new Set();
   const endedCalls = new Set();
@@ -1375,39 +1374,9 @@ const chats = (() => {
       update();
       if (wasVisible && scroll.clientHeight > 0) scroll.scrollTop = pinned ? scroll.scrollHeight : scrollTop;
     };
-    if (!windowVisible || reducedViewMotion.matches || document.hidden || !document.startViewTransition) {
-      apply();
-      return;
-    }
-
     const types = ['call-view', type, inline ? 'call-inline' : 'call-switch'];
     if (inline && pinned) types.push('call-history-bottom');
-    const view = Promise.withResolvers();
-    let applied = false;
-    function applyOnce() {
-      if (applied) return;
-      applied = true;
-      try { apply(); view.resolve(); }
-      catch (error) { view.reject(error); }
-    }
-
-    let transition;
-    try { transition = document.startViewTransition({ types, update: applyOnce }); }
-    catch { applyOnce(); return view.promise; }
-    const fallback = setTimeout(() => {
-      if (applied) return;
-      transition.skipTransition();
-      applyOnce();
-    }, 250);
-    void transition.ready.catch(() => {});
-    void transition.updateCallbackDone.catch(applyOnce);
-    void transition.finished.catch(() => {});
-    const onMotionChange = ({ matches }) => { if (matches) transition.skipTransition(); };
-    reducedViewMotion.addEventListener('change', onMotionChange);
-    return view.promise.finally(() => {
-      clearTimeout(fallback);
-      reducedViewMotion.removeEventListener('change', onMotionChange);
-    });
+    return transitionView(types, apply);
   }
 
   async function join(id, callId) {
@@ -1855,7 +1824,6 @@ const chats = (() => {
   window.addEventListener('focus', markRead);
   document.addEventListener('visibilitychange', markRead);
   window.callmont.onWindowVisibility((visible) => {
-    windowVisible = visible;
     if (visible) return;
     for (const cached of threadCache.values()) cached.rows = undefined;
   });

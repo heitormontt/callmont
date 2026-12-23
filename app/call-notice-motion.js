@@ -1,7 +1,8 @@
 'use strict';
 
 function animateCallNoticeExit(element, distance, collapse = false) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !element.getClientRects().length) return;
+  if (document.hidden || document.documentElement.hasAttribute('data-window-hidden') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches || !element.getClientRects().length) return;
 
   const { opacity, transform } = getComputedStyle(element);
   const matrix = new DOMMatrixReadOnly(transform === 'none' ? undefined : transform);

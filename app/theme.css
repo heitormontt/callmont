@@ -165,6 +165,8 @@ input::placeholder { color: #92a8bd; }
   }
   .call-pulse::after { animation-delay: 160ms; }
   .call-handset { animation: call-handset 2300ms ease-in-out infinite; transform-origin: center; }
+  [data-window-hidden] .call-pulse::before, [data-window-hidden] .call-pulse::after,
+  [data-window-hidden] .call-handset { animation-play-state: paused; }
   @keyframes call-wave {
     0% { opacity: 0; transform: scale(.94); }
     8% { opacity: .64; }

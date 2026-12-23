@@ -140,6 +140,81 @@ async function verifyLogin({ app, page }, screenshot) {
   await screenshot(page, 'cadastro-760');
   await page.locator('#show-login').click();
   await window.evaluate((nativeWindow) => nativeWindow.setSize(1180, 790));
+
+  await page.evaluate(() => {
+    const start = document.startViewTransition;
+    const waiting = new Promise(() => {});
+    document.startViewTransition = () => {
+      document.startViewTransition = start;
+      return { ready: waiting, updateCallbackDone: waiting, finished: waiting, skipTransition() {} };
+    };
+  });
+  await page.locator('#auth-back').click();
+  await email.waitFor({ state: 'hidden', timeout: 2500 });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'auth-enter');
+  await page.evaluate(() => {
+    const start = document.startViewTransition;
+    document.startViewTransition = () => {
+      document.startViewTransition = start;
+      throw new Error('Animação indisponível no teste.');
+    };
+  });
+  await enter.press('Enter');
+  await email.waitFor({ timeout: 2500 });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'auth-email');
+}
+
+async function verifySoundRouting(page) {
+  const result = await page.evaluate(async () => {
+    const prototype = HTMLMediaElement.prototype;
+    const { play, setSinkId } = prototype;
+    const routing = Promise.withResolvers();
+    const ready = Promise.withResolvers();
+    const ringStarted = Promise.withResolvers();
+    const shareStarted = Promise.withResolvers();
+    const sinks = new WeakMap();
+    const rings = [];
+    const afterTasks = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const name = (audio) => new URL(audio.src || location.href).pathname.split('/').at(-1);
+    prototype.setSinkId = async function (sink) {
+      if (sink === 'qa-headphones' && name(this) === 'ring.wav') {
+        routing.resolve();
+        await ready.promise;
+      }
+      if (sink === 'qa-unavailable') throw new Error('Saída indisponível no teste.');
+      sinks.set(this, sink);
+    };
+    prototype.play = function () {
+      if (name(this) === 'ring.wav') {
+        rings.push(sinks.get(this) ?? 'default');
+        ringStarted.resolve();
+      }
+      if (name(this) === 'screen-share.wav') shareStarted.resolve(sinks.get(this));
+      return play.call(this);
+    };
+    try {
+      callSounds.setOutput('qa-headphones');
+      callSounds.ring('incoming', 'qa-cancelled', true);
+      await routing.promise;
+      callSounds.ring();
+      ready.resolve();
+      await afterTasks();
+      const afterCancellation = rings.length;
+
+      callSounds.ring('incoming', 'qa-active', true);
+      await ringStarted.promise;
+      callSounds.ring();
+      callSounds.setOutput('qa-unavailable');
+      callSounds.screenShare();
+      return { afterCancellation, rings, shareSink: await shareStarted.promise };
+    } finally {
+      callSounds.ring();
+      callSounds.setOutput('default');
+      prototype.play = play;
+      prototype.setSinkId = setSinkId;
+    }
+  });
+  assert.deepEqual(result, { afterCancellation: 0, rings: ['qa-headphones'], shareSink: 'default' });
 }
 
 async function verifyHelpMotion(page) {
@@ -316,6 +391,7 @@ async function run() {
     const photo = path.join(root, 'app', 'icon.png');
     await openAccount(ana, accounts[0], photo);
     await openAccount(bia, accounts[1]);
+    await verifySoundRouting(bia.page);
     await ana.page.locator('#account-avatar img').waitFor();
     await status(bia.page, '#account-avatar', 'BS');
     await bia.page.locator('#friends-empty').waitFor();

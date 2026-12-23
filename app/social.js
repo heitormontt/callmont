@@ -146,7 +146,7 @@ function showMode(next, focus = false) {
   }
 }
 
-let authTransition;
+let authTransition = 0;
 
 function focusWelcomeAction() {
   $('auth-welcome').querySelector('.auth-welcome-actions button:not([hidden]):not(:disabled)')?.focus();
@@ -164,26 +164,10 @@ function showAuthView(formOpen, focus = false) {
 }
 
 function transitionAuth(type, update) {
-  authTransition?.skipTransition();
-  if (reducedViewMotion.matches || document.hidden || !document.startViewTransition) {
-    authTransition = undefined;
-    update();
-    return;
-  }
-
-  const transition = document.startViewTransition({
-    types: [type],
-    update: () => {
-      if (authTransition === transition) update();
-    },
+  const current = ++authTransition;
+  return transitionView([type], () => {
+    if (authTransition === current) update();
   });
-  authTransition = transition;
-  void transition.ready.catch(() => {});
-  const clear = () => {
-    if (authTransition === transition) authTransition = undefined;
-  };
-  void transition.finished.then(clear, clear);
-  return transition.updateCallbackDone;
 }
 
 function navigateAuth(formOpen) {
@@ -294,7 +278,6 @@ $('auth-mark').addEventListener('animationend', (event) => {
 reducedViewMotion.addEventListener('change', ({ matches }) => {
   if (!matches) return;
   $('auth-mark').classList.remove('auth-mark-intro');
-  authTransition?.skipTransition();
 });
 $('auth-enter').addEventListener('click', () => navigateAuth(true));
 
@@ -578,7 +561,7 @@ function showFriend(id, focus = false) {
   $('friend-name').textContent = person.name;
   $('friend-tag').textContent = '@' + person.handle;
   avatar($('friend-avatar'), person.name, person.photo);
-  if (focus && changed && !reducedViewMotion.matches) {
+  if (focus && changed && canAnimateView()) {
     animateView($('selected-profile'), 4);
     const reflection = $('profile-reflection');
     for (const animation of reflection.getAnimations()) animation.cancel();
@@ -586,7 +569,7 @@ function showFriend(id, focus = false) {
       { transform: 'translateX(-65%)', opacity: .22 },
       { opacity: .83, offset: .23 },
       { transform: 'translateX(65%)', opacity: 0 },
-    ], { duration: 700, easing: 'cubic-bezier(.2, .7, .3, 1)' });
+    ], { duration: 700, easing: 'cubic-bezier(.2, .7, .3, 1)' }).id = 'view-entry';
   }
   if (focus && compactLayout.matches) $('friend-name').focus();
 }

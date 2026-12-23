@@ -994,6 +994,7 @@ async function run() {
     if (process.env.CALLMONT_QA_TRAY === '1') {
       await openFriend(a.page, 'Bia Souza');
       await openChat(b.page, 'Ana Lima');
+      await b.page.emulateMedia({ reducedMotion: 'no-preference' });
       const directId = await b.page.locator('#chat-list button[aria-current="true"]').getAttribute('data-chat');
       const receiver = await b.app.browserWindow(b.page);
       await b.app.evaluate(({ Tray }) => {
@@ -1007,10 +1008,14 @@ async function run() {
       await b.page.evaluate(() => window.callmont.setLocale('pt-BR'));
       await receiver.evaluate((window) => window.close());
       assert(await receiver.evaluate((window) => !window.isVisible() && !window.isDestroyed()));
+      await b.page.locator('html[data-window-hidden]').waitFor({ state: 'attached' });
       for (const [action, name] of [['decline', 'Recusar'], ['accept', 'Aceitar']]) {
         const popupEvent = b.app.waitForEvent('window', { predicate: (popup) => popup !== b.page });
         await a.page.locator('#chat-call').click();
         const popup = await popupEvent;
+        await sound(b.page, 'ring', action === 'decline' ? 1 : 2);
+        assert.equal(await b.page.locator('#chat-ring .call-handset').evaluate((icon) =>
+          getComputedStyle(icon).animationPlayState), 'paused');
         await popup.getByRole('button', { name, exact: true }).click();
         if (action === 'decline') {
           await a.page.locator('#chat-messages').getByText('Chamada recusada').waitFor();
@@ -1019,6 +1024,7 @@ async function run() {
       }
       const direct = (await api('conversations/' + directId, { token: ana.token })).call;
       await directConnection(direct.id, a.page, b.page);
+      await b.page.locator('html[data-window-hidden]').waitFor({ state: 'detached' });
       await receiver.evaluate((window) => window.close());
       assert(await receiver.evaluate((window) => !window.isVisible()));
       await send(a.page, 'Sincronizado com a janela na bandeja');

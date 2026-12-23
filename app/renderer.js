@@ -142,7 +142,7 @@ function renderParticipants() {
   const list = voiceElement('participants');
   const changed = entries.length !== previousRows.size || entries.some(({ identity }) => !previousRows.has(identity));
   const positions = new Map();
-  if (changed && !reducedViewMotion.matches && list.getClientRects().length) {
+  if (changed && canAnimateView() && list.getClientRects().length) {
     for (const [identity, row] of previousRows) positions.set(identity, row.getBoundingClientRect());
   }
   avatarRows = new Map();
