@@ -81,187 +81,134 @@ for (const link of document.querySelectorAll("[data-download]")) {
 document.querySelector("[data-download-nav]").addEventListener("click", refreshRelease);
 refreshRelease();
 
-const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
-const demo = document.querySelector("[data-reveal]");
-const tablist = document.querySelector("[data-tabs]");
-const scenes = demo.querySelector(".demo-scenes");
-const tabs = Array.from(tablist.querySelectorAll("button"));
-const panels = tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls")));
-let activeTab = -1;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-function selectTab(index, animate = false) {
-  if (index === activeTab) return;
+function setUpBrandDock() {
+  const slot = document.querySelector("[data-brand-slot]");
+  const carrier = document.querySelector("[data-brand-carrier]");
+  const waves = document.querySelector("[data-brand-waves]");
+  const glow = document.querySelector("[data-brand-glow]");
+  const dock = document.querySelector("[data-brand-dock]");
+  const flight = document.querySelector("[data-brand-flight]");
+  const root = document.documentElement;
+  let geometry;
+  let frame = 0;
 
-  scenes.toggleAttribute("data-motion", animate);
-  tabs.forEach((tab, tabIndex) => {
-    const selected = tabIndex === index;
-    const panel = panels[tabIndex];
-    tab.setAttribute("aria-selected", String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    panel.inert = !selected;
-    panel.toggleAttribute("data-current", selected);
-    panel.toggleAttribute("data-outgoing", animate && tabIndex === activeTab);
-  });
-  activeTab = index;
-}
+  function measure() {
+    const from = slot.getBoundingClientRect();
+    const to = dock.getBoundingClientRect();
+    const startTop = from.top + window.scrollY;
 
-tablist.setAttribute("role", "tablist");
-tablist.setAttribute("aria-orientation", "horizontal");
-tabs.forEach((tab, index) => {
-  tab.setAttribute("role", "tab");
-  const panel = panels[index];
-  panel.setAttribute("role", "tabpanel");
-  panel.setAttribute("aria-labelledby", tab.id);
-  panel.removeAttribute("aria-label");
-  panel.tabIndex = 0;
-  tab.addEventListener("click", (event) => selectTab(index, event.detail > 0));
-  tab.addEventListener("keydown", (event) => {
-    const destinations = {
-      ArrowRight: (index + 1) % tabs.length,
-      ArrowLeft: (index + tabs.length - 1) % tabs.length,
-      Home: 0,
-      End: tabs.length - 1,
+    carrier.style.width = from.width + "px";
+    geometry = {
+      startX: from.left + from.width / 2,
+      startY: startTop + from.height / 2,
+      endX: to.left + to.width / 2,
+      endY: to.top + to.height / 2,
+      width: from.width,
+      height: from.height,
+      scaleAtDock: to.width / from.width,
+      travel: Math.max(152, startTop + from.height - to.bottom + 46),
     };
-    if (!Object.hasOwn(destinations, event.key)) return;
-
-    event.preventDefault();
-    const nextIndex = destinations[event.key];
-    selectTab(nextIndex);
-    tabs[nextIndex].focus();
-  });
-});
-selectTab(0);
-scenes.setAttribute("data-enhanced", "");
-for (const panel of panels) panel.hidden = false;
-tablist.hidden = false;
-
-for (const control of demo.querySelectorAll("[data-demo-view]")) {
-  control.hidden = false;
-  control.addEventListener("click", (event) => {
-    const index = Number(control.dataset.demoView);
-    selectTab(index, event.detail > 0);
-    panels[index].focus({ preventScroll: true });
-  });
-}
-
-const mic = demo.querySelector("[data-mic]");
-const micStatus = demo.querySelector("[data-mic-status]");
-const voiceControls = demo.querySelector(".voice-controls");
-mic.addEventListener("click", (event) => {
-  const muted = mic.getAttribute("aria-pressed") === "true";
-  voiceControls.toggleAttribute("data-motion", event.detail > 0);
-  voiceControls.toggleAttribute("data-muted", muted);
-  mic.setAttribute("aria-pressed", String(!muted));
-  mic.querySelector("use").setAttribute("href", muted ? "#i-mic-off" : "#i-mic");
-  micStatus.textContent = muted ? "Seu microfone está silenciado" : "Seu microfone está ativo";
-});
-
-const demoObserver = new IntersectionObserver(([entry], observer) => {
-  if (!entry.isIntersecting) return;
-  observer.disconnect();
-
-  if (!motionPreference.matches && !demo.contains(document.activeElement)) {
-    const entrance = demo.animate(
-      [{ opacity: 0.72, transform: "translateY(20px)" }, { opacity: 1, transform: "translateY(0)" }],
-      { duration: 500, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
-    );
-    motionPreference.addEventListener("change", () => entrance.cancel(), { once: true });
-    demo.addEventListener("focusin", () => entrance.finish(), { once: true });
-  }
-}, { threshold: 0.22 });
-demoObserver.observe(demo);
-
-const brandArt = document.querySelector("[data-brand-art]");
-const brandTilt = brandArt.querySelector("[data-brand-tilt]");
-const pointerMotion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-
-function enableBrandTilt() {
-  const axes = [
-    { angle: 0, target: 0, velocity: 0 },
-    { angle: 0, target: 0, velocity: 0 },
-  ];
-  let frame = 0;
-  let lastTime = 0;
-
-  function animateTilt(time) {
-    const step = lastTime ? Math.min((time - lastTime) / 1000, 0.032) : 1 / 60;
-    lastTime = time;
-
-    // The same damped spring carries the current velocity when the cursor changes direction.
-    for (const axis of axes) {
-      axis.velocity += (100 * (axis.target - axis.angle) - 10 * axis.velocity) * step;
-      axis.angle += axis.velocity * step;
-    }
-
-    const settling = axes.some((axis) =>
-      Math.abs(axis.target - axis.angle) > 0.02 || Math.abs(axis.velocity) > 0.08
-    );
-    const [pitch, yaw] = axes.map((axis) => settling ? axis.angle : axis.target);
-    brandTilt.style.transform = pitch || yaw
-      ? "perspective(720px) rotateX(" + pitch.toFixed(3) + "deg) rotateY(" + yaw.toFixed(3) + "deg)"
-      : "";
-    frame = settling ? requestAnimationFrame(animateTilt) : 0;
-    if (!settling) lastTime = 0;
   }
 
-  function retarget(pitch, yaw) {
-    axes[0].target = pitch;
-    axes[1].target = yaw;
-    if (!frame) frame = requestAnimationFrame(animateTilt);
-  }
-
-  function resetTilt() {
-    cancelAnimationFrame(frame);
+  function render() {
     frame = 0;
-    lastTime = 0;
-    for (const axis of axes) axis.angle = axis.target = axis.velocity = 0;
-    brandTilt.style.transform = "";
+    if (reducedMotion.matches) return;
+    if (!geometry) measure();
+
+    const progress = Math.min(1, Math.max(0, window.scrollY / geometry.travel));
+    const inFlight = progress < 1;
+    flight.hidden = !inFlight;
+    root.toggleAttribute("data-brand-in-flight", inFlight);
+    if (!inFlight) return;
+
+    const { startX, startY, endX, endY, width, height, scaleAtDock } = geometry;
+    const curve = progress * progress * (3 - 2 * progress);
+    const scale = 1 + (scaleAtDock - 1) * curve;
+    const x = startX + (endX - startX) * curve - width * scale / 2;
+    const y = startY + (endY - startY) * progress - height * scale / 2;
+    carrier.style.transform = "translate3d(" + x.toFixed(3) + "px, " + y.toFixed(3) +
+      "px, 0) scale(" + scale.toFixed(5) + ")";
+
+    // The signal travels with the mark while its amplitude and glow settle into the header.
+    waves.style.transform = "scale(" + (1 - 0.44 * curve).toFixed(3) + ", " +
+      (1 - 0.61 * curve).toFixed(3) + ")";
+    waves.style.opacity = String(Math.max(0, 1 - progress * 1.18));
+    glow.style.opacity = String(1 - curve);
   }
 
-  brandArt.addEventListener("pointermove", (event) => {
-    if (!pointerMotion.matches || event.pointerType === "touch") return;
-    const bounds = brandArt.getBoundingClientRect();
-    const x = (event.clientX - bounds.left) / bounds.width - 0.5;
-    const y = (event.clientY - bounds.top) / bounds.height - 0.5;
-    retarget(-16 * y, 22 * x);
-  }, { passive: true });
-  brandArt.addEventListener("pointerleave", () => {
-    if (pointerMotion.matches) retarget(0, 0);
-  });
-  pointerMotion.addEventListener("change", resetTilt);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) resetTilt();
-  });
-}
+  function queueRender() {
+    if (!reducedMotion.matches && !frame) frame = requestAnimationFrame(render);
+  }
 
-function enableScrollDepthFallback() {
-  const hero = document.querySelector(".hero");
-  const signal = hero.querySelector(".signal-field");
-  const mark = hero.querySelector(".brand-depth");
-  let frame = 0;
+  function resize() {
+    geometry = undefined;
+    queueRender();
+  }
 
-  function drawDepth() {
-    frame = 0;
-    if (motionPreference.matches) {
-      signal.style.translate = mark.style.translate = "";
+  function applyMotionPreference() {
+    if (reducedMotion.matches) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      flight.hidden = true;
+      root.removeAttribute("data-brand-in-flight");
+      slot.append(carrier);
+      carrier.removeAttribute("style");
+      waves.removeAttribute("style");
+      glow.removeAttribute("style");
       return;
     }
 
-    const bounds = hero.getBoundingClientRect();
-    const progress = Math.min(1, Math.max(0, -bounds.top / bounds.height));
-    signal.style.translate = "0 " + (23 * progress).toFixed(2) + "%";
-    mark.style.translate = "0 " + (-26 * progress).toFixed(2) + "%";
+    flight.append(carrier);
+    geometry = undefined;
+    render();
   }
 
-  function queueDepth() {
-    if (!frame) frame = requestAnimationFrame(drawDepth);
+  window.addEventListener("scroll", queueRender, { passive: true });
+  window.addEventListener("resize", resize, { passive: true });
+  if ("ResizeObserver" in window) {
+    const sizes = new ResizeObserver(resize);
+    sizes.observe(slot);
+    sizes.observe(dock);
   }
-
-  window.addEventListener("scroll", queueDepth, { passive: true });
-  window.addEventListener("resize", queueDepth, { passive: true });
-  motionPreference.addEventListener("change", queueDepth);
-  queueDepth();
+  reducedMotion.addEventListener("change", applyMotionPreference);
+  applyMotionPreference();
 }
 
-enableBrandTilt();
-if (!CSS.supports("animation-timeline: view()")) enableScrollDepthFallback();
+function setUpScreenshotGallery() {
+  if (!("IntersectionObserver" in window)) return;
+
+  const sections = [...document.querySelectorAll("[data-gallery-shot]")];
+  const links = [...document.querySelectorAll("[data-gallery-nav] a")];
+  function select(id) {
+    for (const link of links) {
+      if (link.hash === "#" + id) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    }
+  }
+
+  select(sections.find((section) => location.hash === "#" + section.id)?.id ?? sections[0].id);
+  const positionObserver = new IntersectionObserver((entries) => {
+    const current = entries.find((entry) => entry.isIntersecting);
+    if (current) select(current.target.id);
+  }, { rootMargin: "-28% 0px -56% 0px" });
+
+  const revealObserver = new IntersectionObserver((entries, observer) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.removeAttribute("data-pending");
+      observer.unobserve(entry.target);
+    }
+  }, { threshold: 0.15 });
+  for (const section of sections) {
+    positionObserver.observe(section);
+    if (section.getBoundingClientRect().top >= window.innerHeight) {
+      section.setAttribute("data-pending", "");
+      revealObserver.observe(section);
+    }
+  }
+}
+
+setUpBrandDock();
+setUpScreenshotGallery();
