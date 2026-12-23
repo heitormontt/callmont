@@ -19,6 +19,7 @@ async function status(page, selector, text) {
 
 async function openAccount(context, user, photo) {
   const page = context.page;
+  await page.locator('#auth-enter:visible, #show-register:visible').first().waitFor();
   if (await page.locator('#auth-enter').isVisible()) await page.locator('#auth-enter').click();
   await page.locator('#show-register').click();
   await page.locator('#auth-name').fill(user.name);
