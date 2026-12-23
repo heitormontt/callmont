@@ -84,7 +84,7 @@ img { display: block; max-width: 100%; }
   position: relative;
   isolation: isolate;
   overflow: clip;
-  background: radial-gradient(ellipse 62% 105% at 79% 32%, #102e3b 0%, #0b1e29 34%, #080f17 74%, transparent 100%);
+  background: linear-gradient(112deg, #080f16 22%, #0b1922 68%, #112934 100%);
 }
 .hero::after {
   content: "";
@@ -131,28 +131,35 @@ img { display: block; max-width: 100%; }
 .action-status { min-block-size: 1.5em; margin-top: .6rem; font-size: .875rem; color: var(--cyan); }
 .hero .action-status { position: absolute; inset: 100% 0 auto; }
 
-.hero-art { position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 1.18; pointer-events: none; }
-.signal-field { position: absolute; inset: -12% -34% -12% -27%; display: grid; place-items: center; }
-.signal-ring {
-  --major: 25%;
-  position: absolute;
-  width: var(--major);
-  aspect-ratio: 1.73;
-  border: 1px solid #6ef0f643;
-  border-radius: 50%;
-  transform: rotate(-23deg);
+.hero-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 1.18;
 }
-.signal-ring:nth-child(2) { --major: 38%; border-color: #6ef0f64f; }
-.signal-ring:nth-child(3) { --major: 53%; border-color: #6ef0f64b; }
-.signal-ring:nth-child(4) { --major: 70%; border-color: #6ef0f63b; }
-.signal-ring:nth-child(5) { --major: 88%; border-color: #6ef0f62c; }
-.signal-ring:nth-child(6) { --major: 109%; border-color: #6ef0f61f; }
-.signal-ring:nth-child(7) { --major: 132%; border-color: #6ef0f615; }
-.brand-depth { position: relative; width: min(75%, 450px); transform: rotate(-7deg); }
+.signal-field {
+  position: absolute;
+  inset: -20% -38% -20% -28%;
+  width: 166%;
+  height: 140%;
+  overflow: visible;
+  pointer-events: none;
+  color: var(--cyan);
+  rotate: -12deg;
+}
+.signal-lines use { stroke: currentColor; opacity: .28; }
+.signal-lines use:nth-child(2) { opacity: .37; }
+.signal-lines use:nth-child(4) { opacity: .22; }
+.signal-lines use:nth-child(5) { opacity: .15; }
+.signal-lines use:nth-child(6) { opacity: .09; }
+.signal-pulse { stroke: currentColor; stroke-width: 1.25px; opacity: 0; transform-origin: center; }
+.brand-depth { position: relative; width: min(66%, 398px); rotate: -7deg; }
+.brand-tilt { transform-origin: center; }
 .brand-depth img {
   width: 100%;
   height: auto;
-  filter: drop-shadow(0 20px 28px #00c9e140) drop-shadow(0 3px 24px #63eafa36);
+  filter: drop-shadow(0 22px 18px #01070bc2);
 }
 
 .features {
@@ -308,19 +315,28 @@ img { display: block; max-width: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   .button { transition: transform 100ms var(--ease-out); }
   .button:active:not(:focus-visible) { transform: scale(.97); transition-duration: 150ms; }
-  .hero h1 { animation: hero-enter 500ms var(--ease-out) both; }
-  .hero-description { animation: hero-enter 500ms 55ms var(--ease-out) both; }
-  .brand-depth img { animation: mark-enter 550ms 125ms var(--ease-out) both; }
-  @keyframes hero-enter { from { opacity: .62; transform: translateY(.28em); } }
-  @keyframes mark-enter { from { opacity: .72; transform: scale(.95); } }
+  .brand-depth img { animation: mark-enter 600ms var(--ease-out) both; }
+  .signal-pulse { animation: signal-arrival 1150ms 70ms var(--ease-out); }
+  .signal-pulse-echo { animation-delay: 230ms; }
+
+  @keyframes mark-enter {
+    from { opacity: .64; transform: translateY(10%) scale(.94); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes signal-arrival {
+    0% { opacity: 0; transform: scale(.91); }
+    17% { opacity: .65; }
+    100% { opacity: 0; transform: scale(1.42); }
+  }
 }
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .hero { view-timeline-name: --hero-exit; }
     .signal-field, .brand-depth { animation: signal-drift linear both; animation-timeline: --hero-exit; animation-range: exit 0% exit 100%; }
-    .signal-field { --drift: 12%; }
-    .brand-depth { --drift: -8%; }
+    .signal-field { --drift: 17%; }
+    .brand-depth { --drift: -15%; }
     @keyframes signal-drift { from { translate: 0 0; } to { translate: 0 var(--drift); } }
   }
 }
@@ -334,14 +350,14 @@ img { display: block; max-width: 100%; }
 
 @media (max-width: 43rem) {
   :root { --header-height: 3.75rem; }
-  .hero { background: radial-gradient(ellipse 90% 55% at 73% 76%, #12303d 0%, #0a1b26 55%, transparent 100%); }
+  .hero { background: linear-gradient(168deg, #080f16 32%, #0b1a24 66%, #102630 88%, #0b1922); }
   .hero-inner { grid-template-columns: 1fr; min-height: auto; padding-block: 3.35rem .85rem; }
   .hero h1 { font-size: clamp(2.5rem, 8.7vw, 4.15rem); }
   .hero-description { margin-top: 1rem; }
   .hero-actions { margin-top: 1.35rem; }
   .hero-art { width: min(100%, 29rem); margin: 1.3rem auto 0; aspect-ratio: 1.55; }
-  .brand-depth { width: min(61%, 17rem); }
-  .signal-field { inset: -14% -24%; }
+  .brand-depth { width: min(60%, 17rem); }
+  .signal-field { inset: -28% -36%; width: 172%; height: 156%; }
   .features, .download-inner { grid-template-columns: minmax(0, 1fr); }
   .features-intro > p { max-width: 30rem; }
   .download-inner { gap: 1.65rem; }

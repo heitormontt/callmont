@@ -147,3 +147,98 @@ const demoObserver = new IntersectionObserver(([entry], observer) => {
   }
 }, { threshold: 0.22 });
 demoObserver.observe(demo);
+
+const brandArt = document.querySelector("[data-brand-art]");
+const brandTilt = brandArt.querySelector("[data-brand-tilt]");
+const pointerMotion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+
+function enableBrandTilt() {
+  const axes = [
+    { angle: 0, target: 0, velocity: 0 },
+    { angle: 0, target: 0, velocity: 0 },
+  ];
+  let frame = 0;
+  let lastTime = 0;
+
+  function animateTilt(time) {
+    const step = lastTime ? Math.min((time - lastTime) / 1000, 0.032) : 1 / 60;
+    lastTime = time;
+
+    // The same damped spring carries the current velocity when the cursor changes direction.
+    for (const axis of axes) {
+      axis.velocity += (100 * (axis.target - axis.angle) - 10 * axis.velocity) * step;
+      axis.angle += axis.velocity * step;
+    }
+
+    const settling = axes.some((axis) =>
+      Math.abs(axis.target - axis.angle) > 0.02 || Math.abs(axis.velocity) > 0.08
+    );
+    const [pitch, yaw] = axes.map((axis) => settling ? axis.angle : axis.target);
+    brandTilt.style.transform = pitch || yaw
+      ? "perspective(720px) rotateX(" + pitch.toFixed(3) + "deg) rotateY(" + yaw.toFixed(3) + "deg)"
+      : "";
+    frame = settling ? requestAnimationFrame(animateTilt) : 0;
+    if (!settling) lastTime = 0;
+  }
+
+  function retarget(pitch, yaw) {
+    axes[0].target = pitch;
+    axes[1].target = yaw;
+    if (!frame) frame = requestAnimationFrame(animateTilt);
+  }
+
+  function resetTilt() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    lastTime = 0;
+    for (const axis of axes) axis.angle = axis.target = axis.velocity = 0;
+    brandTilt.style.transform = "";
+  }
+
+  brandArt.addEventListener("pointermove", (event) => {
+    if (!pointerMotion.matches || event.pointerType === "touch") return;
+    const bounds = brandArt.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width - 0.5;
+    const y = (event.clientY - bounds.top) / bounds.height - 0.5;
+    retarget(-16 * y, 22 * x);
+  }, { passive: true });
+  brandArt.addEventListener("pointerleave", () => {
+    if (pointerMotion.matches) retarget(0, 0);
+  });
+  pointerMotion.addEventListener("change", resetTilt);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) resetTilt();
+  });
+}
+
+function enableScrollDepthFallback() {
+  const hero = document.querySelector(".hero");
+  const signal = hero.querySelector(".signal-field");
+  const mark = hero.querySelector(".brand-depth");
+  let frame = 0;
+
+  function drawDepth() {
+    frame = 0;
+    if (motionPreference.matches) {
+      signal.style.translate = mark.style.translate = "";
+      return;
+    }
+
+    const bounds = hero.getBoundingClientRect();
+    const progress = Math.min(1, Math.max(0, -bounds.top / bounds.height));
+    signal.style.translate = "0 " + (17 * progress).toFixed(2) + "%";
+    mark.style.translate = "0 " + (-15 * progress).toFixed(2) + "%";
+  }
+
+  function queueDepth() {
+    if (!frame) frame = requestAnimationFrame(drawDepth);
+  }
+
+  window.addEventListener("scroll", queueDepth, { passive: true });
+  window.addEventListener("resize", queueDepth, { passive: true });
+  motionPreference.addEventListener("change", queueDepth);
+  queueDepth();
+}
+
+enableBrandTilt();
+if (!CSS.supports("animation-timeline: view()")) enableScrollDepthFallback();

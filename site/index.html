@@ -56,14 +56,27 @@
           <p class="action-status" data-download-status role="status"></p>
         </div>
 
-        <div class="hero-art" aria-hidden="true">
-          <div class="signal-field">
-            <div class="signal-ring"></div><div class="signal-ring"></div><div class="signal-ring"></div>
-            <div class="signal-ring"></div><div class="signal-ring"></div><div class="signal-ring"></div>
-            <div class="signal-ring"></div>
-          </div>
+        <div class="hero-art" aria-hidden="true" data-brand-art>
+          <svg class="signal-field" viewBox="-504 -325 1008 650" fill="none">
+            <defs>
+              <path id="signal-contour" vector-effect="non-scaling-stroke"
+                d="M-290 54C-325-6-288-79-211-124C-130-172-37-180 40-164C140-144 257-114 296-54C343 19 251 87 152 127C49 169-64 173-152 151C-216 135-261 104-290 54Z"/>
+            </defs>
+            <g class="signal-lines">
+              <use href="#signal-contour" transform="translate(-25 10) scale(.55)"/>
+              <use href="#signal-contour" transform="translate(-16 7) scale(.77)"/>
+              <use href="#signal-contour" transform="scale(1)"/>
+              <use href="#signal-contour" transform="translate(21 -11) scale(1.25)"/>
+              <use href="#signal-contour" transform="translate(53 -22) scale(1.55)"/>
+              <use href="#signal-contour" transform="translate(92 -36) scale(1.88)"/>
+            </g>
+            <use href="#signal-contour" class="signal-pulse"/>
+            <use href="#signal-contour" class="signal-pulse signal-pulse-echo"/>
+          </svg>
           <div class="brand-depth">
-            <img src="assets/brand-mark.png" alt="" width="677" height="457" fetchpriority="high">
+            <div class="brand-tilt" data-brand-tilt>
+              <img src="assets/brand-mark.png" alt="" width="677" height="457" fetchpriority="high">
+            </div>
           </div>
         </div>
       </div>
