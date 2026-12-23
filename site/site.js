@@ -106,7 +106,7 @@ function selectTab(index, animate = false) {
 }
 
 tablist.setAttribute("role", "tablist");
-tablist.setAttribute("aria-orientation", "vertical");
+tablist.setAttribute("aria-orientation", "horizontal");
 tabs.forEach((tab, index) => {
   tab.setAttribute("role", "tab");
   const panel = panels[index];
@@ -117,8 +117,8 @@ tabs.forEach((tab, index) => {
   tab.addEventListener("click", (event) => selectTab(index, event.detail > 0));
   tab.addEventListener("keydown", (event) => {
     const destinations = {
-      ArrowDown: (index + 1) % tabs.length,
-      ArrowUp: (index + tabs.length - 1) % tabs.length,
+      ArrowRight: (index + 1) % tabs.length,
+      ArrowLeft: (index + tabs.length - 1) % tabs.length,
       Home: 0,
       End: tabs.length - 1,
     };
@@ -249,8 +249,8 @@ function enableScrollDepthFallback() {
 
     const bounds = hero.getBoundingClientRect();
     const progress = Math.min(1, Math.max(0, -bounds.top / bounds.height));
-    signal.style.translate = "0 " + (17 * progress).toFixed(2) + "%";
-    mark.style.translate = "0 " + (-15 * progress).toFixed(2) + "%";
+    signal.style.translate = "0 " + (23 * progress).toFixed(2) + "%";
+    mark.style.translate = "0 " + (-26 * progress).toFixed(2) + "%";
   }
 
   function queueDepth() {

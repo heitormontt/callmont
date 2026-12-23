@@ -31,8 +31,8 @@
         <img src="assets/wordmark.png" width="104" height="20" alt="">
       </a>
       <nav aria-label="Navegação principal">
-        <a class="nav-link" href="#recursos">Recursos</a>
-        <a class="nav-link" href="#download" data-download-nav>Download</a>
+        <a class="nav-link" href="#recursos">Demonstração</a>
+        <a class="nav-link download-nav" href="#download" data-download-nav>Download</a>
       </nav>
       <a class="github-link" href="https://github.com/heitormontt/callmont" aria-label="Callmont no GitHub">
         <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg><span>GitHub</span>
@@ -42,70 +42,76 @@
 
   <main id="conteudo">
     <section class="hero" aria-labelledby="hero-title">
-      <div class="wrap hero-inner">
-        <div class="hero-copy">
-          <h1 id="hero-title">Seus amigos,<br>a uma chamada<br><span>de distância.</span></h1>
-          <p class="hero-description">Mande uma mensagem, ligue para a turma ou compartilhe sua tela na mesma conversa.</p>
-          <div class="hero-actions">
-            <a class="button primary" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
-              <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> Baixar para Windows
-            </a>
-            <a class="button secondary" href="#recursos">Experimentar o app</a>
+      <div class="hero-art" aria-hidden="true" data-brand-art>
+        <svg class="signal-field" viewBox="-660 -174 1320 348" fill="none" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="signal-ink" x1="0" y1="0" x2="1" y2="0" gradientUnits="objectBoundingBox">
+              <stop stop-color="#6ef0f6" stop-opacity="0"/>
+              <stop offset=".26" stop-color="#6ef0f6" stop-opacity=".62"/>
+              <stop offset=".52" stop-color="#6ef0f6"/>
+              <stop offset=".78" stop-color="#6ef0f6" stop-opacity=".7"/>
+              <stop offset="1" stop-color="#6ef0f6" stop-opacity="0"/>
+            </linearGradient>
+            <path id="signal-wave" vector-effect="non-scaling-stroke"
+              d="M-665 15C-567 28-532-10-455-16C-373-22-343 64-260 59C-165 54-142-86-53-67C28-50 80 72 146 74C219 79 261-54 352-60C435-66 478 28 559 25C603 24 628 16 665 9"/>
+          </defs>
+          <g class="signal-lines" stroke="url(#signal-ink)">
+            <use href="#signal-wave" transform="translate(0 -71) scale(1 .49)"/>
+            <use href="#signal-wave" transform="translate(0 -48) scale(1 .72)"/>
+            <use href="#signal-wave" transform="translate(0 -22) scale(1 .91)"/>
+            <use href="#signal-wave"/>
+            <use href="#signal-wave" transform="translate(0 23) scale(1 .87)"/>
+            <use href="#signal-wave" transform="translate(0 47) scale(1 .68)"/>
+            <use href="#signal-wave" transform="translate(0 72) scale(1 .50)"/>
+          </g>
+          <use href="#signal-wave" class="signal-pulse" stroke="url(#signal-ink)"/>
+          <use href="#signal-wave" class="signal-pulse signal-pulse-echo" stroke="url(#signal-ink)"/>
+        </svg>
+        <div class="brand-depth">
+          <div class="brand-tilt" data-brand-tilt>
+            <img src="assets/brand-mark.png" alt="" width="677" height="457" fetchpriority="high">
           </div>
-          <p class="platform"><svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg> Windows 10 e 11 · 64 bits · Grátis</p>
-          <p class="action-status" data-download-status role="status"></p>
         </div>
+      </div>
 
-        <div class="hero-art" aria-hidden="true" data-brand-art>
-          <svg class="signal-field" viewBox="-504 -325 1008 650" fill="none">
-            <defs>
-              <path id="signal-contour" vector-effect="non-scaling-stroke"
-                d="M-290 54C-325-6-288-79-211-124C-130-172-37-180 40-164C140-144 257-114 296-54C343 19 251 87 152 127C49 169-64 173-152 151C-216 135-261 104-290 54Z"/>
-            </defs>
-            <g class="signal-lines">
-              <use href="#signal-contour" transform="translate(-25 10) scale(.55)"/>
-              <use href="#signal-contour" transform="translate(-16 7) scale(.77)"/>
-              <use href="#signal-contour" transform="scale(1)"/>
-              <use href="#signal-contour" transform="translate(21 -11) scale(1.25)"/>
-              <use href="#signal-contour" transform="translate(53 -22) scale(1.55)"/>
-              <use href="#signal-contour" transform="translate(92 -36) scale(1.88)"/>
-            </g>
-            <use href="#signal-contour" class="signal-pulse"/>
-            <use href="#signal-contour" class="signal-pulse signal-pulse-echo"/>
-          </svg>
-          <div class="brand-depth">
-            <div class="brand-tilt" data-brand-tilt>
-              <img src="assets/brand-mark.png" alt="" width="677" height="457" fetchpriority="high">
-            </div>
-          </div>
+      <div class="wrap hero-copy">
+        <h1 id="hero-title"><img src="assets/wordmark.png" alt="Callmont" width="960" height="181"></h1>
+        <p class="hero-tagline">Seus amigos, a uma chamada de distância.</p>
+        <p class="hero-description">Chat, voz e compartilhamento de tela na mesma conversa.</p>
+        <div class="hero-actions">
+          <a class="button primary" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
+            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> Baixar para Windows
+          </a>
+          <a class="button quiet" href="#recursos">Experimentar o Callmont</a>
         </div>
+        <p class="platform"><svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg> Windows 10 e 11 · 64 bits · Gratuito</p>
+        <p class="action-status" data-download-status role="status"></p>
       </div>
     </section>
 
     <section id="recursos" class="features wrap" aria-labelledby="features-title">
       <div class="features-intro">
-        <h2 id="features-title">Do chat<br>à chamada.</h2>
-        <p>Mande uma mensagem e clique em Ligar quando a turma estiver pronta. Durante a chamada, dá para mostrar uma janela e continuar no chat.</p>
-        <div class="feature-tabs" data-tabs aria-label="Recursos na demonstração" hidden>
-          <button type="button" id="tab-chat" aria-controls="demo-chat">
-            <svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg><span>Conversas<b>Mensagens individuais e em grupo</b></span>
-          </button>
-          <button type="button" id="tab-voice" aria-controls="demo-voice">
-            <svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg><span>Chamadas de voz<b>Fale com um amigo ou com o grupo</b></span>
-          </button>
-          <button type="button" id="tab-screen" aria-controls="demo-screen">
-            <svg class="icon" aria-hidden="true"><use href="#i-screen"></use></svg><span>Compartilhamento de tela<b>Mostre sua tela durante a chamada</b></span>
-          </button>
-        </div>
+        <h2 id="features-title">Da mensagem à chamada.</h2>
+        <p>Abra uma conversa com os amigos, ligue quando todo mundo estiver pronto e compartilhe a tela sem sair do grupo.</p>
       </div>
-
       <div class="demo-frame" data-reveal>
         <div class="demo-bar">
           <div class="demo-brand">
             <img src="assets/brand-mark.png" alt="" width="22" height="15">
             <span>Callmont</span>
           </div>
-          <span>Demonstração</span>
+          <span>Demonstração interativa</span>
+        </div>
+        <div class="feature-tabs" data-tabs aria-label="Recursos na demonstração" hidden>
+          <button type="button" id="tab-chat" aria-controls="demo-chat">
+            <svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg><span>Conversa</span>
+          </button>
+          <button type="button" id="tab-voice" aria-controls="demo-voice" aria-label="Chamada de voz">
+            <svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg><span>Chamada</span>
+          </button>
+          <button type="button" id="tab-screen" aria-controls="demo-screen" aria-label="Compartilhamento de tela">
+            <svg class="icon" aria-hidden="true"><use href="#i-screen"></use></svg><span>Tela</span>
+          </button>
         </div>
         <div class="demo-layout">
           <aside class="demo-rail" aria-label="Conversa de exemplo">
@@ -129,7 +135,7 @@
               <header class="scene-head">
                 <span class="scene-icon"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></span>
                 <div><h3>Turma de sexta</h3><p>Chamada em andamento</p></div>
-                <button type="button" class="button scene-action" data-demo-view="0" hidden>Ver chat</button>
+                <button type="button" class="button scene-action" data-demo-view="2" hidden>Ver tela</button>
               </header>
               <div class="voice-people">
                 <div><span class="avatar avatar-j speaking">JL</span><strong>Júlia</strong></div>
@@ -147,7 +153,7 @@
               </div>
             </section>
             <section id="demo-screen" class="demo-scene" aria-label="Exemplo de compartilhamento de tela" hidden>
-              <header class="scene-head"><span class="scene-icon"><svg class="icon" aria-hidden="true"><use href="#i-screen"></use></svg></span><div><h3>Tela da Júlia</h3><p>Compartilhada com a Turma de sexta</p></div></header>
+              <header class="scene-head"><span class="scene-icon"><svg class="icon" aria-hidden="true"><use href="#i-screen"></use></svg></span><div><h3>Tela da Júlia</h3><p>Compartilhada com a Turma de sexta</p></div><button type="button" class="button scene-action" data-demo-view="0" hidden>Ver chat</button></header>
               <div class="shared-window">
                 <div class="shared-title">Lista da turma</div>
                 <ul><li>Escolher o jogo</li><li>Combinar o horário</li><li>Entrar na chamada</li></ul>
@@ -162,7 +168,7 @@
       <div class="wrap download-inner">
         <div class="download-copy">
           <h2 id="download-title">Baixe o Callmont.</h2>
-          <p>Instale grátis no seu PC, crie uma conta e adicione seus amigos pelo @.</p>
+          <p>Instale no Windows, crie sua conta e encontre seus amigos pelo @.</p>
         </div>
         <div class="release">
           <div class="release-top">
