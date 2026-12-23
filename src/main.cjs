@@ -81,11 +81,11 @@ function matchesCall(active, access) {
   return active && (!access || (active.access.callId === access.callId && active.access.lease === access.lease));
 }
 
-async function releaseChatCall(active) {
-  const deadline = Date.now() + leaseTime + 8000;
+async function releaseChatCall(active, abandon) {
+  const deadline = Math.max(Date.now(), active.expiresAt) + 8000;
   for (let wait = 200; ; wait = Math.min(wait * 2, 2000)) {
     try {
-      return await accounts('conversationCall', { ...active.access, action: 'leave' }, active.session);
+      return await accounts('conversationCall', { ...active.access, action: 'leave', abandon }, active.session);
     } catch (error) {
       const retry = error.code === 'SERVICE_UNREACHABLE' || error.status === 408 ||
         error.status === 429 || error.status >= 500;
@@ -100,9 +100,12 @@ function leaveChatCall(access) {
   const active = chatCall;
   if (!matchesCall(active, access)) return;
   chatCall = undefined;
-  clearInterval(active.timer);
+  clearTimeout(active.heartbeat);
+  clearTimeout(active.deadline);
   endingChatCall = active;
-  active.result = releaseChatCall(active).finally(() => { endingChatCall = undefined; });
+  active.result = releaseChatCall(active, access?.abandon === true).finally(() => {
+    if (endingChatCall === active) endingChatCall = undefined;
+  });
   return active.result;
 }
 
@@ -118,9 +121,11 @@ async function joinChatCall(id, callId) {
   try {
     if (endingChatCall) await endingChatCall.result;
     const accountSession = await accounts.session();
+    const requestedAt = Date.now();
     const { connection, lease } = await accounts('conversationCall', { id, callId, action: 'join' }, accountSession);
     const access = { id, callId, lease };
     active = chatCall = { access, session: accountSession };
+    watchChatLease(active, requestedAt);
     const address = new URL(connection.url);
     if (!(address.protocol === 'wss:' || (address.protocol === 'ws:' && ['localhost', '127.0.0.1', '[::1]'].includes(address.hostname))) ||
       address.username || address.password || typeof connection.token !== 'string') throw new Error('O serviço retornou uma chamada inválida.');
@@ -134,20 +139,48 @@ async function joinChatCall(id, callId) {
   }
 }
 
-async function startChatPresence(access) {
-  const active = chatCall;
-  if (!matchesCall(active, access) || active.timer) return;
-  const update = () => accounts('conversationCall', { ...active.access, action: 'presence' }, active.session);
-  await update();
+function expireChatLease(active) {
   if (chatCall !== active) return;
-  active.timer = setInterval(() => {
-    void update().catch((error) => {
-      if (chatCall === active && (error.status === 404 || error.status === 409 || error.code === 'SESSION_EXPIRED')) {
-        clearInterval(active.timer);
-        if (window && !window.isDestroyed()) window.webContents.send('rooms:chat-ended', active.access);
-      }
-    });
-  }, 9000);
+  void leaveChatCall(active.access)?.catch(() => {});
+  if (window && !window.isDestroyed()) window.webContents.send('rooms:chat-ended', active.access);
+}
+
+function watchChatLease(active, requestedAt) {
+  clearTimeout(active.deadline);
+  active.expiresAt = requestedAt + leaseTime;
+  active.deadline = setTimeout(() => expireChatLease(active), Math.max(0, active.expiresAt - Date.now()));
+}
+
+function callEnded() {
+  return Object.assign(new Error('Esta chamada já terminou.'), { code: 'CALL_ENDED' });
+}
+
+async function renewChatPresence(active) {
+  const requestedAt = Date.now();
+  await accounts('conversationCall', { ...active.access, action: 'presence' }, active.session);
+  if (chatCall !== active) throw callEnded();
+  watchChatLease(active, requestedAt);
+}
+
+async function heartbeatChatCall(active) {
+  if (chatCall !== active) return;
+  try { await renewChatPresence(active); }
+  catch (error) {
+    if (error.status === 404 || error.status === 409 || ['SESSION_EXPIRED', 'SESSION_CHANGED'].includes(error.code)) {
+      expireChatLease(active);
+      return;
+    }
+  }
+  if (chatCall === active) active.heartbeat = setTimeout(() => void heartbeatChatCall(active), 9000);
+}
+
+function startChatPresence(access) {
+  const active = chatCall;
+  if (!matchesCall(active, access)) throw callEnded();
+  active.connected ??= renewChatPresence(active).then(() => {
+    active.heartbeat = setTimeout(() => void heartbeatChatCall(active), 9000);
+  });
+  return active.connected;
 }
 
 function setupHandlers() {

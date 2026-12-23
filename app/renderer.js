@@ -8,17 +8,24 @@ function loadVoiceSdk() {
   const script = document.createElement('script');
   script.src = 'livekit.js';
   voiceSdk = new Promise((resolve, reject) => {
+    const timeout = setTimeout(fail, 8000);
     function fail() {
+      clearTimeout(timeout);
+      script.removeEventListener('load', loaded);
+      script.removeEventListener('error', fail);
       script.remove();
       voiceSdk = undefined;
       reject(new Error('Não foi possível carregar o áudio da chamada. Tente novamente.'));
     }
     script.addEventListener('error', fail, { once: true });
-    script.addEventListener('load', () => {
+    function loaded() {
       if (!window.LivekitClient?.Room) { fail(); return; }
+      clearTimeout(timeout);
+      script.removeEventListener('error', fail);
       ({ AudioPresets, LocalAudioTrack, Room, RoomEvent, Track, VideoPreset, VideoQuality, supportsH265 } = window.LivekitClient);
       resolve();
-    }, { once: true });
+    }
+    script.addEventListener('load', loaded, { once: true });
     document.head.append(script);
   });
   return voiceSdk;
@@ -611,13 +618,12 @@ async function connectToRoom(loadCall, context, reveal) {
 
   let instance;
   try {
-    const transition = reveal?.(showConnecting);
-    if (!reveal) showConnecting();
-    if (transition) await transition.updateCallbackDone;
+    if (reveal) await reveal(showConnecting);
+    else showConnecting();
     if (generation !== connectGeneration || voiceContext !== context) return;
     await loadVoiceSdk();
     if (generation !== connectGeneration) return;
-    const [call] = await Promise.all([loadCall(), transition?.finished.catch(() => {})]);
+    const call = await loadCall();
     const access = { callId: context.callId, lease: call.lease };
     if (generation !== connectGeneration) {
       await api.leaveChatCall(access);
@@ -629,7 +635,15 @@ async function connectToRoom(loadCall, context, reveal) {
     instance = new Room({ adaptiveStream: false, dynacast: true });
     room = instance;
     attachRoomEvents(instance);
-    await instance.connect(call.url, call.token, { autoSubscribe: true, websocketTimeout: 8000 });
+    let timeout;
+    try {
+      await Promise.race([
+        instance.connect(call.url, call.token, { autoSubscribe: true, websocketTimeout: 8000 }),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('A conexão com a chamada expirou.')), 25000);
+        }),
+      ]);
+    } finally { clearTimeout(timeout); }
     if (generation !== connectGeneration) return;
     await api.chatConnected(access);
     if (generation !== connectGeneration) return;
@@ -641,7 +655,7 @@ async function connectToRoom(loadCall, context, reveal) {
     renderStage();
     if (!microphoneMuted && !callSilence) void updateCallAudio(turnOnMicrophone);
   } catch (error) {
-    if (generation === connectGeneration) await leave();
+    if (generation === connectGeneration) void leave(undefined, { abandon: !context.connected });
     throw error;
   } finally {
     connectingToRoom = false;
@@ -656,7 +670,7 @@ api.onChatEnded(({ callId, lease }) => {
   }
 });
 
-async function leave(reason, { transitionToChat = false } = {}) {
+async function leave(reason, { transitionToChat = false, abandon = false } = {}) {
   if (leavingRoom) return;
   connectGeneration += 1;
   const current = room;
@@ -701,20 +715,11 @@ async function leave(reason, { transitionToChat = false } = {}) {
     view.resolve();
   }
 
-  const release = context?.access ? api.leaveChatCall(context.access) : undefined;
+  const release = context?.access ? api.leaveChatCall({ ...context.access, abandon }) : undefined;
   try {
     const transition = returnToChat && chats.transitionCallView('call-exit', updateView, true);
-    if (transition) {
-      const fallback = setTimeout(() => {
-        if (updated) return;
-        transition.skipTransition();
-        updateView();
-      }, 120);
-      void transition.updateCallbackDone.then(() => clearTimeout(fallback), () => {
-        clearTimeout(fallback);
-        updateView();
-      });
-    } else updateView();
+    if (transition) void transition.catch(updateView);
+    else updateView();
   } catch {
     updateView();
   }

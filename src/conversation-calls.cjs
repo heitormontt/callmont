@@ -33,8 +33,11 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
   const member = db.prepare('SELECT * FROM conversation_call_members WHERE call_id = ? AND user_id = ?');
   const removeMember = db.prepare('DELETE FROM conversation_call_members WHERE call_id = ? AND user_id = ?');
   const expiredMembers = db.prepare('SELECT call_id, user_id FROM conversation_call_members WHERE expires_at <= ?');
-  const expiredCalls = db.prepare(`SELECT * FROM conversation_calls c WHERE c.expires_at <= ?
-    AND (c.state = 'ringing' OR NOT EXISTS (SELECT 1 FROM conversation_call_members m WHERE m.call_id = c.id))`);
+  const expiredCalls = db.prepare(`SELECT c.* FROM conversation_calls c JOIN conversations chat ON chat.id = c.conversation_id
+    WHERE c.expires_at <= ? AND (c.state = 'ringing' OR
+      (chat.kind = 'direct' AND (SELECT COUNT(*) FROM conversation_call_members m
+        WHERE m.call_id = c.id AND m.connected = 1) < 2) OR
+      (chat.kind = 'group' AND NOT EXISTS (SELECT 1 FROM conversation_call_members m WHERE m.call_id = c.id)))`);
   const addCleanup = db.prepare('INSERT OR IGNORE INTO conversation_media_cleanup (call_id, user_id) VALUES (?, ?)');
   const pendingCleanup = db.prepare('SELECT * FROM conversation_media_cleanup ORDER BY rowid LIMIT 50');
   const hasCleanup = db.prepare('SELECT 1 FROM conversation_media_cleanup WHERE call_id = ? AND user_id = ?');
@@ -55,9 +58,9 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
     recordEvent(call.conversation_id, call.caller_id, events[outcome]);
   }
 
-  function depart(call, userId) {
+  function depart(call, userId, provisional = false) {
     if (!removeMember.run(call.id, userId).changes) return false;
-    if (conversationKind.get(call.conversation_id).kind === 'direct' || !roster.all(call.id).length) finish(call, 'ended');
+    if (!provisional && (conversationKind.get(call.conversation_id).kind === 'direct' || !roster.all(call.id).length)) finish(call, 'ended');
     else addCleanup.run(call.id, userId);
     return true;
   }
@@ -107,7 +110,7 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
     void cleanMedia();
   }
 
-  async function change(conversation, user, action, { callId, lease: previousLease }) {
+  async function change(conversation, user, action, { callId, lease: previousLease, abandon }) {
     if (!media) fail(503, 'O serviço de voz ainda não foi configurado.');
     sweep();
     const id = conversation.id;
@@ -126,6 +129,9 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
       }
       const caller = current.caller_id === user.id;
       if (action === 'accept' || action === 'decline' || action === 'cancel') {
+        if (action === 'accept' && !caller && conversation.kind === 'direct' && current.state === 'active') {
+          return { call: state(id) };
+        }
         if (current.state !== 'ringing' || (action === 'cancel' ? !caller : caller)) fail(409, 'Esta ação não está disponível.');
         if (action === 'accept') {
           if (occupied.get(user.id)) fail(409, 'Saia da chamada atual primeiro.');
@@ -143,11 +149,12 @@ function createConversationCalls({ db, media, fail, transaction, members, notify
       }
       const previous = member.get(callId, user.id);
       if (action === 'leave') {
-        const changed = Boolean(previous && previous.lease === previousLease && depart(current, user.id));
+        const provisional = abandon === true && conversation.kind === 'direct' && !previous?.connected;
+        const changed = Boolean(previous && previous.lease === previousLease && depart(current, user.id, provisional));
         return { changed, call: state(id) };
       }
       if (action === 'presence') {
-        if (!previous || previous.lease !== previousLease) fail(409, 'A conexão com a chamada expirou.');
+        if (!previous || previous.lease !== previousLease) fail(409, 'A conexão com a chamada expirou.', 'CALL_ENDED');
         renew.run(Date.now() + leaseTime, callId, user.id, previousLease);
         return { changed: !previous.connected };
       }

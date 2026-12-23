@@ -227,7 +227,7 @@ async function run() {
     const page = await app.firstWindow();
     page.setDefaultTimeout(12000);
     page.on('pageerror', (error) => console.error(profile.handle, error));
-    await page.waitForURL(/social\.html(?:$|#)/);
+    await page.waitForURL(/social\.html(?:$|#)/, { timeout: 30000 });
     await page.evaluate(() => {
       window.qaCallSounds = new Map();
       window.qaControlSoundOrder = [];
@@ -392,12 +392,23 @@ async function run() {
   }
 
   async function directConnection(callId, ...pages) {
-    await Promise.all(pages.map(async (page) => {
-      await page.locator('#in-call').waitFor();
-      await page.waitForFunction((id) => room?.state === 'connected' && room.name === id &&
-        callVoice.state()?.callId === id && callVoice.state().connected && room.remoteParticipants.size === 1,
-      callId, { timeout: 24000 });
-    }));
+    try {
+      await Promise.all(pages.map(async (page) => {
+        await page.locator('#in-call').waitFor();
+        await page.waitForFunction((id) => room?.state === 'connected' && room.name === id &&
+          callVoice.state()?.callId === id && callVoice.state().connected && room.remoteParticipants.size === 1,
+        callId, { timeout: 30000 });
+      }));
+    } catch (cause) {
+      const states = await Promise.all(pages.map((page) => page.evaluate(() => ({
+        call: callVoice.state()?.callId,
+        connected: callVoice.state()?.connected,
+        room: room?.state,
+        peers: room?.remoteParticipants.size,
+        error: document.getElementById('chats-error').textContent,
+      })).catch(() => null)));
+      throw new Error('Os dois clientes não entraram na mesma chamada: ' + JSON.stringify(states), { cause });
+    }
   }
 
   async function sound(page, name, count = 1) {
@@ -683,6 +694,143 @@ async function run() {
     }
     const a = await launch(demo[0]);
     const b = await launch(demo[1]);
+    const lifecycle = process.env.CALLMONT_QA_P2P_LIFECYCLE;
+    if (lifecycle) {
+      assert(['animation', 'expiry', 'recovery'].includes(lifecycle));
+      await openFriend(a.page, 'Bia Souza');
+      await openChat(b.page, 'Ana Lima');
+      const id = await a.page.locator('#chat-list button[aria-current="true"]').getAttribute('data-chat');
+      const endpoint = 'conversations/' + id;
+      const calls = endpoint + '/calls';
+      const currentCall = async () => (await api(endpoint, { token: ana.token })).call;
+      await a.page.emulateMedia({ reducedMotion: 'reduce' });
+      await b.page.emulateMedia({ reducedMotion: lifecycle === 'animation' ? 'no-preference' : 'reduce' });
+      if (lifecycle === 'animation') {
+        await b.page.evaluate(() => {
+          const animate = document.getElementById('chat-ring').animate;
+          document.getElementById('chat-ring').animate = function (...args) {
+            const animation = animate.apply(this, args);
+            animation.pause();
+            return animation;
+          };
+          const start = document.startViewTransition.bind(document);
+          document.startViewTransition = (options) => {
+            if (!options.types?.some((type) => type === 'call-entry' || type === 'call-exit')) return start(options);
+            const stalled = new Promise(() => {});
+            return { ready: stalled, updateCallbackDone: stalled, finished: stalled, skipTransition() {} };
+          };
+        });
+      }
+      if (lifecycle === 'recovery') {
+        await b.page.evaluate(async () => {
+          await loadVoiceSdk();
+          const RealRoom = Room;
+          Room = class extends RealRoom {
+            constructor(options) {
+              super(options);
+              Room = RealRoom;
+              this.connect = () => Promise.reject(new Error('Falha simulada na conexão de voz.'));
+            }
+          };
+        });
+      }
+      await a.page.getByRole('button', { name: 'Ligar', exact: true }).click();
+      const incoming = b.page.locator('#chat-ring-accept');
+      await incoming.waitFor();
+      const first = await currentCall();
+      if (lifecycle === 'animation') {
+        await incoming.click();
+        try {
+          await b.page.waitForFunction((id) => callVoice.state()?.callId === id, first.id, { timeout: 10000 });
+          await directConnection(first.id, a.page, b.page);
+        } catch (error) {
+          const states = await Promise.all([a.page, b.page].map((page) => page.evaluate(() => ({
+            panel: !document.getElementById('in-call').hidden,
+            connected: callVoice.state()?.connected,
+            room: room?.state,
+            error: document.getElementById('chats-error').textContent,
+          }))));
+          throw new Error('O aceite dependeu da animação ou a sala não conectou: ' + JSON.stringify(states), { cause: error });
+        }
+        await b.page.locator('#leave-room').click();
+      } else if (lifecycle === 'recovery') {
+        await incoming.evaluate((button) => { button.click(); button.click(); });
+        await b.page.locator('#chats-error').getByText('Falha simulada na conexão de voz.').waitFor();
+        assert.equal((await currentCall())?.id, first.id, 'A falha de mídia não pode encerrar o aceite antes do prazo.');
+        await b.page.locator('#chat-call').getByText('Tentar novamente', { exact: true }).click();
+        await directConnection(first.id, a.page, b.page);
+        await Promise.all([a.page, b.page].map(async (page) => {
+          const mic = page.locator('#toggle-mic');
+          if (await mic.getAttribute('aria-pressed') === 'true') await mic.click();
+        }));
+        await Promise.all([a.page, b.page].map((page) => page.waitForFunction(async () => {
+          const audio = [...audioElements.values()].find(({ source }) => source === 'microphone');
+          const report = await audio?.track.getRTCStatsReport();
+          return [...(report?.values() || [])].some((stat) => stat.type === 'inbound-rtp' && stat.packetsReceived > 0);
+        })));
+      } else {
+        await api(calls, { method: 'POST', token: bia.token, data: { action: 'accept', callId: first.id } });
+        try { await a.page.waitForFunction(() => callVoice.state()?.connected, null, { timeout: 24000 }); }
+        catch (error) {
+          const state = await a.page.evaluate(() => ({
+            panel: !document.getElementById('in-call').hidden,
+            room: room?.state,
+            error: document.getElementById('chats-error').textContent,
+          }));
+          throw new Error('Quem ligou não conectou antes do teste de expiração: ' + JSON.stringify(state), { cause: error });
+        }
+        assert.deepEqual((await currentCall()).participantIds, [ana.profile.id]);
+        const db = new DatabaseSync(database);
+        try { db.prepare('UPDATE conversation_calls SET expires_at = 0 WHERE id = ?').run(first.id); }
+        finally { db.close(); }
+        await api(calls, { method: 'POST', token: ana.token, data: { action: 'presence', callId: first.id, lease: 'previous' }, expected: 409 });
+        assert.equal(await currentCall(), null, 'A presença de quem ligou não pode manter uma chamada aceita pela metade.');
+      }
+      const nextCall = a.page.getByRole('button', { name: 'Ligar', exact: true });
+      let previousLease;
+      if (lifecycle === 'recovery') {
+        const release = failFirstDeparture(id);
+        await a.page.locator('#leave-room').click();
+        const old = await waitForDepartureRequest(release);
+        previousLease = old.lease;
+        try { await nextCall.click(); }
+        finally { release.release.resolve(); }
+      } else await nextCall.click();
+      await incoming.click();
+      const second = await currentCall();
+      assert.notEqual(second.id, first.id);
+      await directConnection(second.id, a.page, b.page);
+      if (previousLease) {
+        await api(calls, { method: 'POST', token: ana.token, data: { action: 'leave', callId: first.id, lease: previousLease } });
+        await directConnection(second.id, a.page, b.page);
+      }
+      let receiver = b;
+      if (lifecycle === 'expiry') {
+        const stopped = once(b.app.process(), 'exit');
+        void b.app.evaluate(() => process.exit(23)).catch(() => {});
+        assert.equal((await stopped)[0], 23);
+        windows.delete(b.app);
+        const db = new DatabaseSync(database);
+        try {
+          db.prepare('UPDATE conversation_call_members SET expires_at = 0 WHERE call_id = ? AND user_id = ?')
+            .run(second.id, bia.profile.id);
+        } finally { db.close(); }
+        await api(calls, { method: 'POST', token: bia.token, data: { action: 'join', callId: second.id }, expected: 409 });
+        await nextCall.waitFor();
+        receiver = await launch(demo[1], false);
+        await openChat(receiver.page, 'Ana Lima');
+        await nextCall.click();
+        await receiver.page.locator('#chat-ring-accept').click();
+        const third = await currentCall();
+        assert.notEqual(third.id, second.id);
+        await directConnection(third.id, a.page, receiver.page);
+      }
+      await a.page.locator('#leave-room').click();
+      await receiver.page.getByRole('button', { name: 'Ligar', exact: true }).waitFor();
+      assert.equal(await currentCall(), null);
+      console.log('P2P validado: nova chamada sem reiniciar após ' + lifecycle + '.');
+      return;
+    }
     if (process.env.CALLMONT_QA_TRAY === '1') {
       await openFriend(a.page, 'Bia Souza');
       await openChat(b.page, 'Ana Lima');
@@ -1488,7 +1636,7 @@ async function run() {
     const { call: retryDirect } = await api('conversations/' + directId, { token: bia.token });
     assert.equal(retryDirect.state, 'active');
     await openChat(b.page, 'Ana Lima');
-    await b.page.getByRole('button', { name: 'Entrar na chamada', exact: true }).click();
+    await b.page.locator('#chat-call').getByText('Tentar novamente', { exact: true }).click();
     await directConnection(retryDirect.id, a.page, b.page);
     await a.page.locator('#leave-room').click();
     await b.page.locator('#in-call').waitFor({ state: 'hidden', timeout: 18000 });

@@ -199,7 +199,7 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         return withSession(conversation + '/read', { method: 'POST', data: { seq: data.seq } }, expected);
       case 'conversationCall':
         return withSession(conversation + '/calls', {
-          method: 'POST', data: { action: data.action, callId: data.callId, lease: data.lease },
+          method: 'POST', data: { action: data.action, callId: data.callId, lease: data.lease, abandon: data.abandon },
           timeout: expected && data.action === 'leave' ? 2500 : undefined,
         }, expected);
       case 'search':
@@ -232,8 +232,8 @@ function createAccountsClient(file, configuredServer = hostedServer) {
       messageQueues.set(data.id, settled);
       return result;
     }
-    if (operation === 'conversationCall' && expected && (data.action === 'leave' || data.action === 'presence')) {
-      return execute(operation, data, expected);
+    if (operation === 'conversationCall') {
+      return (expected ? Promise.resolve(expected) : run.session()).then((origin) => execute(operation, data, origin));
     }
     const result = queue.then(() => execute(operation, data, expected));
     queue = result.catch(() => {});
