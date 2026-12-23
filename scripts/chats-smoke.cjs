@@ -1630,6 +1630,24 @@ async function run() {
     await b.page.locator('#stage #toggle-call-silence').click();
     await b.page.waitForFunction(() => [...audioElements.values()]
       .some(({ source, media }) => source === 'screen_share_audio' && media.volume === 0.35));
+    const muteScreen = b.page.getByRole('button', { name: 'Silenciar áudio da transmissão' });
+    const screenAudioVolume = (page, volume) => page.waitForFunction((expected) =>
+      [...audioElements.values()].some(({ source, media }) => source === 'screen_share_audio' && media.volume === expected), volume);
+    const microphoneVolumes = () => b.page.evaluate(() => [...audioElements.values()]
+      .filter(({ source }) => source === 'microphone').map(({ media }) => media.volume));
+    const voicesBeforeMute = await microphoneVolumes();
+    assert(voicesBeforeMute.some((volume) => volume > 0));
+    await muteScreen.click();
+    assert.equal(await muteScreen.getAttribute('aria-pressed'), 'true');
+    assert.equal(await b.page.locator('#screen-volume').inputValue(), '0');
+    await screenAudioVolume(b.page, 0);
+    await screenAudioVolume(c.page, 1);
+    assert.deepEqual(await microphoneVolumes(), voicesBeforeMute);
+    assert(await b.page.locator('#screen-video').evaluate((video) => !video.paused && video.videoWidth > 0));
+    await muteScreen.press('Enter');
+    assert.equal(await muteScreen.getAttribute('aria-pressed'), 'false');
+    assert.equal(await b.page.locator('#screen-volume').inputValue(), '35');
+    await screenAudioVolume(b.page, 0.35);
     await b.page.locator('#expand').click();
     await b.page.waitForFunction(() => !document.fullscreenElement);
     const compactSwitch = c.page.locator('#voice-switch');

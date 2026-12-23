@@ -136,6 +136,8 @@ Voltar|=|Back|Volver|Retour|Zurück
 Voltar para conversas|Voltar às conversas|Back to chats|Volver a los chats|Revenir aux conversations|Zurück zu den Chats
 Voltar à chamada|=|Return to call|Volver a la llamada|Revenir à l’appel|Zurück zum Anruf
 Volume da transmissão|=|Screen share volume|Volumen de la transmisión|Volume du partage|Lautstärke der Bildschirmfreigabe
+Silenciar áudio da transmissão|Silenciar o áudio da transmissão|Mute screen share audio|Silenciar el audio de la transmisión|Couper le son du partage|Ton der Bildschirmfreigabe stummschalten
+Reativar áudio da transmissão|Reativar o áudio da transmissão|Unmute screen share audio|Reactivar el audio de la transmisión|Réactiver le son du partage|Ton der Bildschirmfreigabe einschalten
 Volume da voz|=|Voice volume|Volumen de la voz|Volume de la voix|Sprachlautstärke
 nome@exemplo.com|=|name@example.com|nombre@ejemplo.com|nom@exemple.com|name@beispiel.de
 Áudio|=|Audio|Audio|Audio|Audio

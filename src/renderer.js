@@ -63,6 +63,7 @@ let capturePickerRequest = 0;
 let toastTimer;
 let stageTrack;
 let stageIdentity;
+let lastAudibleScreenVolume = 100;
 let videoSample;
 let remoteScreens = [];
 const announcedScreens = new Set();
@@ -324,7 +325,7 @@ function updateRemoteAudioVolume({ track, participant, source }) {
     volume = mutedParticipants.has(participant.identity) ? 0 : vocals.get(participant.identity) ?? 100;
   }
   if (source === Track.Source.ScreenShareAudio) {
-    volume = participant.identity === stageIdentity ? Number(voiceElement('screen-volume').value) : 0;
+    volume = participant.identity === stageIdentity ? voiceElement('screen-volume').valueAsNumber : 0;
   }
   track.setVolume(callSilence || outputMuted ? 0 : volume / 100);
 }
@@ -336,7 +337,18 @@ function setScreenAudio() {
     subscribed ||= audio.participant.identity === stageIdentity;
     updateRemoteAudioVolume(audio);
   }
-  voiceElement('screen-volume-label').hidden = !subscribed;
+  voiceElement('screen-audio-controls').hidden = !subscribed;
+}
+
+function updateScreenVolume() {
+  const volume = voiceElement('screen-volume').valueAsNumber;
+  const muted = volume === 0;
+  if (!muted) lastAudibleScreenVolume = volume;
+  const button = voiceElement('toggle-screen-audio');
+  button.setAttribute('aria-pressed', String(muted));
+  button.querySelector('use').setAttribute('href', muted ? '#i-volume-off' : '#i-volume');
+  locale.attr(button, 'title', l(muted ? 'Reativar áudio da transmissão' : 'Silenciar áudio da transmissão'));
+  setScreenAudio();
 }
 
 function updateScreenSubscriptions() {
@@ -1425,7 +1437,12 @@ voiceElement('share-screen').addEventListener('click', () => {
   else void openCapture();
 });
 voiceElement('stream-picker').addEventListener('change', () => { stageIdentity = voiceElement('stream-picker').value; renderStage(); });
-voiceElement('screen-volume').addEventListener('input', setScreenAudio);
+const screenVolume = voiceElement('screen-volume');
+screenVolume.addEventListener('input', updateScreenVolume);
+voiceElement('toggle-screen-audio').addEventListener('click', () => {
+  screenVolume.valueAsNumber = screenVolume.valueAsNumber === 0 ? lastAudibleScreenVolume : 0;
+  updateScreenVolume();
+});
 voiceElement('screen-video').addEventListener('resize', updateVideoDetails);
 voiceElement('screen-video').addEventListener('playing', updateScreenSubscriptions);
 new ResizeObserver(updateScreenSubscriptions).observe(voiceElement('screen-video'));
