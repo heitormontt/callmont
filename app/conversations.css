@@ -122,6 +122,24 @@
 .chat-message .chat-body { max-width: min(100%, 72ch); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; padding: 7px 11px; border-radius: 9px; background: #132830dc; }
 .chat-message[data-own="true"] .chat-body { background: #17414ed9; }
 .chat-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; color: var(--muted); font-size: 12px; }
+.chat-message[data-deleted="true"] .chat-body { color: var(--muted); font-style: italic; }
+.chat-message-menu.button { width: 28px; min-height: 26px; padding: 0; vertical-align: middle; }
+.chat-message-menu .icon { width: 16px; height: 16px; }
+.chat-message-menu:focus-visible { outline-offset: -2px; }
+.chat-message-actions {
+  inset: auto;
+  margin: 4px 0;
+  padding: 4px;
+  min-width: 160px;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block, flip-inline;
+}
+.chat-message-actions:popover-open { display: grid; }
+.chat-message-actions .button { min-height: 34px; justify-content: flex-start; padding-inline: 10px; font-size: 13px; }
+.chat-message-destructive.button { color: var(--error); }
+#chat-message-confirm.chat-message-destructive { background: #3a2029; border-color: #965469; }
+#chat-message-confirm.chat-message-destructive:hover:not(:disabled) { background: #512938; }
+#chat-message-text { resize: vertical; min-height: 96px; font: inherit; }
 .chat-send-error { color: var(--error); }
 .chat-retry { min-height: 30px; }
 .chat-attachment { display: grid; justify-items: stretch; gap: 4px; min-width: 0; max-width: min(100%, 320px); }

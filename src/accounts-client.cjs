@@ -183,6 +183,7 @@ function createAccountsClient(file, configuredServer = hostedServer) {
         const query = new URLSearchParams();
         if (data.before !== undefined) query.set('before', data.before);
         if (data.after !== undefined) query.set('after', data.after);
+        if (data.changesAfter !== undefined) query.set('changesAfter', data.changesAfter);
         return withSession(conversation + '?' + query, undefined, expected);
       }
       case 'sendMessage':
@@ -190,6 +191,12 @@ function createAccountsClient(file, configuredServer = hostedServer) {
           method: 'POST',
           data: { clientId: data.clientId, text: data.text, attachment: data.attachment },
           timeout: data.attachment ? 60_000 : undefined,
+        }, expected);
+      case 'editMessage':
+      case 'deleteMessage':
+        return withSession(conversation + '/messages/' + encodeURIComponent(data.seq), {
+          method: operation === 'editMessage' ? 'PATCH' : 'DELETE',
+          data: { version: data.version, text: data.text },
         }, expected);
       case 'chatAttachment':
         return withSession(conversation + '/attachments/' + encodeURIComponent(data.seq), {
@@ -232,7 +239,7 @@ function createAccountsClient(file, configuredServer = hostedServer) {
       messageQueues.set(data.id, settled);
       return result;
     }
-    if (operation === 'conversationCall') {
+    if (operation === 'conversationCall' || operation === 'editMessage' || operation === 'deleteMessage') {
       return (expected ? Promise.resolve(expected) : run.session()).then((origin) => execute(operation, data, origin));
     }
     const result = queue.then(() => execute(operation, data, expected));

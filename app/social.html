@@ -32,6 +32,7 @@
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.2 1.8c-.9.8-1.7 1.2-1.7 2.7m0 2.7h.01"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
@@ -538,6 +539,26 @@
       </div>
     </div>
   </main>
+
+  <div id="chat-message-actions" class="glass chat-message-actions" popover="auto" role="group" aria-label="Ações da mensagem">
+    <button id="chat-message-edit-action" class="button quiet" type="button">Editar mensagem</button>
+    <button id="chat-message-delete-action" class="button quiet chat-message-destructive" type="button">Excluir mensagem</button>
+  </div>
+  <dialog id="chat-message-dialog" class="glass glass-dialog" aria-labelledby="chat-message-title">
+    <div class="dialog-heading"><h2 id="chat-message-title">Editar mensagem</h2></div>
+    <form id="chat-message-form">
+      <div id="chat-message-edit">
+        <label for="chat-message-text">Mensagem</label>
+        <textarea id="chat-message-text" class="field" maxlength="4000" rows="4"></textarea>
+      </div>
+      <p id="chat-message-delete-note" hidden>O conteúdo da mensagem e seus anexos serão excluídos para todos na conversa.</p>
+      <p id="chat-message-error" class="message error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="chat-message-cancel" class="button quiet" type="button">Cancelar</button>
+        <button id="chat-message-confirm" class="button primary" type="submit">Salvar alterações</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="group-dialog" class="glass glass-dialog" aria-labelledby="group-dialog-title">
     <div class="dialog-heading">

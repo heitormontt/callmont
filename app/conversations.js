@@ -9,6 +9,10 @@ const chats = (() => {
   let thread;
   let history = [];
   let historyThrough = 0;
+  let changesThrough;
+  let olderChanges;
+  let messageAction;
+  let messageEditor;
   let historyRevision;
   let formerAuthors = new Map();
   let scrollPosition;
@@ -89,6 +93,9 @@ const chats = (() => {
     leftGroupCalls.clear();
     history = [];
     historyThrough = 0;
+    changesThrough = undefined;
+    olderChanges = undefined;
+    closeMessageActions();
     historyRevision = undefined;
     formerAuthors.clear();
     scrollPosition = undefined;
@@ -145,7 +152,7 @@ const chats = (() => {
       preview.append(icon('phone'));
       locale.appendText(preview, label);
     } else {
-      const previewText = entry.lastKind === 'call' ? l(entry.lastText) : entry.lastText;
+      const previewText = ['call', 'deleted'].includes(entry.lastKind) ? l(entry.lastText) : entry.lastText;
       locale.setText(preview, previewText || (entry.kind === 'group' ? l('Grupo') : '@' + entry.peer.handle));
     }
     identity.append(title, preview);
@@ -260,14 +267,16 @@ const chats = (() => {
     message('chat-call-detail', detail);
   }
 
-  function messageRow(entry, pending = false) {
+  function messageRow(entry, pending = false, reusedAttachment) {
     const item = document.createElement('li');
     item.className = 'chat-message';
     item.dataset.own = String(pending || entry.authorId === user.id);
     item.dataset.kind = entry.kind || 'text';
+    if (!pending) item.dataset.seq = String(entry.seq);
+    if (entry.deleted) item.dataset.deleted = 'true';
     const body = document.createElement('p');
     body.className = 'chat-body';
-    locale.setText(body, entry.kind === 'call' ? l(entry.text) : entry.text);
+    locale.setText(body, entry.deleted ? l('Mensagem excluída') : entry.kind === 'call' ? l(entry.text) : entry.text);
     const details = document.createElement('span');
     details.className = 'chat-meta';
     const authorId = pending ? user.id : entry.authorId;
@@ -288,8 +297,31 @@ const chats = (() => {
     const time = document.createElement('span');
     locale.setText(time, pending ? entry.error ? l('Envio pendente') : l('Enviando…') : () => locale.date(entry.createdAt));
     details.append(time);
-    if (entry.text) item.append(body);
-    if (entry.attachment) item.append(attachmentRow(entry, pending));
+    if (entry.edited && !entry.deleted) {
+      const edited = document.createElement('span');
+      locale.setText(edited, l('Editada'));
+      details.append(edited);
+    }
+    if (!pending && !entry.deleted && entry.kind === 'text' && authorId === user.id && changesThrough !== undefined) {
+      const menu = document.createElement('button');
+      menu.type = 'button';
+      menu.className = 'button quiet chat-message-menu';
+      menu.popoverTargetElement = $('chat-message-actions');
+      menu.append(icon('more'));
+      locale.attr(menu, 'aria-label', l('Ações da mensagem'));
+      locale.attr(menu, 'title', l('Ações da mensagem'));
+      menu.addEventListener('click', () => { messageAction = { id: selected, seq: entry.seq, session }; });
+      item.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        messageAction = { id: selected, seq: entry.seq, session };
+        const actions = $('chat-message-actions');
+        actions.hidePopover();
+        actions.showPopover({ source: menu });
+      });
+      details.append(menu);
+    }
+    if (entry.text || entry.deleted) item.append(body);
+    if (entry.attachment && !entry.deleted) item.append(reusedAttachment || attachmentRow(entry, pending));
     item.append(details);
     if (pending && entry.error) {
       time.className = 'chat-send-error';
@@ -448,7 +480,11 @@ const chats = (() => {
     for (const entry of entries) {
       if (entry.authorId === user.id) outbox.delete(entry.clientId);
       const index = entry.seq > (history.at(-1)?.seq ?? 0) ? -1 : history.findIndex(({ seq }) => seq >= entry.seq);
-      if (index >= 0 && history[index].seq === entry.seq) continue;
+      if (index >= 0 && history[index].seq === entry.seq) {
+        messages.append(tail);
+        replaceMessage(index, entry);
+        continue;
+      }
       const row = messageRow(entry);
       if (index < 0) {
         history.push(entry);
@@ -461,6 +497,111 @@ const chats = (() => {
     }
     messages.append(tail);
     renderOutbox();
+  }
+
+  function newerMessage(current, next) {
+    if ((next.changeVersion ?? 0) <= (current.changeVersion ?? 0)) return current;
+    return { ...next, authorName: next.authorName ?? current.authorName };
+  }
+
+  function replaceMessage(index, entry) {
+    const previous = history[index];
+    const updated = newerMessage(previous, entry);
+    if (updated === previous) return;
+    const row = $('chat-messages').children[index];
+    const attachment = row.querySelector('.chat-attachment');
+    if (attachment && updated.deleted) previewObserver.unobserve(attachment);
+    history[index] = updated;
+    row.replaceWith(messageRow(updated, false, attachment));
+  }
+
+  function applyMessageChanges(entries) {
+    for (const entry of entries) {
+      if (olderChanges) {
+        const previous = olderChanges.get(entry.seq);
+        olderChanges.set(entry.seq, previous ? newerMessage(previous, entry) : entry);
+      }
+      const index = history.findIndex(({ seq }) => seq === entry.seq);
+      if (index >= 0) replaceMessage(index, entry);
+    }
+  }
+
+  function closeMessageActions() {
+    messageAction = messageEditor = undefined;
+    $('chat-message-actions').hidePopover();
+    if ($('chat-message-dialog').open) $('chat-message-dialog').close();
+  }
+
+  function showMessageEditor(deleting) {
+    const target = messageAction;
+    if (!target || target.session !== session || target.id !== selected) return;
+    const entry = history.find(({ seq }) => seq === target.seq);
+    if (!entry || entry.authorId !== user.id || entry.kind !== 'text' || entry.deleted) return;
+    $('chat-message-actions').hidePopover();
+    messageEditor = { ...target, entry, deleting };
+    const edit = $('chat-message-text');
+    edit.value = entry.text;
+    edit.disabled = deleting;
+    edit.required = !entry.attachment;
+    $('chat-message-edit').hidden = deleting;
+    $('chat-message-delete-note').hidden = !deleting;
+    locale.setText($('chat-message-title'), deleting ? l('Excluir mensagem') : l('Editar mensagem'));
+    const confirm = $('chat-message-confirm');
+    confirm.classList.toggle('primary', !deleting);
+    confirm.classList.toggle('chat-message-destructive', deleting);
+    locale.setText(confirm, deleting ? l('Excluir mensagem') : l('Salvar alterações'));
+    confirm.disabled = false;
+    $('chat-message-cancel').disabled = false;
+    message('chat-message-error');
+    $('chat-message-dialog').showModal();
+    (deleting ? $('chat-message-cancel') : edit).focus();
+  }
+
+  async function saveMessageChange(event) {
+    event.preventDefault();
+    const editor = messageEditor;
+    const confirm = $('chat-message-confirm');
+    if (!editor || editor.session !== session || confirm.disabled) return;
+    const { deleting, id, seq, entry } = editor;
+    const text = $('chat-message-text').value.trim();
+    if (!deleting && !text && !entry.attachment) {
+      message('chat-message-error', l('Escreva uma mensagem de até 4.000 caracteres.'));
+      return;
+    }
+    message('chat-message-error');
+    confirm.disabled = true;
+    $('chat-message-cancel').disabled = true;
+    try {
+      const { message: updated } = await account(deleting ? 'deleteMessage' : 'editMessage', {
+        id, seq, version: entry.changeVersion ?? 0, text: deleting ? undefined : text,
+      });
+      if (editor.session !== session) return;
+      if (id === selected && thread) applyMessageChanges([updated]);
+      else {
+        const cached = threadCache.get(id);
+        const index = cached?.history.findIndex((row) => row.seq === seq) ?? -1;
+        if (index >= 0) {
+          cached.history[index] = newerMessage(cached.history[index], updated);
+          cached.rows = undefined;
+        }
+      }
+      if (messageEditor === editor) {
+        closeMessageActions();
+        if (selected === id && page === 'chats') {
+          ($('chat-messages').querySelector('[data-seq="' + seq + '"] .chat-message-menu') || $('chat-scroll')).focus({ preventScroll: true });
+        }
+      }
+    } catch (error) {
+      if (editor.session !== session) return;
+      if (error.code === 'SESSION_EXPIRED') problem(error);
+      else if (messageEditor === editor) message('chat-message-error', locale.error(error));
+      else problem(error);
+    } finally {
+      if (messageEditor === editor) {
+        confirm.disabled = false;
+        $('chat-message-cancel').disabled = false;
+      }
+    }
   }
 
   function rememberAuthors(result) {
@@ -499,7 +640,7 @@ const chats = (() => {
     if (!thread) return;
     rememberScroll();
     const cached = {
-      thread, history, historyThrough, revision: historyRevision, formerAuthors, more, scrollPosition, language: locale.current,
+      thread, history, historyThrough, changesThrough, revision: historyRevision, formerAuthors, more, scrollPosition, language: locale.current,
     };
     if (historyRowsValid && history.length <= maxCachedRows) {
       cached.rows = document.createDocumentFragment();
@@ -588,6 +729,8 @@ const chats = (() => {
     selecting += 1;
     const previous = selected;
     selected = thread = undefined;
+    closeMessageActions();
+    changesThrough = olderChanges = undefined;
     history = [];
     historyThrough = 0;
     formerAuthors = new Map();
@@ -615,6 +758,8 @@ const chats = (() => {
     updateChatSelection(previous);
     thread = undefined;
     historyRowsValid = true;
+    closeMessageActions();
+    changesThrough = olderChanges = undefined;
     $('chat-outbox').replaceChildren();
     outboxRows.clear();
     history = [];
@@ -634,6 +779,7 @@ const chats = (() => {
     thread = next;
     more = cached?.more ?? next.hasMore;
     historyThrough = cached?.historyThrough ?? next.messages.at(-1)?.seq ?? 0;
+    changesThrough = cached?.changesThrough ?? next.changesThrough;
     historyRevision = cached?.revision;
     formerAuthors = cached?.formerAuthors ?? new Map();
     rememberAuthors(next);
@@ -695,7 +841,7 @@ const chats = (() => {
         if (owner === session && id !== selected && !threadCache.has(id) && list.some((entry) => entry.id === id)) {
           cacheThread(id, {
             thread: next, history: next.messages, historyThrough: next.messages.at(-1)?.seq ?? 0,
-            revision: observedRevision, formerAuthors: new Map(), more: next.hasMore, scrollPosition: null,
+            changesThrough: next.changesThrough, revision: observedRevision, formerAuthors: new Map(), more: next.hasMore, scrollPosition: null,
           });
         }
         return;
@@ -726,7 +872,7 @@ const chats = (() => {
       do {
         const observedDialing = dialing;
         const observedRevision = revision;
-        next = await account('conversation', { id, after: historyThrough });
+        next = await account('conversation', { id, after: historyThrough, changesAfter: changesThrough ?? 0 });
         if (current !== selecting) return;
         if (observedRevision !== revision && thread.kind === 'direct') next.call = thread.call;
         else preserveAcceptedCall(next, thread.call);
@@ -740,11 +886,13 @@ const chats = (() => {
         rememberAuthors(next);
         renderHeader();
         updateOutgoing(id, next.call, observedDialing);
+        changesThrough = next.changesThrough ?? changesThrough;
         if (next.messages.length) appendMessages(next.messages);
+        if (next.changes?.length) applyMessageChanges(next.changes);
         historyThrough = next.messages.at(-1)?.seq ?? historyThrough;
         historyRevision = observedRevision;
         if (nearBottom) bottom();
-      } while (next.hasMore && next.messages.length);
+      } while ((next.hasMore && next.messages.length) || next.changesHasMore);
       markRead();
     } catch (error) {
       if (current === selecting) {
@@ -763,6 +911,7 @@ const chats = (() => {
     if (button.disabled) return;
     const current = selecting;
     button.disabled = true;
+    const observedChanges = olderChanges = new Map();
     try {
       const result = await account('conversation', { id: selected, before: history[0].seq });
       if (current !== selecting) return;
@@ -773,8 +922,12 @@ const chats = (() => {
       while (anchor && anchor.getBoundingClientRect().bottom <= edge) anchor = anchor.nextElementSibling;
       const top = anchor?.getBoundingClientRect().top;
       rememberAuthors(result);
-      history.unshift(...result.messages);
-      messages.prepend(...result.messages.map((entry) => messageRow(entry)));
+      const older = result.messages.map((entry) => {
+        const change = observedChanges.get(entry.seq);
+        return change ? newerMessage(entry, change) : entry;
+      });
+      history.unshift(...older);
+      messages.prepend(...older.map((entry) => messageRow(entry)));
       more = result.hasMore;
       button.hidden = !more;
       if (anchor) {
@@ -782,7 +935,10 @@ const chats = (() => {
         scroll.scrollTop += shift;
       }
     } catch (error) { if (current === selecting) problem(error); }
-    finally { if (current === selecting) button.disabled = false; }
+    finally {
+      if (olderChanges === observedChanges) olderChanges = undefined;
+      if (current === selecting) button.disabled = false;
+    }
   }
 
   async function send(entry) {
@@ -1377,6 +1533,16 @@ const chats = (() => {
   $('group-close').addEventListener('click', () => $('group-dialog').close());
   $('new-group').addEventListener('click', () => showGroup(false));
   $('chat-group').addEventListener('click', () => { if (thread?.kind === 'group') showGroup(true); });
+  $('chat-message-edit-action').addEventListener('click', () => showMessageEditor(false));
+  $('chat-message-delete-action').addEventListener('click', () => showMessageEditor(true));
+  $('chat-message-form').addEventListener('submit', saveMessageChange);
+  $('chat-message-cancel').addEventListener('click', closeMessageActions);
+  $('chat-message-dialog').addEventListener('cancel', (event) => {
+    if ($('chat-message-confirm').disabled) event.preventDefault();
+  });
+  $('chat-message-dialog').addEventListener('close', () => {
+    if (!$('chat-message-dialog').open) messageEditor = undefined;
+  });
   $('chat-older').addEventListener('click', loadOlder);
   $('chat-retry-load').addEventListener('click', () => void retryOpen?.());
   $('return-voice').addEventListener('click', () => {

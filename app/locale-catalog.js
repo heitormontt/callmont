@@ -320,6 +320,14 @@ Já existe uma amizade ou solicitação entre vocês.|Já existe uma amizade ou 
 Já existe uma chamada nesta conversa.|=|There is already a call in this chat.|Ya hay una llamada en este chat.|Un appel est déjà en cours dans cette conversation.|In diesem Chat läuft bereits ein Anruf.
 Já existe uma chamada sendo aberta.|Já está a ser aberta uma chamada.|A call is already opening.|Ya se está abriendo una llamada.|Un appel est déjà en cours d’ouverture.|Ein Anruf wird bereits geöffnet.
 Já existe uma conta com esse e-mail.|Já existe uma conta com esse endereço de e-mail.|An account already uses that email.|Ya existe una cuenta con ese correo.|Un compte utilise déjà cette adresse e-mail.|Diese E-Mail-Adresse wird bereits für ein Konto verwendet.
+Ações da mensagem|=|Message actions|Acciones del mensaje|Actions du message|Nachrichtenaktionen
+Editar mensagem|=|Edit message|Editar mensaje|Modifier le message|Nachricht bearbeiten
+Excluir mensagem|Eliminar mensagem|Delete message|Eliminar mensaje|Supprimer le message|Nachricht löschen
+Mensagem excluída|Mensagem eliminada|Deleted message|Mensaje eliminado|Message supprimé|Nachricht gelöscht
+Editada|=|Edited|Editado|Modifié|Bearbeitet
+O conteúdo da mensagem e seus anexos serão excluídos para todos na conversa.|O conteúdo da mensagem e os seus anexos serão eliminados para todos na conversa.|The message content and its attachments will be deleted for everyone in the conversation.|El contenido del mensaje y sus archivos adjuntos se eliminarán para todos en la conversación.|Le contenu du message et ses pièces jointes seront supprimés pour tous dans la conversation.|Der Nachrichteninhalt und seine Anhänge werden für alle in der Unterhaltung gelöscht.
+Você só pode alterar suas próprias mensagens.|Só pode alterar as suas próprias mensagens.|You can only change your own messages.|Solo puedes modificar tus propios mensajes.|Vous pouvez modifier uniquement vos propres messages.|Du kannst nur deine eigenen Nachrichten ändern.
+A mensagem mudou. Abra as ações da mensagem novamente.|A mensagem mudou. Abra novamente as ações da mensagem.|The message changed. Open its actions again.|El mensaje cambió. Vuelve a abrir sus acciones.|Le message a changé. Ouvrez à nouveau ses actions.|Die Nachricht wurde geändert. Öffne ihre Aktionen erneut.
 Mensagem indisponível.|=|Message unavailable.|Mensaje no disponible.|Message indisponible.|Nachricht nicht verfügbar.
 Muitas tentativas. Aguarde um minuto.|Demasiadas tentativas. Aguarde um minuto.|Too many attempts. Wait one minute.|Demasiados intentos. Espera un minuto.|Trop de tentatives. Patientez une minute.|Zu viele Versuche. Warte eine Minute.
 Nenhuma conta com esse @ foi encontrada.|Não foi encontrada nenhuma conta com esse @.|No account was found with that username.|No se ha encontrado ninguna cuenta con ese @.|Aucun compte ne correspond à ce nom d’utilisateur.|Zu diesem Benutzernamen wurde kein Konto gefunden.

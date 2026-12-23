@@ -694,6 +694,94 @@ async function run() {
     }
     const a = await launch(demo[0]);
     const b = await launch(demo[1]);
+    if (process.env.CALLMONT_QA_MESSAGE_EDITS === '1') {
+      await openFriend(a.page, 'Bia Souza');
+      await openChat(b.page, 'Ana Lima');
+      const id = await a.page.locator('#chat-list button[aria-current="true"]').getAttribute('data-chat');
+      const thread = 'conversations/' + id;
+      await sendConfirmed(a.page, 'Mensagem original');
+      await sendConfirmed(a.page, 'Mensagem mais recente');
+      const own = chatRow(a.page, 'Mensagem original');
+      const received = chatRow(b.page, 'Mensagem original');
+      await received.waitFor();
+      const seq = Number(await own.getAttribute('data-seq'));
+      const route = thread + '/messages/' + seq;
+      assert.equal(await received.getByRole('button', { name: 'Ações da mensagem' }).count(), 0);
+      await api(route, { method: 'PATCH', token: bia.token, data: { version: 0, text: 'Alteração proibida' }, expected: 403 });
+      await api(route, { method: 'DELETE', token: outsider.token, data: { version: 0 }, expected: 404 });
+      const original = (await api(thread, { token: ana.token })).messages.find((message) => message.seq === seq);
+      const group = await api('conversations/groups', { method: 'POST', token: ana.token,
+        data: { name: 'Edições no grupo', memberIds: [bia.profile.id] } });
+      await openChat(b.page, 'Edições no grupo');
+      await own.getByRole('button', { name: 'Ações da mensagem' }).focus();
+      await a.page.keyboard.press('Enter');
+      await a.page.locator('#chat-message-actions').waitFor({ state: 'visible' });
+      await screenshot(a.page, 'acoes-da-mensagem');
+      await a.page.getByRole('button', { name: 'Editar mensagem', exact: true }).click();
+      const edit = a.page.getByRole('dialog', { name: 'Editar mensagem' });
+      assert.equal(await edit.getByRole('textbox', { name: 'Mensagem', exact: true }).inputValue(), 'Mensagem original');
+      await edit.getByRole('textbox', { name: 'Mensagem', exact: true }).fill('Mensagem editada');
+      await screenshot(a.page, 'editar-mensagem');
+      await edit.getByRole('button', { name: 'Salvar alterações' }).click();
+      await edit.waitFor({ state: 'hidden' });
+      await openChat(b.page, 'Ana Lima');
+      await chatRow(b.page, 'Mensagem editada').getByText('Editada', { exact: true }).waitFor();
+      await api(route, { method: 'PATCH', token: ana.token, data: { version: 0, text: 'Versão antiga' }, expected: 409 });
+      const replay = await api(thread + '/messages', { method: 'POST', token: ana.token,
+        data: { clientId: original.clientId, text: original.text } });
+      assert.equal(replay.message.text, 'Mensagem editada');
+
+      await chatRow(a.page, 'Mensagem editada').getByRole('button', { name: 'Ações da mensagem' }).click();
+      await a.page.locator('#chat-message-delete-action').click();
+      let confirmation = a.page.getByRole('dialog', { name: 'Excluir mensagem' });
+      await confirmation.getByRole('button', { name: 'Cancelar' }).click();
+      await confirmation.waitFor({ state: 'hidden' });
+      await chatRow(b.page, 'Mensagem editada').waitFor();
+      await chatRow(a.page, 'Mensagem editada').getByRole('button', { name: 'Ações da mensagem' }).click();
+      await a.page.locator('#chat-message-delete-action').click();
+      await confirmation.getByRole('button', { name: 'Excluir mensagem' }).click();
+      await chatRow(b.page, 'Mensagem excluída').waitFor();
+      assert.equal(await chatRow(b.page, 'Mensagem editada').count(), 0);
+      await chatRow(b.page, 'Mensagem mais recente').waitFor();
+      const tombstone = (await api(thread, { token: bia.token })).messages.find((entry) => entry.seq === seq);
+      assert.equal(tombstone.deleted, true);
+      assert.equal(tombstone.text, '');
+      assert.equal((await api(thread + '/messages', { method: 'POST', token: ana.token,
+        data: { clientId: original.clientId, text: original.text } })).message.deleted, true);
+
+      const groupPath = 'conversations/' + group.id;
+      await openChat(a.page, 'Edições no grupo');
+      await openChat(b.page, 'Edições no grupo');
+      const compact = await b.app.browserWindow(b.page);
+      await compact.evaluate((window) => { window.unmaximize(); window.setSize(760, 570); });
+      await b.page.waitForFunction(() => innerWidth < 930);
+      await b.page.locator('#chat-file').setInputFiles({
+        name: 'anexo-de-teste.txt', mimeType: 'text/plain', buffer: Buffer.from('Arquivo para exclusão'),
+      });
+      await sendConfirmed(b.page, 'Legenda do anexo');
+      await chatRow(a.page, 'Legenda do anexo').getByRole('button', { name: 'Baixar anexo-de-teste.txt' }).waitFor();
+      const fileSeq = Number(await chatRow(b.page, 'Legenda do anexo').getAttribute('data-seq'));
+      await api(groupPath + '/messages/' + fileSeq, { method: 'DELETE', token: ana.token, data: { version: 0 }, expected: 403 });
+      await chatRow(b.page, 'Legenda do anexo').getByRole('button', { name: 'Ações da mensagem' }).click();
+      await b.page.locator('#chat-message-edit-action').click();
+      await b.page.locator('#chat-message-text').fill('Legenda nova');
+      await b.page.getByRole('button', { name: 'Salvar alterações' }).click();
+      await chatRow(a.page, 'Legenda nova').getByRole('button', { name: 'Baixar anexo-de-teste.txt' }).waitFor();
+      await chatRow(b.page, 'Legenda nova').getByRole('button', { name: 'Ações da mensagem' }).click();
+      const menuFits = await b.page.locator('#chat-message-actions').evaluate((menu) => {
+        const bounds = menu.getBoundingClientRect();
+        return bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+      });
+      assert(menuFits, 'O menu da mensagem deve caber na janela compacta.');
+      await b.page.locator('#chat-message-delete-action').click();
+      confirmation = b.page.getByRole('dialog', { name: 'Excluir mensagem' });
+      await screenshot(b.page, 'excluir-mensagem');
+      await confirmation.getByRole('button', { name: 'Excluir mensagem' }).click();
+      await chatRow(a.page, 'Mensagem excluída').waitFor();
+      await api(groupPath + '/attachments/' + fileSeq, { token: ana.token, expected: 404 });
+      console.log('Edição e exclusão sincronizadas no P2P e no grupo, com permissão por autor e bloqueio do anexo excluído.');
+      return;
+    }
     const lifecycle = process.env.CALLMONT_QA_P2P_LIFECYCLE;
     if (lifecycle) {
       assert(['animation', 'expiry', 'recovery'].includes(lifecycle));
