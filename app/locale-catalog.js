@@ -369,6 +369,21 @@ Remover anexo|=|Remove attachment|Quitar adjunto|Retirer la pièce jointe|Anhang
 Inserir emoji|=|Insert emoji|Insertar emoji|Insérer un emoji|Emoji einfügen
 Emojis|=|Emojis|Emojis|Emojis|Emojis
 Baixar {name}|Descarregar {name}|Download {name}|Descargar {name}|Télécharger {name}|{name} herunterladen
+Ampliar {name}|=|Enlarge {name}|Ampliar {name}|Agrandir {name}|{name} vergrößern
+Visualizador de imagem|=|Image viewer|Visor de imágenes|Visionneuse d’images|Bildbetrachter
+Ações da imagem|=|Image actions|Acciones de la imagen|Actions de l’image|Bildaktionen
+Reduzir zoom|=|Zoom out|Alejar|Zoom arrière|Verkleinern
+Aumentar zoom|=|Zoom in|Acercar|Zoom avant|Vergrößern
+Baixar imagem|Descarregar imagem|Download image|Descargar imagen|Télécharger l’image|Bild herunterladen
+Encaminhar imagem|=|Forward image|Reenviar imagen|Transférer l’image|Bild weiterleiten
+Encaminhar para|=|Forward to|Reenviar a|Transférer à|Weiterleiten an
+Selecione uma conversa|=|Select a chat|Selecciona una conversación|Sélectionnez une discussion|Chat auswählen
+Nenhuma outra conversa disponível|=|No other chats available|No hay otras conversaciones disponibles|Aucune autre discussion disponible|Keine weiteren Chats verfügbar
+Imagem ampliada|=|Enlarged image|Imagen ampliada|Image agrandie|Vergrößertes Bild
+Carregando imagem…|A carregar imagem…|Loading image…|Cargando imagen…|Chargement de l’image…|Bild wird geladen…
+Não foi possível abrir a imagem.|=|Couldn’t open the image.|No se pudo abrir la imagen.|Impossible d’ouvrir l’image.|Das Bild konnte nicht geöffnet werden.
+Não foi possível encaminhar a imagem.|=|Couldn’t forward the image.|No se pudo reenviar la imagen.|Impossible de transférer l’image.|Das Bild konnte nicht weitergeleitet werden.
+Imagem encaminhada.|=|Image forwarded.|Imagen reenviada.|Image transférée.|Bild weitergeleitet.
 Baixando…|A descarregar…|Downloading…|Descargando…|Téléchargement…|Wird heruntergeladen…
 O arquivo deve ter até 10 MB.|O ficheiro deve ter até 10 MB.|The file must be 10 MB or smaller.|El archivo debe pesar como máximo 10 MB.|Le fichier doit faire 10 Mo maximum.|Die Datei darf höchstens 10 MB groß sein.
 Não foi possível ler o arquivo.|Não foi possível ler o ficheiro.|Couldn’t read the file.|No se pudo leer el archivo.|Impossible de lire le fichier.|Die Datei konnte nicht gelesen werden.

@@ -106,6 +106,7 @@ async function run() {
   const server = createAccountsServer({ database, media });
   const windows = new Set();
   let failSend = false;
+  let failAttachment = false;
   let alertFailure;
   let detailGate;
   let messageLatency;
@@ -154,6 +155,10 @@ async function run() {
     }
     if (failSend && request.method === 'POST' && request.url.endsWith('/messages')) {
       failSend = false;
+      return unavailable(response);
+    }
+    if (failAttachment && request.method === 'GET' && pathname.includes('/attachments/')) {
+      failAttachment = false;
       return unavailable(response);
     }
     if (request.method === 'GET') {
@@ -318,7 +323,7 @@ async function run() {
     } else assert.equal(await mark.textContent(), initials);
   }
 
-  async function verifyChatAttachments(sender, receiver, guest, id) {
+  async function verifyChatAttachments(sender, receiver, guest, id, group) {
     const input = sender.page.locator('#chat-input');
     await input.fill('Posição ');
     await input.press('End');
@@ -372,10 +377,77 @@ async function run() {
     await sender.page.locator('#chat-file').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: picture });
     await sender.page.locator('#chat-draft-name').getByText('foto.png').waitFor();
     await send(sender.page, 'Imagem com legenda');
-    const image = chatRow(receiver.page, 'Imagem com legenda').getByRole('img', { name: 'foto.png' });
+    const pictureRow = chatRow(receiver.page, 'Imagem com legenda');
+    const image = pictureRow.getByRole('img', { name: 'foto.png' });
     await image.waitFor();
     assert.equal(await image.evaluate((element) => element.naturalWidth), picture.readUInt32BE(16));
+    assert.equal(await pictureRow.getByRole('button', { name: 'Baixar foto.png' }).count(), 0);
+    assert.equal(await pictureRow.getByText('foto.png', { exact: true }).count(), 0);
     await screenshot(receiver.page, 'arquivos-e-imagem-no-chat');
+    const thumbnail = pictureRow.getByRole('button', { name: 'Ampliar foto.png' });
+    failAttachment = true;
+    await thumbnail.press('Enter');
+    const viewer = receiver.page.getByRole('dialog', { name: 'Visualizador de imagem' });
+    await viewer.getByText('Não foi possível abrir a imagem.').waitFor();
+    await viewer.getByRole('button', { name: 'Tentar novamente' }).click();
+    const original = viewer.getByRole('img', { name: 'foto.png' });
+    await original.waitFor();
+    const fit = await original.boundingBox();
+    const previewSize = await image.boundingBox();
+    assert(fit.width > previewSize.width && fit.height > previewSize.height);
+    await viewer.getByRole('button', { name: 'Aumentar zoom' }).click();
+    await viewer.getByRole('button', { name: 'Reduzir zoom' }).waitFor();
+    const zoomed = await original.boundingBox();
+    assert(zoomed.width > fit.width * 1.9 && zoomed.height > fit.height * 1.9);
+    await viewer.getByRole('button', { name: 'Reduzir zoom' }).click();
+    assert.equal((await original.boundingBox()).width, fit.width);
+    await screenshot(receiver.page, 'imagem-ampliada');
+
+    const picturePath = path.join(scratch, 'imagem-baixada.png');
+    await receiver.app.evaluate(({ dialog }, filePath) => {
+      globalThis.chatDownload = { showSaveDialog: dialog.showSaveDialog };
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, picturePath);
+    try {
+      const downloadImage = viewer.getByRole('button', { name: 'Baixar imagem' });
+      await downloadImage.click();
+      await receiver.page.waitForFunction(() => !document.getElementById('chat-image-download').disabled);
+      assert.deepEqual(await fs.readFile(picturePath), picture);
+    } finally {
+      await receiver.app.evaluate(({ dialog }) => {
+        dialog.showSaveDialog = globalThis.chatDownload.showSaveDialog;
+        delete globalThis.chatDownload;
+      });
+    }
+    await receiver.page.keyboard.press('Escape');
+    await viewer.waitFor({ state: 'hidden' });
+    assert(await thumbnail.evaluate((element) => document.activeElement === element));
+
+    await receiver.page.locator('#chat-input').fill('Rascunho preservado');
+    const native = await receiver.app.browserWindow(receiver.page);
+    await native.evaluate((window) => { window.unmaximize(); window.setSize(760, 570); });
+    await thumbnail.click();
+    await original.waitFor();
+    await viewer.getByRole('button', { name: 'Encaminhar imagem' }).click();
+    const select = viewer.getByLabel('Encaminhar para');
+    await select.selectOption({ label: group.name });
+    await screenshot(receiver.page, 'encaminhar-imagem-compacto');
+    failSend = true;
+    await viewer.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await viewer.getByRole('button', { name: 'Tentar novamente' }).click();
+    await viewer.getByText('Imagem encaminhada.', { exact: true }).waitFor();
+    await viewer.getByRole('button', { name: 'Fechar', exact: true }).click();
+    assert.equal(await receiver.page.locator('#chat-input').inputValue(), 'Rascunho preservado');
+    await native.evaluate((window) => window.maximize());
+    await openChat(receiver.page, group.name);
+    await openChat(sender.page, group.name);
+    for (const client of [sender, receiver]) {
+      const forwarded = client.page.locator('#chat-messages').getByRole('img', { name: 'foto.png' });
+      await forwarded.waitFor();
+      assert.equal(await forwarded.count(), 1);
+      assert.equal(await forwarded.evaluate((element) => element.naturalWidth), picture.readUInt32BE(16));
+    }
+
     await openFriend(sender.page, 'Cris Santos');
     await openChat(sender.page, 'Bia Souza');
     await chatRow(sender.page, 'Imagem com legenda').getByRole('img', { name: 'foto.png' }).waitFor();
@@ -983,12 +1055,11 @@ async function run() {
       await openFriend(a.page, 'Bia Souza');
       await openChat(b.page, 'Ana Lima');
       const id = await a.page.locator('#chat-list button[aria-current="true"]').getAttribute('data-chat');
-      await verifyChatAttachments(a, b, { memberToken: ana.token, outsideToken: outsider.token }, id);
-      const c = await launch(demo[2]);
       const group = { name: 'Anexos em grupo', memberIds: [bia.profile.id, cris.profile.id] };
       await api('conversations/groups', { method: 'POST', token: ana.token, data: group });
+      await verifyChatAttachments(a, b, { memberToken: ana.token, outsideToken: outsider.token }, id, group);
+      const c = await launch(demo[2]);
       await openChat(a.page, group.name);
-      await openChat(b.page, group.name);
       await openChat(c.page, group.name);
       await a.page.locator('#chat-file').setInputFiles({ name: 'lista.txt', mimeType: 'text/plain', buffer: Buffer.from('Anexo do grupo') });
       await sendConfirmed(a.page, 'Arquivo do grupo 📎');
@@ -996,7 +1067,7 @@ async function run() {
         await client.page.locator('#chat-messages').getByRole('button', { name: 'Baixar lista.txt' }).waitFor();
         await chatRow(client.page, 'Arquivo do grupo 📎').waitFor();
       }
-      console.log('Emojis, reenvio, download, imagem, anexos em grupo e acesso por membro validados.');
+      console.log('Emojis, reenvio, miniaturas, zoom, download, encaminhamento e anexos em grupo validados.');
       return;
     }
     if (process.env.CALLMONT_QA_CHAT_LATENCY === '1') {

@@ -13,6 +13,7 @@ const chats = (() => {
   let olderChanges;
   let messageAction;
   let messageEditor;
+  let imageViewer;
   let historyRevision;
   let formerAuthors = new Map();
   let scrollPosition;
@@ -96,6 +97,7 @@ const chats = (() => {
     changesThrough = undefined;
     olderChanges = undefined;
     closeMessageActions();
+    closeImageViewer();
     historyRevision = undefined;
     formerAuthors.clear();
     scrollPosition = undefined;
@@ -343,28 +345,201 @@ const chats = (() => {
       (megabytes ? ' MB' : ' KB');
   }
 
-  function showImagePreview(image, file) {
+  function showImagePreview(preview, file) {
+    const { image, placeholder } = preview;
     const url = URL.createObjectURL(file);
     image.src = url;
     return image.decode().then(() => {
       const scroll = $('chat-scroll');
       const pinned = image.isConnected && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 6;
       image.hidden = false;
+      placeholder.hidden = true;
       if (pinned) bottom();
     }, () => {}).finally(() => URL.revokeObjectURL(url));
   }
 
+  function readChatImage(preview) {
+    if (preview.file) return Promise.resolve(preview.file);
+    const { id, seq, mime } = preview;
+    // Share the in-flight download without keeping every full-size image in the history cache.
+    preview.download ??= account('chatAttachment', { id, seq })
+      .then(({ bytes }) => new Blob([bytes], { type: mime }))
+      .finally(() => { preview.download = undefined; });
+    return preview.download;
+  }
+
   async function loadImagePreview(card, preview) {
-    const { id, seq, image, mime } = preview;
+    const { id, image } = preview;
     if (!card.isConnected || id !== selected || !image.hidden || preview.loading) return;
     const current = session;
     preview.loading = true;
     try {
-      const { bytes } = await account('chatAttachment', { id, seq });
-      if (current === session) await showImagePreview(image, new Blob([bytes], { type: mime }));
+      const file = await readChatImage(preview);
+      if (current === session) await showImagePreview(preview, file);
     } catch (error) {
       if (error.code === 'SESSION_EXPIRED' && current === session) problem(error);
     } finally { preview.loading = false; }
+  }
+
+  function closeImageViewer() {
+    const viewer = imageViewer;
+    if (!viewer) return;
+    imageViewer = undefined;
+    $('chat-image-viewer').close();
+    $('chat-image-original').removeAttribute('src');
+    if (viewer.url) URL.revokeObjectURL(viewer.url);
+  }
+
+  function updateImageTools(viewer) {
+    const ready = Boolean(viewer.blob);
+    $('chat-image-zoom-out').disabled = !ready || viewer.zoom <= 1;
+    $('chat-image-zoom-in').disabled = !ready || viewer.zoom >= 4;
+    $('chat-image-download').disabled = !ready || !viewer.seq || Boolean(viewer.downloading);
+    $('chat-image-forward').disabled = !ready || !viewer.seq || Boolean(viewer.forwarding);
+    $('chat-image-original').style.setProperty('--image-zoom', viewer.zoom);
+  }
+
+  function zoomChatImage(factor) {
+    const viewer = imageViewer;
+    const stage = $('chat-image-stage');
+    const x = (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth;
+    const y = (stage.scrollTop + stage.clientHeight / 2) / stage.scrollHeight;
+    viewer.zoom = Math.min(4, Math.max(1, viewer.zoom * factor));
+    updateImageTools(viewer);
+    stage.scrollLeft = x * stage.scrollWidth - stage.clientWidth / 2;
+    stage.scrollTop = y * stage.scrollHeight - stage.clientHeight / 2;
+  }
+
+  async function loadViewerImage(viewer) {
+    const image = $('chat-image-original');
+    $('chat-image-retry').hidden = true;
+    message('chat-image-status', l('Carregando imagem…'));
+    try {
+      const blob = await readChatImage(viewer.preview);
+      if (imageViewer !== viewer) return;
+      viewer.url = URL.createObjectURL(blob);
+      image.src = viewer.url;
+      await image.decode();
+      if (imageViewer !== viewer) return;
+      viewer.blob = blob;
+      image.style.setProperty('--image-width', image.naturalWidth + 'px');
+      image.style.setProperty('--image-ratio', image.naturalWidth / image.naturalHeight);
+      image.hidden = false;
+      message('chat-image-status');
+      updateImageTools(viewer);
+      if (viewer.preview.image.hidden && !viewer.preview.loading) void showImagePreview(viewer.preview, blob);
+    } catch (error) {
+      if (imageViewer !== viewer) return;
+      if (viewer.url) URL.revokeObjectURL(viewer.url);
+      viewer.url = undefined;
+      image.removeAttribute('src');
+      if (error.code === 'SESSION_EXPIRED') return problem(error);
+      message('chat-image-status', l('Não foi possível abrir a imagem.'));
+      $('chat-image-retry').hidden = false;
+    }
+  }
+
+  function openImageViewer(preview) {
+    closeImageViewer();
+    const viewer = { preview, seq: preview.seq, zoom: 1 };
+    imageViewer = viewer;
+    const image = $('chat-image-original');
+    image.hidden = true;
+    image.alt = preview.image.alt;
+    $('chat-image-destination').hidden = true;
+    $('chat-image-forward').setAttribute('aria-expanded', 'false');
+    updateImageTools(viewer);
+    $('chat-image-viewer').showModal();
+    void loadViewerImage(viewer);
+  }
+
+  async function downloadViewerImage() {
+    const viewer = imageViewer;
+    viewer.downloading = true;
+    updateImageTools(viewer);
+    try { await window.callmont.saveChatAttachment({ id: viewer.preview.id, seq: viewer.seq }); }
+    catch (error) {
+      if (imageViewer !== viewer) return;
+      if (error.code === 'SESSION_EXPIRED') problem(error);
+      else message('chat-image-status', locale.error(error));
+    } finally {
+      viewer.downloading = false;
+      if (imageViewer === viewer) updateImageTools(viewer);
+    }
+  }
+
+  function chooseImageDestination() {
+    const form = $('chat-image-destination');
+    const select = $('chat-image-chat');
+    form.hidden = !form.hidden;
+    $('chat-image-forward').setAttribute('aria-expanded', String(!form.hidden));
+    if (form.hidden) return;
+    if (!imageViewer.forward) {
+      const option = new Option('', '');
+      option.disabled = true;
+      const destinations = list.filter(({ id }) => id !== imageViewer.preview.id);
+      locale.setText(option, destinations.length ? l('Selecione uma conversa') : l('Nenhuma outra conversa disponível'));
+      select.replaceChildren(option, ...destinations.map(({ id, name, peer }) =>
+        new Option(peer ? name + ' · @' + peer.handle : name, id)));
+      select.value = '';
+      select.disabled = !destinations.length;
+      $('chat-image-send').disabled = true;
+      locale.setText($('chat-image-send'), l('Enviar'));
+    }
+    (select.disabled ? $('chat-image-send') : select).focus();
+  }
+
+  function attachmentData(file) {
+    const reader = new FileReader();
+    return new Promise((resolve, reject) => {
+      reader.addEventListener('load', () => resolve(reader.result.slice(reader.result.indexOf(',') + 1)));
+      reader.addEventListener('error', reject);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function forwardViewerImage(event) {
+    event.preventDefault();
+    const viewer = imageViewer;
+    const select = $('chat-image-chat');
+    const button = $('chat-image-send');
+    if (!viewer?.blob || !viewer.seq || button.disabled || !select.value) return;
+    const id = select.value;
+    viewer.forwarding = true;
+    updateImageTools(viewer);
+    button.disabled = select.disabled = true;
+    message('chat-image-status', l('Enviando…'));
+    try {
+      if (!viewer.forward) {
+        const data = await attachmentData(viewer.blob);
+        if (imageViewer !== viewer) return;
+        const attachment = { file: viewer.blob, mime: viewer.blob.type, name: viewer.preview.image.alt, data };
+        viewer.forward = { id, attachment, text: '', clientId: crypto.randomUUID() };
+        outbox.set(viewer.forward.clientId, viewer.forward);
+      }
+      const sent = await send(viewer.forward);
+      if (imageViewer !== viewer) return;
+      if (!sent) {
+        message('chat-image-status', viewer.forward.error || l('Não foi possível encaminhar a imagem.'));
+        locale.setText(button, l('Tentar novamente'));
+        return;
+      }
+      viewer.forward = undefined;
+      $('chat-image-destination').hidden = true;
+      $('chat-image-forward').setAttribute('aria-expanded', 'false');
+      message('chat-image-status', l('Imagem encaminhada.'));
+    } catch {
+      if (imageViewer !== viewer) return;
+      select.disabled = false;
+      message('chat-image-status', l('Não foi possível ler o arquivo.'));
+    } finally {
+      if (imageViewer === viewer) {
+        viewer.forwarding = false;
+        button.disabled = false;
+        updateImageTools(viewer);
+        ($('chat-image-destination').hidden ? $('chat-image-forward') : button).focus();
+      }
+    }
   }
 
   function attachmentRow(entry, pending) {
@@ -373,15 +548,24 @@ const chats = (() => {
     const card = document.createElement('div');
     card.className = 'chat-attachment';
     if (previewTypes.has(attachment.mime)) {
+      const thumbnail = document.createElement('button');
+      thumbnail.className = 'chat-image-thumbnail';
+      thumbnail.type = 'button';
+      locale.attr(thumbnail, 'aria-label', l('Ampliar {name}', { name: attachment.name }));
+      const placeholder = icon('photo');
       const image = document.createElement('img');
       image.hidden = true;
       image.alt = attachment.name;
-      card.append(image);
-      if (pending) showImagePreview(image, attachment.file);
+      thumbnail.append(placeholder, image);
+      card.append(thumbnail);
+      const preview = { id, seq, image, placeholder, mime: attachment.mime, file: attachment.file, clientId: entry.clientId };
+      thumbnail.addEventListener('click', () => openImageViewer(preview));
+      if (pending) void showImagePreview(preview, attachment.file);
       else {
-        previews.set(card, { id, seq, image, mime: attachment.mime });
+        previews.set(card, preview);
         previewObserver.observe(card);
       }
+      return card;
     }
     const file = document.createElement('button');
     file.className = 'button secondary';
@@ -427,7 +611,7 @@ const chats = (() => {
     renderDraftAttachment();
   }
 
-  function prepareAttachment(file) {
+  async function prepareAttachment(file) {
     if (!file || !thread) return;
     if (file.size > 10 * 1024 * 1024) {
       message('chat-attachment-error', l('O arquivo deve ter até 10 MB.'));
@@ -437,20 +621,18 @@ const chats = (() => {
     const draft = { name: file.name, size: file.size, mime: file.type, file };
     draftAttachments.set(id, draft);
     clearComposer();
-    const reader = new FileReader();
-    reader.addEventListener('load', () => {
+    try {
+      const data = await attachmentData(file);
       if (draftAttachments.get(id) !== draft) return;
-      draft.data = reader.result.slice(reader.result.indexOf(',') + 1);
+      draft.data = data;
       if (id === selected) renderDraftAttachment();
-    });
-    reader.addEventListener('error', () => {
+    } catch {
       if (draftAttachments.get(id) !== draft) return;
       draftAttachments.delete(id);
       if (id !== selected) return;
       renderDraftAttachment();
       message('chat-attachment-error', l('Não foi possível ler o arquivo.'));
-    });
-    reader.readAsDataURL(file);
+    }
   }
 
   function renderOutbox() {
@@ -478,7 +660,14 @@ const chats = (() => {
     const messages = $('chat-messages');
     const tail = document.createDocumentFragment();
     for (const entry of entries) {
-      if (entry.authorId === user.id) outbox.delete(entry.clientId);
+      if (entry.authorId === user.id) {
+        outbox.delete(entry.clientId);
+        if (imageViewer && !imageViewer.seq && entry.attachment &&
+            imageViewer.preview.clientId === entry.clientId && imageViewer.preview.id === selected) {
+          imageViewer.seq = entry.seq;
+          updateImageTools(imageViewer);
+        }
+      }
       const index = entry.seq > (history.at(-1)?.seq ?? 0) ? -1 : history.findIndex(({ seq }) => seq >= entry.seq);
       if (index >= 0 && history[index].seq === entry.seq) {
         messages.append(tail);
@@ -510,7 +699,10 @@ const chats = (() => {
     if (updated === previous) return;
     const row = $('chat-messages').children[index];
     const attachment = row.querySelector('.chat-attachment');
-    if (attachment && updated.deleted) previewObserver.unobserve(attachment);
+    if (attachment && updated.deleted) {
+      previewObserver.unobserve(attachment);
+      if (imageViewer?.seq === updated.seq) closeImageViewer();
+    }
     history[index] = updated;
     row.replaceWith(messageRow(updated, false, attachment));
   }
@@ -730,6 +922,7 @@ const chats = (() => {
     const previous = selected;
     selected = thread = undefined;
     closeMessageActions();
+    closeImageViewer();
     changesThrough = olderChanges = undefined;
     history = [];
     historyThrough = 0;
@@ -759,6 +952,7 @@ const chats = (() => {
     thread = undefined;
     historyRowsValid = true;
     closeMessageActions();
+    closeImageViewer();
     changesThrough = olderChanges = undefined;
     $('chat-outbox').replaceChildren();
     outboxRows.clear();
@@ -953,7 +1147,8 @@ const chats = (() => {
       const { message: saved } = await account('sendMessage', {
         id, clientId, text, attachment: attachment && { name: attachment.name, data: attachment.data },
       });
-      if (current !== session || !outbox.has(entry.clientId)) return;
+      if (current !== session) return false;
+      if (!outbox.has(entry.clientId)) return true;
       if (saved?.clientId === entry.clientId && saved.authorId === user.id) {
         if (entry.id === selected && thread) {
           const scroll = $('chat-scroll');
@@ -962,13 +1157,16 @@ const chats = (() => {
           appendMessages([saved]);
           if (nearBottom) bottom();
         } else entry.confirmed = saved;
+        return true;
       } else if (entry.id === selected) void updateThread();
     } catch (error) {
-      if (current !== session || !outbox.has(entry.clientId)) return;
+      if (current !== session) return false;
+      if (!outbox.has(entry.clientId)) return true;
       entry.error = locale.error(error);
       if (entry.id === selected) renderOutbox();
       if (error.code === 'SESSION_EXPIRED') problem(error);
     }
+    return false;
   }
 
   function canShowIncoming(entry, now) {
@@ -1537,6 +1735,20 @@ const chats = (() => {
   $('chat-message-delete-action').addEventListener('click', () => showMessageEditor(true));
   $('chat-message-form').addEventListener('submit', saveMessageChange);
   $('chat-message-cancel').addEventListener('click', closeMessageActions);
+  $('chat-image-close').addEventListener('click', closeImageViewer);
+  $('chat-image-viewer').addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeImageViewer();
+  });
+  $('chat-image-retry').addEventListener('click', () => void loadViewerImage(imageViewer));
+  $('chat-image-zoom-in').addEventListener('click', () => zoomChatImage(2));
+  $('chat-image-zoom-out').addEventListener('click', () => zoomChatImage(0.5));
+  $('chat-image-download').addEventListener('click', () => void downloadViewerImage());
+  $('chat-image-forward').addEventListener('click', chooseImageDestination);
+  $('chat-image-chat').addEventListener('change', ({ currentTarget }) => {
+    $('chat-image-send').disabled = !currentTarget.value;
+  });
+  $('chat-image-destination').addEventListener('submit', forwardViewerImage);
   $('chat-message-dialog').addEventListener('cancel', (event) => {
     if ($('chat-message-confirm').disabled) event.preventDefault();
   });
