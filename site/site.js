@@ -27,11 +27,56 @@ function getInstaller(release) {
   }) ?? null;
 }
 
+const releaseDate = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "long",
+  timeZone: "America/Sao_Paulo",
+});
+
+// The repository lists changes in Markdown before the installation instructions.
+function readChanges(body) {
+  if (typeof body !== "string") return [];
+  const items = [];
+  const paragraphs = [];
+  for (const line of body.split(/\r?\n/)) {
+    const text = line.trim();
+    if (/^(?:#{1,6}\s+)?(?:instalação|instalador|download|sha-?256|mudanças desde|full changelog)\b/i.test(text)) break;
+    if (!text || text.startsWith("#") || text.includes("/compare/")) continue;
+    const bullet = text.match(/^(?:[-*+]|\d+[.)])\s+(.+)/);
+    const content = (bullet ? bullet[1] : text)
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/\*\*|__|\x60/g, "");
+    if (bullet) items.push(content);
+    else if (items.length && /^\s+/.test(line)) items[items.length - 1] += " " + content;
+    else paragraphs.push(content);
+  }
+  return items.length ? items : paragraphs;
+}
+
 function showRelease(release, installer) {
-  document.querySelector("[data-release-version]").textContent = release.tag_name;
-  document.querySelector("[data-installer-meta]").textContent = installer
-    ? "· " + byteFormatter.format(installer.size / 1_000_000) + " MB · Instalador .exe"
-    : "· Consulte os arquivos da versão";
+  const version = release.tag_name;
+  const date = new Date(release.published_at);
+  const published = document.querySelector(".release-info time");
+  published.hidden = !release.published_at || Number.isNaN(date.getTime());
+  if (!published.hidden) {
+    published.dateTime = date.toISOString();
+    published.textContent = releaseDate.format(date);
+  }
+
+  document.querySelector("[data-release-version]").textContent = version;
+  document.querySelector("[data-installer-meta]").textContent = installer?.size > 0
+    ? " · " + byteFormatter.format(installer.size / 1_000_000) + " MB"
+    : "";
+  document.querySelector(".release-notes").href =
+    "https://github.com/" + repository + "/releases/tag/" + encodeURIComponent(version);
+
+  const changes = readChanges(release.body);
+  const list = document.querySelector(".changes");
+  list.replaceChildren(...changes.map(change => {
+    const item = document.createElement("li");
+    item.textContent = change;
+    return item;
+  }));
+  list.hidden = changes.length === 0;
 }
 
 async function requestLatestRelease() {
@@ -44,7 +89,7 @@ async function requestLatestRelease() {
     if (!response.ok) return null;
 
     const release = await response.json();
-    if (typeof release?.tag_name !== "string" || release.draft || release.prerelease) {
+    if (typeof release?.tag_name !== "string" || !release.tag_name.trim() || release.draft || release.prerelease) {
       return null;
     }
 
@@ -376,7 +421,7 @@ function jump(hash, smoothScroll) {
   let top;
   if (index >= 0 && bounds.pin) top = chapterTop(index);
   else if (hash === "#recursos") top = bounds.tourTop - (bounds.pin ? 0 : header.offsetHeight);
-  else if (hash === "#inicio") top = 0;
+  else if (hash === "#download" || hash === "#inicio") top = 0;
   else {
     const target = document.getElementById(hash.slice(1));
     if (!target) return;
@@ -390,8 +435,16 @@ for (const anchor of document.querySelectorAll('a[href^="#"]')) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (anchor.hash !== location.hash) history.pushState(null, "", anchor.hash);
+    if (anchor.hash === "#novidades") refreshRelease();
     jump(anchor.hash, event.detail > 0);
-    if (anchor.hash === "#recursos" && !event.detail) choices[0].focus({ preventScroll: true });
+    if (!event.detail) {
+      const firstAction = {
+        "#recursos": choices[0],
+        "#download": $("[data-download]"),
+        "#novidades": $(".release-notes"),
+      }[anchor.hash];
+      firstAction?.focus({ preventScroll: true });
+    }
   });
 }
 
@@ -441,7 +494,7 @@ for (const type of ["pointerdown", "wheel"]) {
 reduced.addEventListener("change", motionMode);
 window.addEventListener("scroll", schedule, { passive: true });
 window.addEventListener("resize", resize);
-window.addEventListener("hashchange", () => jump(location.hash || "#inicio", false));
+window.addEventListener("hashchange", () => jump(location.hash || "#download", false));
 motionMode();
 document.fonts.ready.then(() => {
   resize();

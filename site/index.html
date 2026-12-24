@@ -25,14 +25,14 @@
   <a class="skip" href="#recursos">Pular para a seção App</a>
   <header>
     <div class="wrap bar">
-      <a class="brand" href="#inicio" aria-label="Callmont, início">
+      <a class="brand" href="#download" aria-label="Callmont, download">
         <img class="dock" src="assets/brand-mark.png" width="32" height="22" alt="">
         <img class="name" src="assets/wordmark.png" width="116" height="22" alt="">
       </a>
       <nav aria-label="Principal">
-        <a href="#inicio" aria-current="location">Início</a>
+        <a href="#download" aria-current="location">Download</a>
         <a href="#recursos">App</a>
-        <a href="#download">Baixar</a>
+        <a href="#novidades">Novidades</a>
       </nav>
       <a class="github" href="https://github.com/heitormontt/callmont" aria-label="Callmont no GitHub"><svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg><span>GitHub</span></a>
     </div>
@@ -43,7 +43,7 @@
     <canvas class="aurora"></canvas>
   </div>
   <main>
-    <section class="hero" aria-labelledby="title">
+    <section class="hero" id="download" aria-labelledby="title">
       <div class="intro">
         <div class="slot">
           <button type="button" class="pulse" aria-label="Fazer a marca pulsar" hidden></button>
@@ -81,6 +81,7 @@
           <a class="button" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
             <svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg> Baixar para Windows
           </a>
+          <p class="compatibility">Windows 10 e 11 · 64 bits<span data-installer-meta></span></p>
           <p data-download-status role="status"></p>
         </div>
       </div>
@@ -129,25 +130,28 @@
       </div>
     </section>
 
-    <section class="download" id="download" aria-labelledby="download-title">
+    <section class="news" id="novidades" aria-labelledby="news-title">
       <div class="outro wrap">
-        <img src="assets/brand-mark.png" width="84" height="57" alt="">
-        <h2 id="download-title">Baixe o Callmont</h2>
-        <p>Disponível gratuitamente para Windows 10 e 11 de 64 bits.</p>
-        <div class="cta">
-          <a class="button" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
-            <svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg> Baixar para Windows
-          </a>
-          <p data-download-status role="status"></p>
+        <div class="news-heading">
+          <h2 id="news-title">Novidades</h2>
+          <p class="release-info">
+            <strong data-release-version>v1.4.0</strong>
+            <time datetime="2026-12-23T19:34:58Z">23 de dezembro de 2026</time>
+          </p>
+          <a class="release-notes" href="https://github.com/heitormontt/callmont/releases/tag/v1.4.0">Notas completas da versão</a>
         </div>
-        <a class="version" href="https://github.com/heitormontt/callmont/releases/latest">
-          <span data-release-version>Última versão</span> <span data-installer-meta>· Ver detalhes</span>
-        </a>
+        <ul class="changes">
+          <li>Corrigimos o aceite de chamadas individuais que ficava carregando e o encerramento que impedia uma nova ligação.</li>
+          <li>Edite e exclua suas mensagens em conversas individuais e em grupo.</li>
+          <li>Abra imagens em tamanho maior para aproximar, baixar o original ou encaminhar.</li>
+          <li>Silencie o áudio de uma transmissão de tela pelo alto-falante e restaure o volume com outro clique.</li>
+          <li>As telas continuam respondendo se a animação for interrompida. O toque aguarda a saída de áudio selecionada.</li>
+        </ul>
       </div>
     </section>
   </main>
   <footer class="wrap">
-    <div><a href="https://github.com/heitormontt/callmont/releases">Versões</a><a href="mailto:callmont.app@gmail.com">Suporte</a></div>
+    <div><a href="https://github.com/heitormontt/callmont/releases">Histórico de versões</a><a href="mailto:callmont.app@gmail.com">Suporte</a></div>
   </footer>
 
   <dialog aria-label="Captura ampliada do Callmont">
