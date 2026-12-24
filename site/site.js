@@ -92,8 +92,6 @@ const slot = $(".slot");
 const carrier = $(".carrier");
 const dock = $(".dock");
 const sky = window.createAurora?.($(".sky"));
-const headset = $(".headset");
-const gamepad = $(".gamepad");
 const emblem = $(".emblem");
 const eyes = $(".eyes");
 const halo = $(".halo");
@@ -145,20 +143,6 @@ function measure() {
   current = -1;
 }
 
-// Scroll carries the foreground out to the sides while the pointer tilts it.
-function moveDevices() {
-  if (!bounds || scrollY >= bounds.tourTop) return;
-  const progress = clamp(scrollY / bounds.tourTop);
-  const { x, y } = pointer;
-  const scale = 1 + .22 * progress;
-  headset.style.transform = "perspective(900px) translate3d(" + (x * 7 - progress * 56) +
-    "%," + (y * 5 + progress * 24) + "%,0) rotateY(" + x * 13 + "deg) rotateX(" +
-    (-y * 9) + "deg) rotate(" + (-progress * 24 + x * 3) + "deg) scale(" + scale + ")";
-  gamepad.style.transform = "perspective(900px) translate3d(" + (-x * 6 + progress * 60) +
-    "%," + (-y * 6 - progress * 22) + "%,0) rotateY(" + x * 16 + "deg) rotateX(" +
-    (-y * 14) + "deg) rotate(" + (progress * 29 - x * 4) + "deg) scale(" + scale + ")";
-}
-
 function renderHero(y) {
   const b = bounds;
   const p = clamp(y / b.travel);
@@ -169,7 +153,6 @@ function renderHero(y) {
   root.classList.toggle("away", y >= b.tourTop);
   carrier.hidden = !flying;
   pulse.hidden = p > .08;
-  moveDevices();
   sky?.travel(y / b.tourTop, y >= b.tourTop && y < b.tourTop + b.range);
   if (!flying) return;
 
@@ -259,7 +242,6 @@ function track(now) {
     moving ||= Math.abs(delta) + Math.abs(pointer[v]) > .002;
   }
   const { x, y } = pointer;
-  moveDevices();
   sky?.move(x, y);
   emblem.style.transform = "perspective(600px) rotateY(" + x * 14 + "deg) rotateX(" + y * -12 + "deg)";
   eyes.style.transform = "translate(" + x * 14 + "px," + y * 15 + "px)";
@@ -300,7 +282,7 @@ function motionMode() {
     root.classList.remove("flying", "approaching", "away");
     carrier.hidden = false;
     slot.append(carrier);
-    for (const item of [carrier, ...signals, halo, headset, gamepad, outro, emblem, eyes]) item.removeAttribute("style");
+    for (const item of [carrier, ...signals, halo, outro, emblem, eyes]) item.removeAttribute("style");
   } else {
     document.body.append(carrier);
   }

@@ -61,7 +61,7 @@ header.solid::before { opacity: 1; }
   isolation: isolate;
   overflow: clip;
 }
-/* The aurora stays behind the page. The two devices leave with the hero. */
+/* The aurora stays behind the page. */
 body { isolation: isolate; }
 .sky, .sky canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .sky {
@@ -81,21 +81,6 @@ body { isolation: isolate; }
   inset: 0;
   background: radial-gradient(ellipse 35% 52% at 50% 54%, #031931af, transparent),
     linear-gradient(#00081469, transparent 24%, transparent 72%, #010b18c9);
-}
-.equipment { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.headset, .gamepad { position: absolute; aspect-ratio: 1; }
-.headset { width: min(24vw, 44svh); left: 3.6%; top: 40%; }
-.gamepad { width: min(26vw, 48svh); right: 2.8%; top: 42%; }
-.device { width: 100%; height: 100%; background: url("assets/equipamentos.webp") left / 200% 100% no-repeat; }
-.gamepad .device { background-position: right; }
-@media (prefers-reduced-motion: no-preference) {
-  .device { animation: drift 6s cubic-bezier(.37, 0, .63, 1) infinite alternate; }
-  .gamepad .device { animation-delay: -4s; animation-duration: 7s; }
-  .away .device, .paused .device { animation-play-state: paused; }
-}
-@keyframes drift {
-  from { transform: translateY(-2%) rotate(-2deg); }
-  to { transform: translateY(3%) rotate(2deg); }
 }
 .intro { display: grid; justify-items: center; text-align: center; padding-bottom: 3svh; }
 .slot { width: clamp(8.5rem, min(15vw, 23svh), 15rem); aspect-ratio: 680 / 460; position: relative; }
@@ -257,9 +242,6 @@ html:has(dialog[open]) { overflow: hidden; }
   .sound { width: 26vw; }
   .slot { width: clamp(8.25rem, 22vw, 11rem); }
   h1 img { width: min(62vw, 29rem); }
-  .headset, .gamepad { top: 65%; width: min(26vw, 24svh); }
-  .headset { left: 3%; }
-  .gamepad { right: 3%; }
 }
 @media (max-width: 740px) {
   :root { --bar: 4.25rem; }
@@ -271,7 +253,6 @@ html:has(dialog[open]) { overflow: hidden; }
   .dock { width: 1.65rem; }
   .name { width: min(24vw, 6rem); }
   .flying:not(.approaching) .name { transform: translateX(-2.1rem); }
-  .intro { padding-bottom: 15svh; }
   .slot { width: min(34vw, 9.5rem); }
   .sound { width: 30vw; }
   .sound i { width: 2px; }
@@ -285,9 +266,6 @@ html:has(dialog[open]) { overflow: hidden; }
   .shot span .icon { width: 1rem; }
   .pinned { height: 230svh; }
   .pinned .choices { margin-bottom: 2rem; }
-  .headset, .gamepad { width: min(35vw, 19svh); top: 69%; }
-  .headset { left: 6%; }
-  .gamepad { right: 6%; }
   .pinned .shot { width: 100%; }
   .outro { padding-block: 7rem; }
   footer { flex-direction: column; padding-block: 1.25rem; }
@@ -302,19 +280,13 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 @media (max-height: 600px) and (min-aspect-ratio: 6/5) {
   .hero { height: max(26rem, 100svh); }
-  .intro { padding-bottom: 3svh; }
-  .headset, .gamepad { top: 42%; width: 23vw; }
-  .headset { left: 2%; }
-  .gamepad { right: 2%; }
   .slot { width: 7rem; }
   .message { margin-top: 1rem; }
   h1 img { width: 17rem; }
   .hero-bottom { bottom: .5rem; }
 }
 @media (max-height: 645px) and (max-width: 740px) and (max-aspect-ratio: 6/5) {
-  .headset, .gamepad { width: 16svh; top: 70%; }
   .hero-bottom { bottom: .75rem; }
-  .intro { padding-bottom: 16svh; }
   .slot { width: min(29vw, 6.8rem); }
   .message { margin-top: 1rem; }
   .hero .cta { margin-top: 1.25rem; }
@@ -328,7 +300,6 @@ html:has(dialog[open]) { overflow: hidden; }
   h1 img { width: 13rem; }
   .hero .cta { margin-top: 1rem; }
   .hero .button { min-height: 3rem; font-size: .95rem; }
-  .headset, .gamepad { width: min(20vw, 45svh); top: 35%; }
   .hero-bottom { bottom: .5rem; }
 }
 
