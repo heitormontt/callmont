@@ -53,7 +53,6 @@ header.solid::before { opacity: 1; }
 .github { justify-self: end; gap: .5rem; }
 .github .icon, .author .icon { width: 1.55rem; height: 1.55rem; }
 
-/* The landscape, foreground and signal each move on their own plane. */
 .hero {
   height: max(34rem, 100svh);
   position: relative;
@@ -62,14 +61,41 @@ header.solid::before { opacity: 1; }
   isolation: isolate;
   overflow: clip;
 }
-.sky, .sky::after, .sky img { position: absolute; inset: 0; }
-.sky { z-index: -1; overflow: hidden; background: #03162b; }
-.sky img { width: 100%; height: 100%; object-fit: cover; }
-@media (min-aspect-ratio: 2/1) { .sky img { object-position: center 70%; } }
+/* The aurora stays behind the page. The two devices leave with the hero. */
+body { isolation: isolate; }
+.sky, .sky canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sky {
+  z-index: -1;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 40%, #062c49 0%, transparent 55%),
+    radial-gradient(ellipse at 10% 62%, #03566b 0%, transparent 40%),
+    radial-gradient(ellipse at 88% 66%, #044d7f 0%, transparent 43%),
+    linear-gradient(#010813, #021b39 58%, #010912);
+}
+.sky .stars { position: absolute; inset: -3%; width: 106%; height: 106%; }
+.sky .aurora { position: absolute; mix-blend-mode: screen; }
 .sky::after {
   content: "";
-  background: linear-gradient(#010c19a6, transparent 24%, transparent 67%, #020c1833 83%, #030c16),
-    radial-gradient(ellipse 38% 65% at 50% 60%, #001226ad, #00183147 60%, transparent);
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 35% 52% at 50% 54%, #031931af, transparent),
+    linear-gradient(#00081469, transparent 24%, transparent 72%, #010b18c9);
+}
+.equipment { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.headset, .gamepad { position: absolute; aspect-ratio: 1; }
+.headset { width: min(24vw, 44svh); left: 3.6%; top: 40%; }
+.gamepad { width: min(26vw, 48svh); right: 2.8%; top: 42%; }
+.device { width: 100%; height: 100%; background: url("assets/equipamentos.webp") left / 200% 100% no-repeat; }
+.gamepad .device { background-position: right; }
+@media (prefers-reduced-motion: no-preference) {
+  .device { animation: drift 6s cubic-bezier(.37, 0, .63, 1) infinite alternate; }
+  .gamepad .device { animation-delay: -4s; animation-duration: 7s; }
+  .away .device, .paused .device { animation-play-state: paused; }
+}
+@keyframes drift {
+  from { transform: translateY(-2%) rotate(-2deg); }
+  to { transform: translateY(3%) rotate(2deg); }
 }
 .intro { display: grid; justify-items: center; text-align: center; padding-bottom: 3svh; }
 .slot { width: clamp(8.5rem, min(15vw, 23svh), 15rem); aspect-ratio: 680 / 460; position: relative; }
@@ -140,7 +166,17 @@ h1 img { width: clamp(19rem, min(38vw, 61svh), 39rem); max-width: 82vw; margin: 
 .motion .icon { width: 1.05rem; }
 
 /* A vertical gallery remains usable with JavaScript off and with reduced motion. */
-.tour { position: relative; background: radial-gradient(ellipse closest-side, #09263a, transparent); }
+.tour {
+  position: relative;
+  background: linear-gradient(var(--night), #030c16cf 12%, #030c16cf 87%, var(--night));
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 82% 0 0;
+  background: linear-gradient(transparent, var(--night));
+  z-index: -1;
+}
 .stage { padding-block: 3rem; text-align: center; }
 .choices { justify-content: center; gap: .25rem; margin-bottom: 2rem; }
 .choices a { justify-content: center; gap: .55rem; padding: .75rem 1.2rem; border-radius: 2rem; color: var(--muted); font-size: .95rem; font-weight: 700; }
@@ -184,18 +220,19 @@ figcaption p, .outro p { margin-top: .8rem; color: var(--muted); font-size: clam
 .keyboard .pinned figure:not(:first-child) .shot img, .keyboard .name { transition: none; }
 .pinned figure[inert] { pointer-events: none; }
 .pinned .shot { width: min(100%, 68rem, (98svh - var(--bar) - 13rem) * 1.48); }
-.download { overflow: clip; position: relative; text-align: center; }
-.download::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(var(--night), #021223b5 40%, #03122199 70%, var(--night)), url("assets/vale.webp") center 75% / cover;
+.download {
+  overflow: clip;
+  position: relative;
+  text-align: center;
+  background: linear-gradient(var(--night), #01112780 35%, #03122580 67%, var(--night));
 }
+
 .outro { position: relative; padding: clamp(6rem, 18svh, 14rem) 0; display: grid; justify-items: center; }
 .outro img { margin-bottom: 2rem; filter: drop-shadow(0 0 28px #00d9ff70); }
-.outro h2 { font-size: clamp(3rem, 7.5vw, 7rem); }
+.outro h2 { font-size: clamp(2.7rem, 6.6vw, 6.5rem); }
 .outro p { color: #deeef9; }
 .version { font-size: .875rem; color: #d2e4f3; margin-top: 2.8rem; }
+footer.wrap { width: 100%; padding-inline: max(var(--gutter), (100% - 90rem) / 2); background: var(--night); }
 footer { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding-block: 2rem; color: var(--muted); }
 .author { gap: .7rem; }
 .author strong { color: white; }
@@ -220,10 +257,9 @@ html:has(dialog[open]) { overflow: hidden; }
   .sound { width: 26vw; }
   .slot { width: clamp(8.25rem, 22vw, 11rem); }
   h1 img { width: min(62vw, 29rem); }
-}
-@media (max-aspect-ratio: 4/5) {
-  .sky img { object-position: center 78%; }
-  .download::before { background-image: linear-gradient(var(--night), #021223b5 40%, #03122199 70%, var(--night)), url("assets/vale-vertical.webp"); }
+  .headset, .gamepad { top: 65%; width: min(26vw, 24svh); }
+  .headset { left: 3%; }
+  .gamepad { right: 3%; }
 }
 @media (max-width: 740px) {
   :root { --bar: 4.25rem; }
@@ -235,7 +271,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .dock { width: 1.65rem; }
   .name { width: min(24vw, 6rem); }
   .flying:not(.approaching) .name { transform: translateX(-2.1rem); }
-  .intro { padding-bottom: 4svh; }
+  .intro { padding-bottom: 15svh; }
   .slot { width: min(34vw, 9.5rem); }
   .sound { width: 30vw; }
   .sound i { width: 2px; }
@@ -249,7 +285,9 @@ html:has(dialog[open]) { overflow: hidden; }
   .shot span .icon { width: 1rem; }
   .pinned { height: 230svh; }
   .pinned .choices { margin-bottom: 2rem; }
-  .sky::after { background: linear-gradient(#00081866, transparent 45%, #00162822 72%, var(--night)); }
+  .headset, .gamepad { width: min(35vw, 19svh); top: 69%; }
+  .headset { left: 6%; }
+  .gamepad { right: 6%; }
   .pinned .shot { width: 100%; }
   .outro { padding-block: 7rem; }
   footer { flex-direction: column; padding-block: 1.25rem; }
@@ -263,11 +301,35 @@ html:has(dialog[open]) { overflow: hidden; }
   .message p { max-width: 18rem; margin-inline: auto; }
 }
 @media (max-height: 600px) and (min-aspect-ratio: 6/5) {
-  .hero { height: 35rem; }
+  .hero { height: max(26rem, 100svh); }
+  .intro { padding-bottom: 3svh; }
+  .headset, .gamepad { top: 42%; width: 23vw; }
+  .headset { left: 2%; }
+  .gamepad { right: 2%; }
   .slot { width: 7rem; }
   .message { margin-top: 1rem; }
   h1 img { width: 17rem; }
-  .hero-bottom { bottom: 1rem; }
+  .hero-bottom { bottom: .5rem; }
+}
+@media (max-height: 645px) and (max-width: 740px) and (max-aspect-ratio: 6/5) {
+  .headset, .gamepad { width: 16svh; top: 70%; }
+  .hero-bottom { bottom: .75rem; }
+  .intro { padding-bottom: 16svh; }
+  .slot { width: min(29vw, 6.8rem); }
+  .message { margin-top: 1rem; }
+  .hero .cta { margin-top: 1.25rem; }
+}
+@media (max-height: 475px) and (min-aspect-ratio: 6/5) {
+  .hero { height: max(23rem, 100svh); }
+  .slot { width: 5rem; }
+  .intro { padding: 1rem 0 0; }
+  .message { margin-top: .6rem; }
+  .message p { font-size: .95rem; width: auto; margin-top: .5rem; }
+  h1 img { width: 13rem; }
+  .hero .cta { margin-top: 1rem; }
+  .hero .button { min-height: 3rem; font-size: .95rem; }
+  .headset, .gamepad { width: min(20vw, 45svh); top: 35%; }
+  .hero-bottom { bottom: .5rem; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

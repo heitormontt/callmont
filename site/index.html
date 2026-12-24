@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#05101c">
   <meta name="description" content="Baixe o Callmont grátis para Windows. Converse com amigos, faça chamadas de voz e compartilhe sua tela.">
-  <title>Callmont — Download para Windows</title>
+  <title>Callmont — Baixe para Windows</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link rel="preload" href="assets/Manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/vale.webp" media="(min-aspect-ratio: 4/5)" as="image" fetchpriority="high">
+  <link rel="preload" href="assets/equipamentos.webp" as="image" fetchpriority="high">
   <link rel="stylesheet" href="styles.css">
+  <script src="aurora.js" defer></script>
   <script src="site.js" defer></script>
 </head>
 <body id="inicio">
@@ -34,18 +35,22 @@
       <nav aria-label="Principal">
         <a href="#inicio" aria-current="location">Início</a>
         <a href="#recursos">Demonstração</a>
-        <a href="#download">Download</a>
+        <a href="#download">Baixar</a>
       </nav>
       <a class="github" href="https://github.com/heitormontt/callmont" aria-label="Callmont no GitHub"><svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg><span>GitHub</span></a>
     </div>
   </header>
 
+  <div class="sky" aria-hidden="true">
+    <canvas class="stars"></canvas>
+    <canvas class="aurora"></canvas>
+  </div>
   <main>
     <section class="hero" aria-labelledby="title">
-      <picture class="sky" aria-hidden="true">
-        <source media="(aspect-ratio < 4/5)" srcset="assets/vale-vertical.webp">
-        <img src="assets/vale.webp" alt="" width="1672" height="941" fetchpriority="high">
-      </picture>
+      <div class="equipment" aria-hidden="true">
+        <div class="headset"><div class="device"></div></div>
+        <div class="gamepad"><div class="device"></div></div>
+      </div>
       <div class="intro">
         <div class="slot">
           <button type="button" class="pulse" aria-label="Fazer a marca pulsar" hidden></button>
@@ -77,7 +82,7 @@
         </div>
         <div class="message">
           <h1 id="title"><img src="assets/wordmark.png" width="960" height="181" alt="Callmont"></h1>
-          <p>Seus amigos a uma chamada de distância.</p>
+          <p>Converse com seus amigos enquanto joga.</p>
         </div>
         <div class="cta">
           <a class="button" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
@@ -87,7 +92,7 @@
         </div>
       </div>
       <div class="hero-bottom wrap">
-        <a class="explore" href="#recursos"><span aria-hidden="true"></span>Role para explorar</a>
+        <a class="explore" href="#recursos"><span aria-hidden="true"></span>Conheça o aplicativo</a>
         <button class="motion" type="button" aria-label="Pausar animações" title="Pausar animações" hidden><svg class="icon" aria-hidden="true"><use href="#i-pause"></use></svg></button>
       </div>
     </section>
@@ -101,21 +106,21 @@
         </nav>
         <div class="frames">
           <figure id="conversas">
-            <figcaption><h2>Bora jogar hoje?</h2><p>Combine a partida por mensagem, em grupo ou no privado.</p></figcaption>
+            <figcaption><h2>Combine a próxima partida</h2><p>Escolha o jogo e o horário em uma conversa individual ou em grupo.</p></figcaption>
             <a class="shot" href="assets/conversas.png" aria-label="Ampliar imagem — Conversa no grupo Turma de sexta com Júlia, Rafa e Camila no Callmont">
               <img src="assets/conversas.png" width="1180" height="750" alt="Conversa no grupo Turma de sexta com Júlia, Rafa e Camila no Callmont" decoding="async" loading="lazy">
               <span><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg></span>
             </a>
           </figure>
           <figure id="chamadas">
-            <figcaption><h2>Todo mundo na call.</h2><p>Ligue direto do grupo e continue conversando por texto durante a chamada.</p></figcaption>
+            <figcaption><h2>Reúna o grupo em uma call</h2><p>Ligue para o grupo e continue trocando mensagens durante a partida.</p></figcaption>
             <a class="shot" href="assets/chamadas.png" aria-label="Ampliar imagem — Chamada de voz com os participantes do grupo e os controles de áudio do Callmont">
               <img src="assets/chamadas.png" width="1180" height="750" alt="Chamada de voz com os participantes do grupo e os controles de áudio do Callmont" decoding="async" loading="lazy">
               <span><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg></span>
             </a>
           </figure>
           <figure id="transmissao">
-            <figcaption><h2>Mostra aí.</h2><p>Compartilhe uma janela ou a tela inteira com quem está na chamada.</p></figcaption>
+            <figcaption><h2>Compartilhe sua tela</h2><p>Mostre uma janela ou a tela inteira aos participantes da chamada.</p></figcaption>
             <a class="shot" href="assets/tela.png" aria-label="Ampliar imagem — Apresentação Noite de jogos compartilhada na chamada do Callmont">
               <img src="assets/tela.png" width="1180" height="750" alt="Apresentação Noite de jogos compartilhada na chamada do Callmont" decoding="async" loading="lazy">
               <span><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg></span>
@@ -128,8 +133,8 @@
     <section class="download" id="download" aria-labelledby="download-title">
       <div class="outro wrap">
         <img src="assets/brand-mark.png" width="84" height="57" alt="">
-        <h2 id="download-title">Bora pra call?</h2>
-        <p>Grátis para Windows 10 e 11 de 64 bits.</p>
+        <h2 id="download-title">Baixe o Callmont</h2>
+        <p>Disponível gratuitamente para Windows 10 e 11 de 64 bits.</p>
         <div class="cta">
           <a class="button" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
             <svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg> Baixar para Windows

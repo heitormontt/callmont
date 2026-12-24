@@ -73,7 +73,7 @@ for (const link of document.querySelectorAll("[data-download]")) {
     const installer = await refreshRelease();
     downloadPending = false;
 
-    status.textContent = installer ? "Instalador solicitado ao GitHub." : "Abrindo a página da versão no GitHub…";
+    status.textContent = installer ? "Solicitação de download enviada ao GitHub." : "Abrindo a versão mais recente no GitHub…";
     window.location.assign(installer?.browser_download_url ?? releasePage);
   });
 }
@@ -87,12 +87,13 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
 const clamp = (n) => Math.min(1, Math.max(0, n));
 const smooth = (n) => n * n * (3 - 2 * n);
-const hero = $(".hero");
 const header = $("header");
 const slot = $(".slot");
 const carrier = $(".carrier");
 const dock = $(".dock");
-const landscape = $(".sky img");
+const sky = window.createAurora?.($(".sky"));
+const headset = $(".headset");
+const gamepad = $(".gamepad");
 const emblem = $(".emblem");
 const eyes = $(".eyes");
 const halo = $(".halo");
@@ -144,6 +145,20 @@ function measure() {
   current = -1;
 }
 
+// Scroll carries the foreground out to the sides while the pointer tilts it.
+function moveDevices() {
+  if (!bounds || scrollY >= bounds.tourTop) return;
+  const progress = clamp(scrollY / bounds.tourTop);
+  const { x, y } = pointer;
+  const scale = 1 + .22 * progress;
+  headset.style.transform = "perspective(900px) translate3d(" + (x * 7 - progress * 56) +
+    "%," + (y * 5 + progress * 24) + "%,0) rotateY(" + x * 13 + "deg) rotateX(" +
+    (-y * 9) + "deg) rotate(" + (-progress * 24 + x * 3) + "deg) scale(" + scale + ")";
+  gamepad.style.transform = "perspective(900px) translate3d(" + (-x * 6 + progress * 60) +
+    "%," + (-y * 6 - progress * 22) + "%,0) rotateY(" + x * 16 + "deg) rotateX(" +
+    (-y * 14) + "deg) rotate(" + (progress * 29 - x * 4) + "deg) scale(" + scale + ")";
+}
+
 function renderHero(y) {
   const b = bounds;
   const p = clamp(y / b.travel);
@@ -154,9 +169,8 @@ function renderHero(y) {
   root.classList.toggle("away", y >= b.tourTop);
   carrier.hidden = !flying;
   pulse.hidden = p > .08;
-  if (y < b.tourTop) {
-    landscape.style.transform = "translate3d(0," + y * .29 + "px,0) scale(" + (1 + .09 * y / b.tourTop) + ")";
-  }
+  moveDevices();
+  sky?.travel(y / b.tourTop, y >= b.tourTop && y < b.tourTop + b.range);
   if (!flying) return;
 
   const x = b.x + (b.endX - b.x) * t;
@@ -224,6 +238,7 @@ function schedule() {
 }
 
 function resize() {
+  sky?.resize();
   bounds = null;
   schedule();
 }
@@ -244,6 +259,8 @@ function track(now) {
     moving ||= Math.abs(delta) + Math.abs(pointer[v]) > .002;
   }
   const { x, y } = pointer;
+  moveDevices();
+  sky?.move(x, y);
   emblem.style.transform = "perspective(600px) rotateY(" + x * 14 + "deg) rotateX(" + y * -12 + "deg)";
   eyes.style.transform = "translate(" + x * 14 + "px," + y * 15 + "px)";
   halo.style.transform = "translate(" + x * 6 + "%," + y * 6 + "%)";
@@ -259,15 +276,16 @@ function aim(x, y) {
     pointerFrame = requestAnimationFrame(track);
   }
 }
-hero.addEventListener("pointermove", (event) => {
-  if (event.pointerType === "mouse" && scrollY < bounds?.travel) {
+window.addEventListener("pointermove", (event) => {
+  if (event.pointerType === "mouse") {
     aim(event.clientX / innerWidth * 2 - 1, event.clientY / innerHeight * 2 - 1);
   }
 });
-hero.addEventListener("pointerleave", () => aim(0, 0));
+root.addEventListener("pointerleave", () => aim(0, 0));
 
 function motionMode() {
   const stop = paused || reduced.matches;
+  sky?.setActive(!stop);
   pulse.hidden = stop;
   root.classList.remove("calling");
   pause.hidden = reduced.matches;
@@ -277,11 +295,12 @@ function motionMode() {
   root.classList.toggle("paused", stop);
   if (stop) {
     cancelAnimationFrame(pointerFrame);
+    for (const key in pointer) pointer[key] = 0;
     pointerFrame = 0;
     root.classList.remove("flying", "approaching", "away");
     carrier.hidden = false;
     slot.append(carrier);
-    for (const item of [carrier, ...signals, halo, landscape, outro, emblem, eyes]) item.removeAttribute("style");
+    for (const item of [carrier, ...signals, halo, headset, gamepad, outro, emblem, eyes]) item.removeAttribute("style");
   } else {
     document.body.append(carrier);
   }
@@ -338,6 +357,7 @@ dialog.addEventListener("click", (event) => {
 // The mark answers a press with a brief burst, also on touch screens.
 let releasePulse;
 pulse.addEventListener("click", () => {
+  sky?.flash();
   root.classList.add("calling");
   clearTimeout(releasePulse);
   releasePulse = setTimeout(() => root.classList.remove("calling"), 220);
