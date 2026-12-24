@@ -96,7 +96,6 @@ const emblem = $(".emblem");
 const eyes = $(".eyes");
 const halo = $(".halo");
 const signals = [...document.querySelectorAll(".sound")];
-const pause = $(".motion");
 const tour = $(".tour");
 const stage = $(".stage");
 const outro = $(".outro");
@@ -105,7 +104,11 @@ const frames = $(".frames");
 const pulse = $(".pulse");
 const choices = [...document.querySelectorAll(".choices a")];
 const menu = [...document.querySelectorAll(".bar nav a")];
-let paused = false;
+const selection = $(".selection");
+const slides = chapters.map(chapter => ({
+  caption: chapter.querySelector("figcaption"),
+  panel: chapter.querySelector(".window"),
+}));
 let bounds;
 let frame;
 let current = -1;
@@ -129,8 +132,8 @@ function measure() {
   const top = start.top + scrollY;
   const tourTop = tour.getBoundingClientRect().top + scrollY;
   const available = innerHeight - header.offsetHeight;
-  const fits = available >= 540 && (innerWidth > 740 || available > innerWidth * .64 + 270);
-  const pin = !reduced.matches && !paused && fits;
+  const fits = available >= 490 && (innerWidth > 620 || available >= innerWidth * .7 + 240);
+  const pin = !reduced.matches && fits;
   tour.classList.toggle("pinned", pin);
   const stageHeight = stage.offsetHeight;
   const tourHeight = tour.offsetHeight;
@@ -139,7 +142,7 @@ function measure() {
     width: start.width, x: start.left, y: top, endX: end.left, endY: end.top,
     ratio: end.width / start.width, travel: Math.max(160, top + start.height * .75),
   };
-  if (!reduced.matches && !paused) carrier.style.width = start.width + "px";
+  if (!reduced.matches) carrier.style.width = start.width + "px";
   current = -1;
 }
 
@@ -150,7 +153,6 @@ function renderHero(y) {
   const flying = p < 1;
   root.classList.toggle("flying", flying);
   root.classList.toggle("approaching", p > .55);
-  root.classList.toggle("away", y >= b.tourTop);
   carrier.hidden = !flying;
   pulse.hidden = p > .08;
   sky?.travel(y / b.tourTop, y >= b.tourTop && y < b.tourTop + b.range);
@@ -174,24 +176,103 @@ function highlight(links, index) {
   });
 }
 
+// Drive every layer from one position. A new scroll direction immediately
+// retargets the same animation, including an in-progress settle.
+let previousPosition = 0;
+let shown = 0;
+let target = 0;
+let lastDraw = 0;
+let settleTimer;
+let slideFrame = 0;
+
+function selectChapter(index) {
+  if (index === current) return;
+  current = index;
+  highlight(choices, index);
+  chapters.forEach((chapter, i) => {
+    chapter.inert = bounds.pin && i !== index;
+  });
+}
+
+function positionTabs(value) {
+  selection.style.transform = "translate3d(" + value * 100 + "%,0,0)";
+  selection.style.opacity = 1;
+}
+
+function drawSlides(value) {
+  selectChapter(Math.round(value));
+  positionTabs(value);
+  slides.forEach(({ caption, panel }, i) => {
+    const distance = i - value;
+    const coming = distance > 0;
+    const amount = Math.min(1, Math.abs(distance));
+    panel.style.visibility = amount >= 1 ? "hidden" : "visible";
+    panel.style.transform = !amount ? "none" : coming
+      ? "translate3d(0," + amount * 103 + "%,0)"
+      : "translate3d(0," + (-amount * 6) + "%,0) scale(" + (1 - amount * .055) + ")";
+    panel.style.opacity = coming ? 1 : 1 - amount * .68;
+    caption.style.opacity = clamp(1 - amount * 2.2);
+    caption.style.transform = !amount ? "none" : "translate3d(0," + distance * 18 + "px,0)";
+  });
+}
+
+function advanceSlides(now) {
+  slideFrame = 0;
+  if (!bounds?.pin) return;
+  const elapsed = Math.min(64, now - lastDraw);
+  lastDraw = now;
+  shown += (target - shown) * (1 - Math.exp(-elapsed / 56));
+  if (Math.abs(target - shown) < .001) shown = target;
+  drawSlides(shown);
+  if (shown !== target) slideFrame = requestAnimationFrame(advanceSlides);
+}
+
+function seek(value, instant) {
+  target = value;
+  if (instant) {
+    cancelAnimationFrame(slideFrame);
+    slideFrame = 0;
+    shown = value;
+    drawSlides(value);
+  } else if (!slideFrame && shown !== target) {
+    lastDraw = performance.now();
+    slideFrame = requestAnimationFrame(advanceSlides);
+  }
+}
+
 function renderTour(y) {
   const { tourTop, range, pin } = bounds;
-  // All chapters have a resting interval. Between them the next window
-  // passes over the previous one, in either direction, with no scroll lock.
-  const position = pin ? clamp((y - tourTop) / range) * (chapters.length - 1) : 0;
-  const index = pin ? Math.round(position) : chapters.reduce((active, shot, i) =>
-    shot.getBoundingClientRect().top < innerHeight * .55 ? i : active, 0);
-  if (index !== current) {
-    current = index;
-    highlight(choices, index);
-    chapters.forEach((chapter, i) => {
-      chapter.inert = pin && i !== index;
-      chapter.classList.toggle("upcoming", pin && i > index);
-    });
-  }
+  clearTimeout(settleTimer);
   if (!pin) {
-    if (frames.hasAttribute("style")) frames.removeAttribute("style");
+    if (current === -1) {
+      cancelAnimationFrame(slideFrame);
+      slideFrame = 0;
+      frames.removeAttribute("style");
+      for (const { caption, panel } of slides) {
+        caption.removeAttribute("style");
+        panel.removeAttribute("style");
+      }
+    }
+    selectChapter(chapters.reduce((active, shot, i) =>
+      shot.getBoundingClientRect().top < innerHeight * .55 ? i : active, 0));
+    positionTabs(current);
     return;
+  }
+
+  const position = clamp((y - tourTop) / range) * (chapters.length - 1);
+  const base = Math.floor(position);
+  const nearest = Math.round(position);
+  const instant = current === -1 || root.classList.contains("keyboard");
+  const fraction = smooth(clamp((position - base - .18) / .64));
+  // After a settle, tiny scrolls in the same direction must not rewind the stack.
+  const next = base + fraction;
+  const forward = position > previousPosition;
+  const destination = forward ? Math.max(next, target) : Math.min(next, target);
+  if (instant || position !== previousPosition) seek(instant ? nearest : destination, instant);
+  previousPosition = position;
+  // Finish on a readable screenshot without moving the scroll bar.
+  if (!instant && fraction > 0 && fraction < 1 && target !== nearest) {
+    settleTimer = setTimeout(() => seek(nearest, false), 130);
   }
 
   const entry = 1 - smooth(clamp(1 + (y - tourTop) / (innerHeight * .85)));
@@ -210,7 +291,7 @@ function render() {
   const nav = section >= end || y + innerHeight >= root.scrollHeight - 2 ? 2 : section >= bounds.tourTop ? 1 : 0;
   if (!menu[nav].hasAttribute("aria-current")) highlight(menu, nav);
   renderTour(y);
-  if (reduced.matches || paused) return;
+  if (reduced.matches) return;
   renderHero(y);
   const progress = smooth(clamp((y + innerHeight - end) / (innerHeight * .58)));
   outro.style.transform = "translate3d(0," + (1 - progress) * 68 + "px,0) scale(" + (.93 + progress * .07) + ")";
@@ -250,7 +331,7 @@ function track(now) {
 }
 
 function aim(x, y) {
-  if (paused || reduced.matches || !finePointer.matches) return;
+  if (reduced.matches || !finePointer.matches) return;
   pointer.tx = x;
   pointer.ty = y;
   if (!pointerFrame) {
@@ -266,20 +347,15 @@ window.addEventListener("pointermove", (event) => {
 root.addEventListener("pointerleave", () => aim(0, 0));
 
 function motionMode() {
-  const stop = paused || reduced.matches;
+  const stop = reduced.matches;
   sky?.setActive(!stop);
   pulse.hidden = stop;
   root.classList.remove("calling");
-  pause.hidden = reduced.matches;
-  pause.title = paused ? "Ativar animações" : "Pausar animações";
-  pause.setAttribute("aria-label", pause.title);
-  pause.querySelector("use").setAttribute("href", paused ? "#i-play" : "#i-pause");
-  root.classList.toggle("paused", stop);
   if (stop) {
     cancelAnimationFrame(pointerFrame);
     for (const key in pointer) pointer[key] = 0;
     pointerFrame = 0;
-    root.classList.remove("flying", "approaching", "away");
+    root.classList.remove("flying", "approaching");
     carrier.hidden = false;
     slot.append(carrier);
     for (const item of [carrier, ...signals, halo, outro, emblem, eyes]) item.removeAttribute("style");
@@ -306,7 +382,7 @@ function jump(hash, smoothScroll) {
     if (!target) return;
     top = target.getBoundingClientRect().top + scrollY - header.offsetHeight;
   }
-  scrollTo({ top, behavior: smoothScroll && !paused && !reduced.matches ? "smooth" : "instant" });
+  scrollTo({ top, behavior: smoothScroll && !reduced.matches ? "smooth" : "instant" });
 }
 
 for (const anchor of document.querySelectorAll('a[href^="#"]')) {
@@ -320,6 +396,18 @@ for (const anchor of document.querySelectorAll('a[href^="#"]')) {
 }
 
 const dialog = $("dialog");
+const viewer = $(".full-image");
+const zoomButton = $(".zoom");
+function zoomCapture() {
+  const enlarged = viewer.classList.toggle("zoomed");
+  zoomButton.textContent = enlarged ? "Ver inteira" : "Ampliar";
+  if (enlarged) {
+    viewer.scrollLeft = (viewer.scrollWidth - viewer.clientWidth) * .77;
+    viewer.scrollTop = (viewer.scrollHeight - viewer.clientHeight) / 2;
+  }
+}
+zoomButton.addEventListener("click", zoomCapture);
+viewer.querySelector("img").addEventListener("click", zoomCapture);
 for (const shot of document.querySelectorAll(".shot")) {
   shot.addEventListener("click", (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !dialog.showModal) return;
@@ -327,9 +415,9 @@ for (const shot of document.querySelectorAll(".shot")) {
     const img = dialog.querySelector("img");
     img.src = shot.href;
     img.alt = shot.querySelector("img").alt;
+    viewer.classList.remove("zoomed");
+    zoomButton.textContent = "Ampliar";
     dialog.showModal();
-    const viewport = img.parentElement;
-    viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) * .68;
   });
 }
 dialog.addEventListener("click", (event) => {
@@ -350,10 +438,6 @@ for (const type of ["pointerdown", "wheel"]) {
   window.addEventListener(type, () => root.classList.remove("keyboard"), { passive: true });
 }
 
-pause.addEventListener("click", () => {
-  paused = !paused;
-  motionMode();
-});
 reduced.addEventListener("change", motionMode);
 window.addEventListener("scroll", schedule, { passive: true });
 window.addEventListener("resize", resize);
