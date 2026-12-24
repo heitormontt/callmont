@@ -176,7 +176,7 @@ function measure() {
   const end = dock.getBoundingClientRect();
   const top = start.top + scrollY;
   const tourTop = tour.getBoundingClientRect().top + scrollY;
-  const available = innerHeight - header.offsetHeight;
+  const available = Math.min(innerHeight, tourTop) - header.offsetHeight;
   const fits = available >= 490 && (innerWidth > 620 || available >= innerWidth * .7 + 240);
   const pin = !reduced.matches && fits;
   tour.classList.toggle("pinned", pin);
@@ -188,28 +188,67 @@ function measure() {
     ratio: end.width / start.width, travel: Math.max(160, top + start.height * .75),
   };
   if (!reduced.matches) carrier.style.width = start.width + "px";
+  prepareFlight();
   current = -1;
+}
+
+// Use the browser's scroll clock when available. The same path also drives
+// the fallback on browsers without pixel ranges on scroll timelines.
+function logoTransform(p) {
+  const b = bounds;
+  const t = smooth(p);
+  const x = b.x + (b.endX - b.x) * t;
+  const top = b.y + (b.endY - b.y) * p;
+  const scale = 1 - (1 - b.ratio) * t;
+  return "translate3d(" + x + "px," + top + "px,0) scale(" + scale + ")";
+}
+
+function waveTransform(p) {
+  return "scale(" + (1 - .62 * smooth(p)) + "," + (1 + .6 * Math.sin(p * Math.PI)) + ")";
+}
+
+const scrollClock = window.ScrollTimeline && window.Animation && "rangeEnd" in Animation.prototype
+  ? new ScrollTimeline({ source: root, axis: "block" }) : null;
+const flights = [];
+
+function clearFlight() {
+  for (const animation of flights) animation.cancel();
+  flights.length = 0;
+}
+
+function prepareFlight() {
+  clearFlight();
+  if (!scrollClock || reduced.matches) return;
+  const options = {
+    timeline: scrollClock, rangeStart: "0px", rangeEnd: bounds.travel + "px", fill: "both",
+  };
+  const steps = Array.from({ length: 25 }, (_, i) => i / 24);
+  try {
+    flights.push(carrier.animate(steps.map(p => ({ transform: logoTransform(p) })), options));
+    flights.push(halo.animate(steps.map(p => ({ opacity: 1 - smooth(p) })), options));
+    const wave = steps.map(p => ({ transform: waveTransform(p), opacity: 1 - clamp(p * 1.45) }));
+    for (const signal of signals) flights.push(signal.animate(wave, options));
+  } catch {
+    // Some browsers expose ScrollTimeline before supporting range offsets.
+    clearFlight();
+  }
 }
 
 function renderHero(y) {
   const b = bounds;
   const p = clamp(y / b.travel);
-  const t = smooth(p);
-  const flying = p < 1;
-  root.classList.toggle("flying", flying);
+  const docked = p >= 1;
+  root.classList.toggle("flying", !docked);
   root.classList.toggle("approaching", p > .55);
-  carrier.hidden = !flying;
-  pulse.hidden = p > .08;
+  if (carrier.hidden !== docked) carrier.hidden = docked;
+  if (pulse.hidden !== (p > .08)) pulse.hidden = p > .08;
   sky?.travel(y / b.tourTop, y >= b.tourTop && y < b.tourTop + b.range);
-  if (!flying) return;
+  if (docked || flights.length) return;
 
-  const x = b.x + (b.endX - b.x) * t;
-  const top = b.y + (b.endY - b.y) * p;
-  const scale = 1 - (1 - b.ratio) * t;
-  carrier.style.transform = "translate3d(" + x + "px," + top + "px,0) scale(" + scale + ")";
-  halo.style.opacity = 1 - t;
+  carrier.style.transform = logoTransform(p);
+  halo.style.opacity = 1 - smooth(p);
   for (const signal of signals) {
-    signal.style.transform = "scale(" + (1 - .62 * t) + "," + (1 + .6 * Math.sin(p * Math.PI)) + ")";
+    signal.style.transform = waveTransform(p);
     signal.style.opacity = 1 - clamp(p * 1.45);
   }
 }
@@ -326,19 +365,22 @@ function renderTour(y) {
     "px,0) rotateX(" + entry * 12 + "deg) scale(" + (1 - .14 * entry - .07 * exit) + ")";
 }
 
+let lastProgress;
 function render() {
   frame = 0;
   if (!bounds) measure();
   const y = Math.max(0, scrollY);
   const end = bounds.tourTop + bounds.tourHeight;
-  header.classList.toggle("solid", y > bounds.travel * .36);
   const section = y + innerHeight * .55;
   const nav = section >= end || y + innerHeight >= root.scrollHeight - 2 ? 2 : section >= bounds.tourTop ? 1 : 0;
+  header.classList.toggle("solid", y > bounds.travel * .36);
   if (!menu[nav].hasAttribute("aria-current")) highlight(menu, nav);
   renderTour(y);
   if (reduced.matches) return;
   renderHero(y);
   const progress = smooth(clamp((y + innerHeight - end) / (innerHeight * .58)));
+  if (progress === lastProgress) return;
+  lastProgress = progress;
   outro.style.transform = "translate3d(0," + (1 - progress) * 68 + "px,0) scale(" + (.93 + progress * .07) + ")";
 }
 
@@ -347,7 +389,6 @@ function schedule() {
 }
 
 function resize() {
-  sky?.resize();
   bounds = null;
   schedule();
 }
@@ -403,6 +444,7 @@ function motionMode() {
     root.classList.remove("flying", "approaching");
     carrier.hidden = false;
     slot.append(carrier);
+    lastProgress = undefined;
     for (const item of [carrier, ...signals, halo, outro, emblem, eyes]) item.removeAttribute("style");
   } else {
     document.body.append(carrier);
@@ -493,7 +535,16 @@ for (const type of ["pointerdown", "wheel"]) {
 
 reduced.addEventListener("change", motionMode);
 window.addEventListener("scroll", schedule, { passive: true });
-window.addEventListener("resize", resize);
+// Observing the actual layout avoids resetting an in-progress slide when
+// the browser's address bar changes the visual viewport during a swipe.
+if (window.ResizeObserver) {
+  const layout = new ResizeObserver(resize);
+  for (const element of [$(".hero"), header, slot, dock]) layout.observe(element);
+  if (sky) new ResizeObserver(sky.resize).observe($(".sky"));
+} else {
+  window.addEventListener("resize", resize);
+  if (sky) window.addEventListener("resize", sky.resize);
+}
 window.addEventListener("hashchange", () => jump(location.hash || "#download", false));
 motionMode();
 document.fonts.ready.then(() => {

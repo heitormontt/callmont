@@ -65,6 +65,8 @@ header.solid::before { opacity: 1; }
 body { isolation: isolate; }
 .sky, .sky canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .sky {
+  /* Mobile browser controls slide over a stable backdrop while scrolling. */
+  height: 100lvh;
   z-index: -1;
   overflow: hidden;
   background:
@@ -74,7 +76,7 @@ body { isolation: isolate; }
     linear-gradient(#010813, #021b39 58%, #010912);
 }
 .sky .stars { position: absolute; inset: -3%; width: 106%; height: 106%; }
-.sky .aurora { position: absolute; mix-blend-mode: screen; }
+.sky .aurora { position: absolute; }
 .sky::after {
   content: "";
   position: absolute;
@@ -112,18 +114,18 @@ body { isolation: isolate; }
   align-items: center;
   justify-content: space-between;
   transform-origin: left;
+  transition: scale 200ms var(--ease-out);
 }
 .left { right: 116%; flex-direction: row-reverse; transform-origin: right; }
 .right { left: 116%; }
 .sound i {
-  transition: scale 200ms var(--ease-out);
   display: block;
   width: clamp(2px, .21vw, 4px);
   border-radius: 4px;
   background: #74fbff;
   box-shadow: 0 0 10px #00f2ff88;
 }
-.calling .sound i { scale: 1 1.65; }
+.calling .sound { scale: 1 1.65; }
 .message { margin-top: clamp(1.5rem, 3.6svh, 2.75rem); }
 h1 img { width: clamp(19rem, min(38vw, 61svh), 39rem); max-width: 82vw; margin: auto; }
 .message p { margin-top: clamp(.9rem, 2svh, 1.6rem); font-size: clamp(1.0625rem, 1.55vw, 1.5rem); letter-spacing: -.025em; color: #eff8ff; text-shadow: 0 1px 12px #00152f; }
@@ -389,7 +391,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .flying:not(.approaching) .name { transform: translateX(-2.1rem); }
   .slot { width: min(34vw, 9.5rem); }
   .sound { width: 30vw; }
-  .sound i { width: 2px; }
+  .sound i { width: 2px; box-shadow: 0 0 5px #00f2ff88; }
   h1 img { width: min(76vw, 23rem); }
   .message p { font-size: 1.0625rem; width: 90vw; text-wrap: balance; }
   .button { min-height: 3.5rem; font-size: 1rem; padding: 0 1.55rem; }

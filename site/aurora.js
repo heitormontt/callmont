@@ -1,7 +1,7 @@
 // The same light field runs in a worker, or directly on smaller canvases
 // when the browser cannot transfer rendering off the main thread.
 function lightField(canvas) {
-  const context = canvas.getContext("2d", { alpha: false });
+  const context = canvas.getContext("2d");
   let buffer;
   const { sin, cos, abs, exp, min, max } = Math;
   const noise = new Float32Array(2048);
@@ -63,25 +63,88 @@ function lightField(canvas) {
         const b = ((row - back) * scale * 1.26 + 768) | 0;
         const light = (a >= 0 && a < 1024 ? curtain[a] : 0) * energy;
         const echo = (b >= 0 && b < 1024 ? curtain[b] : 0) * (.16 + wing * .48);
-        data[offset] = 22 * light + 8 * echo;
-        data[offset + 1] = (195 + blue * 43) * light + 99 * echo;
-        data[offset + 2] = 184 * light + 171 * echo;
-        data[offset + 3] = 255;
+        // Encode brightness in alpha so normal compositing can draw the sky
+        // without a full-resolution screen blend on each display refresh.
+        const green = (195 + blue * 43) * light + 99 * echo;
+        const cyan = 184 * light + 171 * echo;
+        const alpha = max(green, cyan);
+        const factor = 255 / min(255, max(1, alpha));
+        data[offset] = (22 * light + 8 * echo) * factor;
+        data[offset + 1] = green * factor;
+        data[offset + 2] = cyan * factor;
+        data[offset + 3] = alpha;
       }
     }
     context.putImageData(buffer, 0, 0);
   };
 }
 
-if (typeof document === "undefined") {
-  let draw;
-  self.onmessage = ({ data }) => {
-    if (data.canvas) {
-      draw = lightField(data.canvas);
-      return;
+// Render on the worker's own display clock. The page only sends changes to
+// the scene, so moving the logo never waits for a round trip to the worker.
+function animateField(canvas) {
+  const draw = lightField(canvas);
+  let state;
+  let frame = 0;
+  let last = 0;
+  let time = 0;
+  let pulse = -10;
+  let quality = 1;
+  let drawCost = 0;
+  let samples = 0;
+
+  function render() {
+    draw({
+      ...state, time, pulse,
+      width: Math.ceil(state.width * quality),
+      height: Math.ceil(state.height * quality),
+    });
+  }
+
+  function tick(now) {
+    // The gallery covers most of the sky. Give its moving screenshots priority.
+    if (!last || !state.dim || now - last >= 1000 / 24 - 1) {
+      if (last) time += Math.min(.1, (now - last) / 1000);
+      last = now;
+      const start = performance.now();
+      render();
+      // Adjust only the soft light field. Average a full run of frames so a
+      // single resize or a slow startup frame cannot lower the resolution.
+      drawCost += performance.now() - start;
+      if (++samples === 60) {
+        const average = drawCost / samples;
+        const budget = typeof document === "undefined" ? 7 : 4;
+        if (average > budget) quality = Math.max(.55, quality - .15);
+        else if (average < budget * .4) quality = Math.min(1, quality + .15);
+        samples = drawCost = 0;
+      }
     }
-    draw(data);
-    self.postMessage("ready");
+    frame = requestAnimationFrame(tick);
+  }
+
+  return (next) => {
+    const enteringStill = next.still && !state?.still;
+    const resized = next.width !== state?.width || next.height !== state?.height;
+    if (state && next.flash !== state.flash) pulse = time;
+    state = next;
+    if (state.running) {
+      if (!frame) frame = requestAnimationFrame(tick);
+    } else {
+      if (frame) cancelAnimationFrame(frame);
+      frame = last = 0;
+      if (state.still && (resized || enteringStill)) {
+        time = 0;
+        pulse = -10;
+        render();
+      }
+    }
+  };
+}
+
+if (typeof document === "undefined") {
+  let update;
+  self.onmessage = ({ data }) => {
+    if (data.canvas) update = animateField(data.canvas);
+    else update(data);
   };
 }
 
@@ -91,9 +154,17 @@ function createAurora(sky) {
   const space = stars.getContext("2d");
   if (!space) return null;
 
-  let width, height, frame = 0, time = 0, last = 0;
-  let active = false, dim = false, scroll = 0, x = 0, y = 0, pulse = -10;
-  let worker, draw, busy = false, pending = false;
+  const scene = { x: 0, y: 0, scroll: 0, dim: false, flash: 0 };
+  let worker, update;
+  let active = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let viewportWidth, viewportHeight, density;
+
+  function sync() {
+    scene.running = active && !document.hidden;
+    scene.still = !active;
+    if (worker) worker.postMessage(scene);
+    else update({ ...scene });
+  }
 
   function useLocalCanvas() {
     worker?.terminate();
@@ -101,73 +172,45 @@ function createAurora(sky) {
     const fresh = canvas.cloneNode(false);
     canvas.replaceWith(fresh);
     canvas = fresh;
-    draw = lightField(canvas);
+    update = animateField(canvas);
+    viewportWidth = 0;
     resize();
   }
 
-  // Keep only the latest pointer and scroll position if a frame is still drawing.
-  function paint() {
-    if (busy && worker) {
-      pending = true;
-      return;
-    }
-    const state = { width, height, x, y, scroll, time, pulse };
-    if (worker) {
-      busy = true;
-      pending = false;
-      worker.postMessage(state);
-    } else {
-      draw(state);
-    }
-  }
-
   function resize() {
+    const width = sky.clientWidth;
+    const height = sky.clientHeight;
     const dpi = Math.min(devicePixelRatio, 2);
-    const ratio = Math.min(1, (worker ? 760 : 490) / innerWidth, (worker ? 430 : 285) / innerHeight);
-    width = Math.ceil(innerWidth * ratio);
-    height = Math.ceil(innerHeight * ratio);
-    stars.width = Math.ceil(innerWidth * dpi);
-    stars.height = Math.ceil(innerHeight * dpi);
+    if (width === viewportWidth && height === viewportHeight && dpi === density) return;
+    viewportWidth = width;
+    viewportHeight = height;
+    density = dpi;
+    const ratio = Math.min(1, (worker ? 760 : 490) / width, (worker ? 430 : 285) / height);
+    scene.width = Math.max(1, Math.ceil(width * ratio));
+    scene.height = Math.max(1, Math.ceil(height * ratio));
+    stars.width = Math.ceil(width * dpi);
+    stars.height = Math.ceil(height * dpi);
     space.scale(dpi, dpi);
     let seed = 94;
     const random = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    for (let i = 0; i < innerWidth * innerHeight / 1250; i++) {
+    for (let i = 0; i < width * height / 1250; i++) {
       const r = .28 + random() ** 5 * 1.02;
       space.globalAlpha = .25 + random() * .72;
       space.fillStyle = i % 3 ? "#d4f6ff" : "#76cdff";
       space.beginPath();
-      space.arc(random() * innerWidth, random() * innerHeight, r, 0, 2 * Math.PI);
+      space.arc(random() * width, random() * height, r, 0, 2 * Math.PI);
       space.fill();
     }
-    paint();
+    sync();
   }
 
-
-  function tick(now) {
-    if (now - last >= (dim ? 80 : 32)) {
-      if (last) time += Math.min(.1, (now - last) / 1000);
-      last = now;
-      paint();
-    }
-    frame = requestAnimationFrame(tick);
-  }
-
-  function sync() {
-    cancelAnimationFrame(frame);
-    last = 0;
-    if (active && !document.hidden) frame = requestAnimationFrame(tick);
-  }
   document.addEventListener("visibilitychange", sync);
   if (window.Worker && canvas.transferControlToOffscreen && location.protocol !== "file:") {
     try {
       worker = new Worker("aurora.js");
-      worker.onmessage = () => {
-        busy = false;
-        if (pending && !document.hidden) paint();
-      };
       worker.onerror = useLocalCanvas;
       const surface = canvas.transferControlToOffscreen();
       worker.postMessage({ canvas: surface }, [surface]);
@@ -183,22 +226,25 @@ function createAurora(sky) {
     setActive(enabled) {
       active = enabled;
       if (!active) {
-        x = y = scroll = 0;
-        pulse = -10;
+        scene.x = scene.y = scene.scroll = 0;
         stars.style.transform = "";
-        paint();
       }
       sync();
     },
-    move(px, py) {
-      x = px;
-      y = py;
+    move(x, y) {
+      scene.x = x;
+      scene.y = y;
       stars.style.transform = "translate3d(" + (-x * 1.3) + "%," + (-y * 1.2) + "%,0)";
+      sync();
     },
     travel(progress, inTour) {
-      scroll = progress;
-      dim = inTour;
+      scene.scroll = progress;
+      scene.dim = inTour;
+      sync();
     },
-    flash() { pulse = time; },
+    flash() {
+      scene.flash++;
+      sync();
+    },
   };
 }
