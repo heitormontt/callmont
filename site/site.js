@@ -67,7 +67,7 @@ for (const link of document.querySelectorAll("[data-download]")) {
     event.preventDefault();
     if (downloadPending) return;
 
-    const status = link.closest(".hero-copy, .release").querySelector("[data-download-status]");
+    const status = link.closest(".cta").querySelector("[data-download-status]");
     downloadPending = true;
     status.textContent = "Consultando a versão mais recente…";
     const installer = await refreshRelease();
@@ -78,137 +78,286 @@ for (const link of document.querySelectorAll("[data-download]")) {
   });
 }
 
-document.querySelector("[data-download-nav]").addEventListener("click", refreshRelease);
+
 refreshRelease();
 
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const $ = (selector) => document.querySelector(selector);
+const root = document.documentElement;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
+const clamp = (n) => Math.min(1, Math.max(0, n));
+const smooth = (n) => n * n * (3 - 2 * n);
+const hero = $(".hero");
+const header = $("header");
+const slot = $(".slot");
+const carrier = $(".carrier");
+const dock = $(".dock");
+const landscape = $(".sky img");
+const emblem = $(".emblem");
+const eyes = $(".eyes");
+const halo = $(".halo");
+const signals = [...document.querySelectorAll(".sound")];
+const pause = $(".motion");
+const tour = $(".tour");
+const stage = $(".stage");
+const outro = $(".outro");
+const chapters = [...document.querySelectorAll("figure")];
+const frames = $(".frames");
+const pulse = $(".pulse");
+const choices = [...document.querySelectorAll(".choices a")];
+const menu = [...document.querySelectorAll(".bar nav a")];
+let paused = false;
+let bounds;
+let frame;
+let current = -1;
 
-function setUpBrandDock() {
-  const slot = document.querySelector("[data-brand-slot]");
-  const carrier = document.querySelector("[data-brand-carrier]");
-  const waves = document.querySelector("[data-brand-waves]");
-  const glow = document.querySelector("[data-brand-glow]");
-  const dock = document.querySelector("[data-brand-dock]");
-  const flight = document.querySelector("[data-brand-flight]");
-  const root = document.documentElement;
-  let geometry;
-  let frame = 0;
+// An uneven envelope gives both sides of the mark the rhythm of a voice.
+const envelope = [8, 13, 24, 38, 21, 49, 73, 57, 30, 44, 22, 14, 26, 48, 36, 17, 11, 15, 25, 18, 32, 20, 12, 9, 15, 8, 6, 5, 4];
+signals.forEach((signal, side) => {
+  envelope.forEach((height, i) => {
+    const bar = document.createElement("i");
+    bar.style.height = height + "%";
+    bar.style.opacity = 1 - (i / envelope.length) ** 1.4;
+    bar.style.animationDelay = -(i * .36 + side * .6) + "s";
+    bar.style.animationDuration = 1.2 + (i % 5) * .18 + "s";
+    signal.append(bar);
+  });
+});
 
-  function measure() {
-    const from = slot.getBoundingClientRect();
-    const to = dock.getBoundingClientRect();
-    const startTop = from.top + window.scrollY;
-
-    carrier.style.width = from.width + "px";
-    geometry = {
-      startX: from.left + from.width / 2,
-      startY: startTop + from.height / 2,
-      endX: to.left + to.width / 2,
-      endY: to.top + to.height / 2,
-      width: from.width,
-      height: from.height,
-      scaleAtDock: to.width / from.width,
-      travel: Math.max(152, startTop + from.height - to.bottom + 46),
-    };
-  }
-
-  function render() {
-    frame = 0;
-    if (reducedMotion.matches) return;
-    if (!geometry) measure();
-
-    const progress = Math.min(1, Math.max(0, window.scrollY / geometry.travel));
-    const inFlight = progress < 1;
-    flight.hidden = !inFlight;
-    root.toggleAttribute("data-brand-in-flight", inFlight);
-    if (!inFlight) return;
-
-    const { startX, startY, endX, endY, width, height, scaleAtDock } = geometry;
-    const curve = progress * progress * (3 - 2 * progress);
-    const scale = 1 + (scaleAtDock - 1) * curve;
-    const x = startX + (endX - startX) * curve - width * scale / 2;
-    const y = startY + (endY - startY) * progress - height * scale / 2;
-    carrier.style.transform = "translate3d(" + x.toFixed(3) + "px, " + y.toFixed(3) +
-      "px, 0) scale(" + scale.toFixed(5) + ")";
-
-    // The signal travels with the mark while its amplitude and glow settle into the header.
-    waves.style.transform = "scale(" + (1 - 0.44 * curve).toFixed(3) + ", " +
-      (1 - 0.61 * curve).toFixed(3) + ")";
-    waves.style.opacity = String(Math.max(0, 1 - progress * 1.18));
-    glow.style.opacity = String(1 - curve);
-  }
-
-  function queueRender() {
-    if (!reducedMotion.matches && !frame) frame = requestAnimationFrame(render);
-  }
-
-  function resize() {
-    geometry = undefined;
-    queueRender();
-  }
-
-  function applyMotionPreference() {
-    if (reducedMotion.matches) {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      flight.hidden = true;
-      root.removeAttribute("data-brand-in-flight");
-      slot.append(carrier);
-      carrier.removeAttribute("style");
-      waves.removeAttribute("style");
-      glow.removeAttribute("style");
-      return;
-    }
-
-    flight.append(carrier);
-    geometry = undefined;
-    render();
-  }
-
-  window.addEventListener("scroll", queueRender, { passive: true });
-  window.addEventListener("resize", resize, { passive: true });
-  if ("ResizeObserver" in window) {
-    const sizes = new ResizeObserver(resize);
-    sizes.observe(slot);
-    sizes.observe(dock);
-  }
-  reducedMotion.addEventListener("change", applyMotionPreference);
-  applyMotionPreference();
+function measure() {
+  const start = slot.getBoundingClientRect();
+  const end = dock.getBoundingClientRect();
+  const top = start.top + scrollY;
+  const tourTop = tour.getBoundingClientRect().top + scrollY;
+  const available = innerHeight - header.offsetHeight;
+  const fits = available >= 540 && (innerWidth > 740 || available > innerWidth * .64 + 270);
+  const pin = !reduced.matches && !paused && fits;
+  tour.classList.toggle("pinned", pin);
+  const stageHeight = stage.offsetHeight;
+  const tourHeight = tour.offsetHeight;
+  bounds = {
+    pin, tourTop, tourHeight, range: tourHeight - stageHeight,
+    width: start.width, x: start.left, y: top, endX: end.left, endY: end.top,
+    ratio: end.width / start.width, travel: Math.max(160, top + start.height * .75),
+  };
+  if (!reduced.matches && !paused) carrier.style.width = start.width + "px";
+  current = -1;
 }
 
-function setUpScreenshotGallery() {
-  if (!("IntersectionObserver" in window)) return;
-
-  const sections = [...document.querySelectorAll("[data-gallery-shot]")];
-  const links = [...document.querySelectorAll("[data-gallery-nav] a")];
-  function select(id) {
-    for (const link of links) {
-      if (link.hash === "#" + id) link.setAttribute("aria-current", "location");
-      else link.removeAttribute("aria-current");
-    }
+function renderHero(y) {
+  const b = bounds;
+  const p = clamp(y / b.travel);
+  const t = smooth(p);
+  const flying = p < 1;
+  root.classList.toggle("flying", flying);
+  root.classList.toggle("approaching", p > .55);
+  root.classList.toggle("away", y >= b.tourTop);
+  carrier.hidden = !flying;
+  pulse.hidden = p > .08;
+  if (y < b.tourTop) {
+    landscape.style.transform = "translate3d(0," + y * .29 + "px,0) scale(" + (1 + .09 * y / b.tourTop) + ")";
   }
+  if (!flying) return;
 
-  select(sections.find((section) => location.hash === "#" + section.id)?.id ?? sections[0].id);
-  const positionObserver = new IntersectionObserver((entries) => {
-    const current = entries.find((entry) => entry.isIntersecting);
-    if (current) select(current.target.id);
-  }, { rootMargin: "-28% 0px -56% 0px" });
-
-  const revealObserver = new IntersectionObserver((entries, observer) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entry.target.removeAttribute("data-pending");
-      observer.unobserve(entry.target);
-    }
-  }, { threshold: 0.15 });
-  for (const section of sections) {
-    positionObserver.observe(section);
-    if (section.getBoundingClientRect().top >= window.innerHeight) {
-      section.setAttribute("data-pending", "");
-      revealObserver.observe(section);
-    }
+  const x = b.x + (b.endX - b.x) * t;
+  const top = b.y + (b.endY - b.y) * p;
+  const scale = 1 - (1 - b.ratio) * t;
+  carrier.style.transform = "translate3d(" + x + "px," + top + "px,0) scale(" + scale + ")";
+  halo.style.opacity = 1 - t;
+  for (const signal of signals) {
+    signal.style.transform = "scale(" + (1 - .62 * t) + "," + (1 + .6 * Math.sin(p * Math.PI)) + ")";
+    signal.style.opacity = 1 - clamp(p * 1.45);
   }
 }
 
-setUpBrandDock();
-setUpScreenshotGallery();
+function highlight(links, index) {
+  links.forEach((link, i) => {
+    if (i === index) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  });
+}
+
+function renderTour(y) {
+  const { tourTop, range, pin } = bounds;
+  // All chapters have a resting interval. Between them the next window
+  // passes over the previous one, in either direction, with no scroll lock.
+  const position = pin ? clamp((y - tourTop) / range) * (chapters.length - 1) : 0;
+  const index = pin ? Math.round(position) : chapters.reduce((active, shot, i) =>
+    shot.getBoundingClientRect().top < innerHeight * .55 ? i : active, 0);
+  if (index !== current) {
+    current = index;
+    highlight(choices, index);
+    chapters.forEach((chapter, i) => {
+      chapter.inert = pin && i !== index;
+      chapter.classList.toggle("upcoming", pin && i > index);
+    });
+  }
+  if (!pin) {
+    if (frames.hasAttribute("style")) frames.removeAttribute("style");
+    return;
+  }
+
+  const entry = 1 - smooth(clamp(1 + (y - tourTop) / (innerHeight * .85)));
+  const exit = smooth(clamp((y - tourTop - range) / (innerHeight * .85)));
+  frames.style.transform = !entry && !exit ? "none" : "perspective(1200px) translate3d(0," + (42 * entry - 18 * exit) +
+    "px,0) rotateX(" + entry * 12 + "deg) scale(" + (1 - .14 * entry - .07 * exit) + ")";
+}
+
+function render() {
+  frame = 0;
+  if (!bounds) measure();
+  const y = Math.max(0, scrollY);
+  const end = bounds.tourTop + bounds.tourHeight;
+  header.classList.toggle("solid", y > bounds.travel * .36);
+  const section = y + innerHeight * .55;
+  const nav = section >= end || y + innerHeight >= root.scrollHeight - 2 ? 2 : section >= bounds.tourTop ? 1 : 0;
+  if (!menu[nav].hasAttribute("aria-current")) highlight(menu, nav);
+  renderTour(y);
+  if (reduced.matches || paused) return;
+  renderHero(y);
+  const progress = smooth(clamp((y + innerHeight - end) / (innerHeight * .58)));
+  outro.style.transform = "translate3d(0," + (1 - progress) * 68 + "px,0) scale(" + (.93 + progress * .07) + ")";
+}
+
+function schedule() {
+  if (!frame) frame = requestAnimationFrame(render);
+}
+
+function resize() {
+  bounds = null;
+  schedule();
+}
+
+// A damped pointer response is independent of the scroll position.
+const pointer = { x: 0, y: 0, tx: 0, ty: 0, vx: 0, vy: 0 };
+let pointerFrame = 0;
+let lastTime = 0;
+function track(now) {
+  const dt = Math.min(.032, (now - lastTime) / 1000);
+  lastTime = now;
+  let moving = false;
+  for (const axis of ["x", "y"]) {
+    const delta = pointer["t" + axis] - pointer[axis];
+    const v = "v" + axis;
+    pointer[v] += (100 * delta - 10 * pointer[v]) * dt;
+    pointer[axis] += pointer[v] * dt;
+    moving ||= Math.abs(delta) + Math.abs(pointer[v]) > .002;
+  }
+  const { x, y } = pointer;
+  emblem.style.transform = "perspective(600px) rotateY(" + x * 14 + "deg) rotateX(" + y * -12 + "deg)";
+  eyes.style.transform = "translate(" + x * 14 + "px," + y * 15 + "px)";
+  halo.style.transform = "translate(" + x * 6 + "%," + y * 6 + "%)";
+  pointerFrame = moving ? requestAnimationFrame(track) : 0;
+}
+
+function aim(x, y) {
+  if (paused || reduced.matches || !finePointer.matches) return;
+  pointer.tx = x;
+  pointer.ty = y;
+  if (!pointerFrame) {
+    lastTime = performance.now();
+    pointerFrame = requestAnimationFrame(track);
+  }
+}
+hero.addEventListener("pointermove", (event) => {
+  if (event.pointerType === "mouse" && scrollY < bounds?.travel) {
+    aim(event.clientX / innerWidth * 2 - 1, event.clientY / innerHeight * 2 - 1);
+  }
+});
+hero.addEventListener("pointerleave", () => aim(0, 0));
+
+function motionMode() {
+  const stop = paused || reduced.matches;
+  pulse.hidden = stop;
+  root.classList.remove("calling");
+  pause.hidden = reduced.matches;
+  pause.title = paused ? "Ativar animações" : "Pausar animações";
+  pause.setAttribute("aria-label", pause.title);
+  pause.querySelector("use").setAttribute("href", paused ? "#i-play" : "#i-pause");
+  root.classList.toggle("paused", stop);
+  if (stop) {
+    cancelAnimationFrame(pointerFrame);
+    pointerFrame = 0;
+    root.classList.remove("flying", "approaching", "away");
+    carrier.hidden = false;
+    slot.append(carrier);
+    for (const item of [carrier, ...signals, halo, landscape, outro, emblem, eyes]) item.removeAttribute("style");
+  } else {
+    document.body.append(carrier);
+  }
+  bounds = null;
+  render();
+}
+
+function chapterTop(i) {
+  return bounds.tourTop + bounds.range * i / (chapters.length - 1);
+}
+
+function jump(hash, smoothScroll) {
+  if (!bounds) measure();
+  const index = choices.findIndex((a) => a.hash === hash);
+  let top;
+  if (index >= 0 && bounds.pin) top = chapterTop(index);
+  else if (hash === "#recursos") top = bounds.tourTop - (bounds.pin ? 0 : header.offsetHeight);
+  else if (hash === "#inicio") top = 0;
+  else {
+    const target = document.getElementById(hash.slice(1));
+    if (!target) return;
+    top = target.getBoundingClientRect().top + scrollY - header.offsetHeight;
+  }
+  scrollTo({ top, behavior: smoothScroll && !paused && !reduced.matches ? "smooth" : "instant" });
+}
+
+for (const anchor of document.querySelectorAll('a[href^="#"]')) {
+  anchor.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (anchor.hash !== location.hash) history.pushState(null, "", anchor.hash);
+    jump(anchor.hash, event.detail > 0);
+    if (anchor.hash === "#recursos" && !event.detail) choices[0].focus({ preventScroll: true });
+  });
+}
+
+const dialog = $("dialog");
+for (const shot of document.querySelectorAll(".shot")) {
+  shot.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !dialog.showModal) return;
+    event.preventDefault();
+    const img = dialog.querySelector("img");
+    img.src = shot.href;
+    img.alt = shot.querySelector("img").alt;
+    dialog.showModal();
+    const viewport = img.parentElement;
+    viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) * .68;
+  });
+}
+dialog.addEventListener("click", (event) => {
+  if (event.target === dialog) dialog.close();
+});
+
+// The mark answers a press with a brief burst, also on touch screens.
+let releasePulse;
+pulse.addEventListener("click", () => {
+  root.classList.add("calling");
+  clearTimeout(releasePulse);
+  releasePulse = setTimeout(() => root.classList.remove("calling"), 220);
+});
+
+window.addEventListener("keydown", () => root.classList.add("keyboard"));
+for (const type of ["pointerdown", "wheel"]) {
+  window.addEventListener(type, () => root.classList.remove("keyboard"), { passive: true });
+}
+
+pause.addEventListener("click", () => {
+  paused = !paused;
+  motionMode();
+});
+reduced.addEventListener("change", motionMode);
+window.addEventListener("scroll", schedule, { passive: true });
+window.addEventListener("resize", resize);
+window.addEventListener("hashchange", () => jump(location.hash || "#inicio", false));
+motionMode();
+document.fonts.ready.then(() => {
+  resize();
+  if (location.hash) jump(location.hash, false);
+});

@@ -3,181 +3,155 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#080f16">
+  <meta name="theme-color" content="#05101c">
   <meta name="description" content="Baixe o Callmont grátis para Windows. Converse com amigos, faça chamadas de voz e compartilhe sua tela.">
   <title>Callmont — Download para Windows</title>
   <link rel="icon" href="assets/icon.png" type="image/png">
   <link rel="preload" href="assets/Manrope.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/vale.webp" media="(min-aspect-ratio: 4/5)" as="image" fetchpriority="high">
   <link rel="stylesheet" href="styles.css">
   <script src="site.js" defer></script>
 </head>
 <body id="inicio">
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 15a2 2 0 0 1-2 2h-6l-5 4v-4H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2Z"/><path d="M8 9h8m-8 4h5"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7.5 3.5H4.8c-.9 0-1.6.7-1.6 1.6 0 8.7 7 15.7 15.7 15.7.9 0 1.6-.7 1.6-1.6v-2.7c0-.7-.4-1.3-1.1-1.5l-3.2-1.1c-.6-.2-1.2 0-1.6.4l-1.3 1.4a12.7 12.7 0 0 1-5-5l1.4-1.3c.4-.4.6-1 .4-1.6L9 4.6c-.2-.7-.8-1.1-1.5-1.1Z"/></symbol>
     <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
     <symbol id="i-windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></symbol>
     <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.86c-2.78.6-3.36-1.18-3.36-1.18-.46-1.16-1.12-1.47-1.12-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.64-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02A9.6 9.6 0 0 1 12 6.82c.85 0 1.7.12 2.5.34 1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.91.68 1.84v2.77c0 .27.18.57.69.48A10 10 0 0 0 12 2Z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="3" d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4l13 8-13 8Z"/></symbol>
   </svg>
-  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
-
-  <header class="site-header">
-    <div class="wrap header-inner">
+  <a class="skip" href="#recursos">Pular para a demonstração</a>
+  <header>
+    <div class="wrap bar">
       <a class="brand" href="#inicio" aria-label="Callmont, início">
-        <img class="header-mark" src="assets/brand-mark.png" width="30" height="20" alt="" data-brand-dock>
-        <img src="assets/wordmark.png" width="104" height="20" alt="">
+        <img class="dock" src="assets/brand-mark.png" width="32" height="22" alt="">
+        <img class="name" src="assets/wordmark.png" width="116" height="22" alt="">
       </a>
-      <nav aria-label="Navegação principal">
-        <a class="nav-link" href="#recursos">Demonstração</a>
-        <a class="nav-link download-nav" href="#download" data-download-nav>Download</a>
+      <nav aria-label="Principal">
+        <a href="#inicio" aria-current="location">Início</a>
+        <a href="#recursos">Demonstração</a>
+        <a href="#download">Download</a>
       </nav>
-      <a class="github-link" href="#autor" aria-label="Autor do Callmont">
-        <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg><span>Autor</span>
-      </a>
+      <a class="github" href="https://github.com/heitormontt/callmont" aria-label="Callmont no GitHub"><svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg><span>GitHub</span></a>
     </div>
   </header>
 
-  <div class="brand-flight" data-brand-flight aria-hidden="true" hidden></div>
-
-  <main id="conteudo">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-art" aria-hidden="true">
-        <div class="brand-slot" data-brand-slot>
-          <div class="brand-carrier" data-brand-carrier>
-            <span class="brand-glow" data-brand-glow></span>
-            <svg class="signal-field" viewBox="-650 -230 1300 460" fill="none" data-brand-waves>
-              <defs>
-                <linearGradient id="signal-ink">
-                  <stop stop-color="#6ef0f6" stop-opacity=".93"/>
-                  <stop offset=".57" stop-color="#6ef0f6" stop-opacity=".5"/>
-                  <stop offset="1" stop-color="#6ef0f6" stop-opacity="0"/>
-                </linearGradient>
-                <path id="signal-trace" vector-effect="non-scaling-stroke"
-                  d="M0 0H42Q87 0 117-26T191-44Q229-39 251-14T301 4Q332-3 354-52T403-75Q420-62 438-16T474 19Q497 11 512-16T555-33Q579-26 598-10T650 0"/>
-              </defs>
-              <g class="signal-lines" stroke="url(#signal-ink)">
-                <g transform="translate(-4 -10) scale(-1 1)">
-                  <use href="#signal-trace" transform="translate(0 -29) scale(1 .62)"/>
-                  <use href="#signal-trace" transform="translate(0 -10) scale(1 .87)"/>
-                  <use href="#signal-trace" transform="translate(0 10) scale(1 1.07)"/>
-                  <use href="#signal-trace" transform="translate(0 30) scale(1 .7)"/>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <picture class="sky" aria-hidden="true">
+        <source media="(aspect-ratio < 4/5)" srcset="assets/vale-vertical.webp">
+        <img src="assets/vale.webp" alt="" width="1672" height="941" fetchpriority="high">
+      </picture>
+      <div class="intro">
+        <div class="slot">
+          <button type="button" class="pulse" aria-label="Fazer a marca pulsar" hidden></button>
+          <div class="carrier" aria-hidden="true">
+            <div class="halo"></div>
+            <div class="sound left"></div>
+            <div class="sound right"></div>
+            <div class="emblem">
+              <svg viewBox="0 0 680 460" fill="none">
+                <defs>
+                  <linearGradient id="aqua" x2="0" y2="1">
+                    <stop stop-color="#8dffff"/><stop offset=".32" stop-color="#12f5f8"/>
+                    <stop offset=".7" stop-color="#00d7e5"/><stop offset="1" stop-color="#00a9cb"/>
+                  </linearGradient>
+                  <linearGradient id="rim" x2=".22" y2="1">
+                    <stop stop-color="#edffff"/><stop offset=".42" stop-color="#63fcff"/>
+                    <stop offset=".75" stop-color="#008da9"/><stop offset="1" stop-color="#5ff7ff"/>
+                  </linearGradient>
+                  <path id="mark" d="M5 119C5 17 121-32 195 37L287 127Q340 175 393 127L485 37C559-32 675 17 675 119V387C675 475 546 475 546 387V357C546 320 565 315 589 301C641 269 623 201 573 201H524Q489 201 479 239Q470 279 432 279H248Q210 279 201 239Q191 201 156 201H107C57 201 39 269 91 301C115 315 134 320 134 357V387C134 475 5 475 5 387Z"/>
+                </defs>
+                <use href="#mark" y="6" fill="#008ba6"/>
+                <use href="#mark" fill="url(#aqua)" stroke="url(#rim)" stroke-width="6"/>
+                <g class="eyes" fill="url(#aqua)" stroke="#79fbff" stroke-width="3">
+                  <circle cx="132" cy="259" r="27"/><circle cx="548" cy="259" r="27"/>
                 </g>
-                <g transform="translate(4 9) scale(1 -1)">
-                  <use href="#signal-trace" transform="translate(0 -29) scale(1 .62)"/>
-                  <use href="#signal-trace" transform="translate(0 -10) scale(1 .87)"/>
-                  <use href="#signal-trace" transform="translate(0 10) scale(1 1.07)"/>
-                  <use href="#signal-trace" transform="translate(0 30) scale(1 .7)"/>
-                </g>
-              </g>
-            </svg>
-            <img class="hero-mark" src="assets/brand-mark.png" alt="" width="677" height="457" fetchpriority="high">
+              </svg>
+            </div>
           </div>
         </div>
-      </div>
-
-      <div class="wrap hero-copy">
-        <h1 id="hero-title"><img src="assets/wordmark.png" alt="Callmont" width="960" height="181"></h1>
-        <p class="hero-tagline">Seus amigos, a uma chamada de distância.</p>
-        <div class="hero-actions">
-          <a class="button primary" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
-            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> Baixar para Windows
-          </a>
+        <div class="message">
+          <h1 id="title"><img src="assets/wordmark.png" width="960" height="181" alt="Callmont"></h1>
+          <p>Seus amigos a uma chamada de distância.</p>
         </div>
-        <p class="action-status" data-download-status role="status"></p>
+        <div class="cta">
+          <a class="button" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
+            <svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg> Baixar para Windows
+          </a>
+          <p data-download-status role="status"></p>
+        </div>
+      </div>
+      <div class="hero-bottom wrap">
+        <a class="explore" href="#recursos"><span aria-hidden="true"></span>Role para explorar</a>
+        <button class="motion" type="button" aria-label="Pausar animações" title="Pausar animações" hidden><svg class="icon" aria-hidden="true"><use href="#i-pause"></use></svg></button>
       </div>
     </section>
 
-    <section id="recursos" class="features wrap" aria-labelledby="features-title">
-      <div class="features-intro">
-        <h2 id="features-title">Por dentro do Callmont.</h2>
-        <p>Capturas do aplicativo para Windows.</p>
-      </div>
-      <div class="gallery">
-        <nav class="gallery-nav" aria-label="Telas do Callmont" data-gallery-nav>
+    <section class="tour" id="recursos" aria-label="Demonstração do Callmont">
+      <div class="stage wrap">
+        <nav class="choices" aria-label="Telas do aplicativo">
           <a href="#conversas"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg>Conversas</a>
           <a href="#chamadas"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg>Chamadas</a>
-          <a href="#transmissao"><svg class="icon" aria-hidden="true"><use href="#i-screen"></use></svg>Transmissão</a>
+          <a href="#transmissao"><svg class="icon" aria-hidden="true"><use href="#i-screen"></use></svg>Tela</a>
         </nav>
-        <div class="gallery-photos">
-          <figure class="gallery-shot" id="conversas" data-gallery-shot>
-            <figcaption>
-              <h3>Conversas</h3>
-              <p>Combine os planos no chat individual ou em grupo.</p>
-            </figcaption>
-            <a class="capture-link" href="assets/conversas.png" aria-label="Ampliar captura da conversa em grupo" target="_blank" rel="noopener">
-              <img src="assets/conversas.png" alt="Callmont no Windows com o grupo Turma de sexta aberto e quatro mensagens entre amigos" width="1180" height="750" loading="lazy" decoding="async">
-              <span class="capture-expand"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg>Ampliar</span>
+        <div class="frames">
+          <figure id="conversas">
+            <figcaption><h2>Bora jogar hoje?</h2><p>Combine a partida por mensagem, em grupo ou no privado.</p></figcaption>
+            <a class="shot" href="assets/conversas.png" aria-label="Ampliar imagem — Conversa no grupo Turma de sexta com Júlia, Rafa e Camila no Callmont">
+              <img src="assets/conversas.png" width="1180" height="750" alt="Conversa no grupo Turma de sexta com Júlia, Rafa e Camila no Callmont" decoding="async" loading="lazy">
+              <span><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg></span>
             </a>
           </figure>
-          <figure class="gallery-shot" id="chamadas" data-gallery-shot>
-            <figcaption>
-              <h3>Chamadas de voz</h3>
-              <p>Entre na chamada pelo grupo e continue escrevendo no chat.</p>
-            </figcaption>
-            <a class="capture-link" href="assets/chamadas.png" aria-label="Ampliar captura da chamada de voz" target="_blank" rel="noopener">
-              <img src="assets/chamadas.png" alt="Chamada de voz no Callmont com os participantes do grupo e controles de áudio e microfone" width="1180" height="750" loading="lazy" decoding="async">
-              <span class="capture-expand"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg>Ampliar</span>
+          <figure id="chamadas">
+            <figcaption><h2>Todo mundo na call.</h2><p>Ligue direto do grupo e continue conversando por texto durante a chamada.</p></figcaption>
+            <a class="shot" href="assets/chamadas.png" aria-label="Ampliar imagem — Chamada de voz com os participantes do grupo e os controles de áudio do Callmont">
+              <img src="assets/chamadas.png" width="1180" height="750" alt="Chamada de voz com os participantes do grupo e os controles de áudio do Callmont" decoding="async" loading="lazy">
+              <span><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg></span>
             </a>
           </figure>
-          <figure class="gallery-shot" id="transmissao" data-gallery-shot>
-            <figcaption>
-              <h3>Compartilhamento de tela</h3>
-              <p>Mostre uma janela ou a tela inteira durante a chamada.</p>
-            </figcaption>
-            <a class="capture-link" href="assets/tela.png" aria-label="Ampliar captura do compartilhamento de tela" target="_blank" rel="noopener">
-              <img src="assets/tela.png" alt="Apresentação Noite de jogos compartilhada dentro da janela do Callmont" width="1180" height="750" loading="lazy" decoding="async">
-              <span class="capture-expand"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg>Ampliar</span>
+          <figure id="transmissao">
+            <figcaption><h2>Mostra aí.</h2><p>Compartilhe uma janela ou a tela inteira com quem está na chamada.</p></figcaption>
+            <a class="shot" href="assets/tela.png" aria-label="Ampliar imagem — Apresentação Noite de jogos compartilhada na chamada do Callmont">
+              <img src="assets/tela.png" width="1180" height="750" alt="Apresentação Noite de jogos compartilhada na chamada do Callmont" decoding="async" loading="lazy">
+              <span><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg></span>
             </a>
           </figure>
         </div>
       </div>
     </section>
 
-    <section id="autor" class="author wrap" aria-labelledby="author-title">
-      <div>
-        <h2 id="author-title">Quem fez o Callmont</h2>
-        <p>Desenvolvido por Heitor Monteiro.</p>
-      </div>
-      <a class="button quiet" href="https://github.com/heitormontt">
-        <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg> @heitormontt no GitHub
-      </a>
-    </section>
-
-    <section id="download" class="download-section" aria-labelledby="download-title">
-      <div class="wrap download-inner">
-        <div class="download-copy">
-          <h2 id="download-title">Baixe o Callmont.</h2>
-          <p>Instale no Windows, crie sua conta e encontre seus amigos pelo @.</p>
-        </div>
-        <div class="release">
-          <div class="release-top">
-            <div class="windows-icon"><svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg></div>
-            <div><h3>Windows 10 e 11</h3><p>64 bits · Download gratuito</p></div>
-          </div>
-          <p class="release-meta"><span data-release-version>v1.4.0</span><span data-installer-meta>· 112 MB · Instalador .exe</span></p>
-          <a class="button primary" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
-            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> Baixar instalador
+    <section class="download" id="download" aria-labelledby="download-title">
+      <div class="outro wrap">
+        <img src="assets/brand-mark.png" width="84" height="57" alt="">
+        <h2 id="download-title">Bora pra call?</h2>
+        <p>Grátis para Windows 10 e 11 de 64 bits.</p>
+        <div class="cta">
+          <a class="button" href="https://github.com/heitormontt/callmont/releases/latest" data-download>
+            <svg class="icon" aria-hidden="true"><use href="#i-windows"></use></svg> Baixar para Windows
           </a>
-          <a class="release-notes" href="https://github.com/heitormontt/callmont/releases/latest">Ver a versão mais recente no GitHub</a>
-          <p class="action-status" data-download-status role="status"></p>
+          <p data-download-status role="status"></p>
         </div>
+        <a class="version" href="https://github.com/heitormontt/callmont/releases/latest">
+          <span data-release-version>Última versão</span> <span data-installer-meta>· Ver no GitHub</span>
+        </a>
       </div>
     </section>
   </main>
-
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <a class="brand" href="#inicio" aria-label="Callmont, voltar ao início">
-        <img src="assets/brand-mark.png" width="26" height="18" alt="">
-        <img src="assets/wordmark.png" width="91" height="17" alt="">
-      </a>
-      <div>
-        <a href="https://github.com/heitormontt/callmont/releases">Histórico de versões</a>
-        <a href="mailto:callmont.app@gmail.com">Suporte</a>
-      </div>
-    </div>
+  <footer class="wrap" id="autor">
+    <a class="author" href="https://github.com/heitormontt">
+      <svg class="icon" aria-hidden="true"><use href="#i-github"></use></svg><span>Desenvolvido por <strong>Heitor Monteiro</strong></span>
+    </a>
+    <div><a href="https://github.com/heitormontt/callmont/releases">Versões</a><a href="mailto:callmont.app@gmail.com">Suporte</a></div>
   </footer>
+
+  <dialog aria-label="Captura ampliada do Callmont">
+    <form method="dialog"><button aria-label="Fechar imagem" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></form>
+    <div class="full-image"><img alt="" width="1180" height="750"></div>
+  </dialog>
 </body>
 </html>
